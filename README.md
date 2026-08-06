@@ -1,5 +1,7 @@
 # sql-builder
 
+[![Latest tag](https://img.shields.io/github/v/tag/rak200/sql-builder?sort=semver)](https://github.com/rak200/sql-builder/tags)
+
 Fluent SQL query and schema builder for PHP 8.4+. No ORM — generates SQL strings via a type-safe, chainable API.
 
 ## Contents
