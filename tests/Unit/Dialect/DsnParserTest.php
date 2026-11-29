@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Dialect\Dsn\DsnParser;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
@@ -15,6 +17,8 @@ use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 /**
  * @internal
  */
+#[CoversClass(DsnParser::class)]
+#[CoversClass(Dialect::class)]
 final class DsnParserTest extends TestCase
 {
     public function testMariaDbSchemeReturnsMariaDbDialect(): void

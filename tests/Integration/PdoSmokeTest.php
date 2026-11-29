@@ -6,6 +6,7 @@ namespace Rak200\SqlBuilder\Tests\Integration;
 
 use PDO;
 use PDOStatement;
+use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
@@ -48,6 +49,7 @@ use Rak200\SqlBuilder\Dml\Update;
  *
  * @internal
  */
+#[CoversNothing]
 final class PdoSmokeTest extends TestCase
 {
     private PDO $pdo;

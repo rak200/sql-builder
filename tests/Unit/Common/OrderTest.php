@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Order::class)]
+#[CoversClass(OrderRenderer::class)]
 final class OrderTest extends TestCase
 {
     public function testDefaultsToAscending(): void

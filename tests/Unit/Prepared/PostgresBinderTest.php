@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Prepared;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresBinder;
 
 /**
  * @internal
  */
+#[CoversClass(PostgresBinder::class)]
 final class PostgresBinderTest extends TestCase
 {
     public function testAnonymousBindsAreNumbered(): void

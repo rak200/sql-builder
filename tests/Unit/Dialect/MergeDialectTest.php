@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
@@ -18,6 +20,9 @@ use Rak200\SqlBuilder\Dml\Merge;
 /**
  * @internal
  */
+#[CoversClass(MergeRenderer::class)]
+#[CoversClass(\Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer::class)]
+#[CoversClass(Postgres15Dialect::class)]
 final class MergeDialectTest extends TestCase
 {
     public function testDefaultDialectAcceptsMerge(): void

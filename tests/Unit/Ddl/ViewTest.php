@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\CheckOption;
 use Rak200\SqlBuilder\Ddl\View;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ViewRenderer;
 use Rak200\SqlBuilder\Dml\Select;
 
 /**
  * @internal
  */
+#[CoversClass(View::class)]
+#[CoversClass(ViewRenderer::class)]
 final class ViewTest extends TestCase
 {
     public function testRequiresQuery(): void

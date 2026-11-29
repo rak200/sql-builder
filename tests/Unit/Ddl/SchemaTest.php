@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Ddl\Schema;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SchemaRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Schema::class)]
+#[CoversClass(SchemaRenderer::class)]
 final class SchemaTest extends TestCase
 {
     public function testCreateEmitsCreateSchema(): void

@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Expression\Func;
 use Rak200\SqlBuilder\Common\Expression\Func as FunctionExpression;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\FunctionExpressionRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Func::class)]
+#[CoversClass(FunctionExpressionRenderer::class)]
 final class FunctionExpressionTest extends TestCase
 {
     public function testUppercasesFunctionName(): void

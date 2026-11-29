@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Common\Expression\CaseWhen;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\CaseExpressionRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(CaseWhen::class)]
+#[CoversClass(CaseExpressionRenderer::class)]
 final class CaseExpressionTest extends TestCase
 {
     public function testSearchedCaseRendersWhenThenElseEnd(): void

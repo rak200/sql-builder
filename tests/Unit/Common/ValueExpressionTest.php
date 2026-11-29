@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Expression\Value;
 use Rak200\SqlBuilder\Common\Expression\Value as ValueExpression;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ValueExpressionRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Value::class)]
+#[CoversClass(ValueExpressionRenderer::class)]
 final class ValueExpressionTest extends TestCase
 {
     #[DataProvider('valueProvider')]

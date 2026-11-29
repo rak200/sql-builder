@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Dml;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 
 /**
  * @internal
  */
+#[CoversClass(Set::class)]
+#[CoversClass(SetRenderer::class)]
 final class SetTest extends TestCase
 {
     public function testCreateWrapsSingleQueryInParentheses(): void

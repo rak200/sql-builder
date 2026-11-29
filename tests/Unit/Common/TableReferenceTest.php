@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Reference\Table;
 use Rak200\SqlBuilder\Common\Reference\Table as TableReference;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\TableReferenceRenderer;
 use Rak200\SqlBuilder\Dml\Select;
 
 /**
  * @internal
  */
+#[CoversClass(Table::class)]
+#[CoversClass(TableReferenceRenderer::class)]
 final class TableReferenceTest extends TestCase
 {
     public function testTableNameWithoutAlias(): void

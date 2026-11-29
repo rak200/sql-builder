@@ -5,21 +5,37 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Prepared;
 
 use LogicException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Enum\Operator\Math as ArithmeticOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Common\Expression\Param;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresBinder;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ParameterExpressionRenderer;
 use Rak200\SqlBuilder\Dml\Delete;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Update;
+use Rak200\SqlBuilder\Prepared\Binder;
+use Rak200\SqlBuilder\Prepared\PreparedStatement;
 
 /**
  * @internal
  */
+#[CoversClass(Binder::class)]
+#[CoversClass(PostgresBinder::class)]
+#[CoversClass(PreparedStatement::class)]
+#[CoversClass(Param::class)]
+#[CoversClass(ParameterExpressionRenderer::class)]
+#[CoversClass(Dialect::class)]
+#[CoversClass(Select::class)]
+#[CoversClass(Insert::class)]
+#[CoversClass(Update::class)]
+#[CoversClass(Delete::class)]
 final class PrepareDmlTest extends TestCase
 {
     public function testSelectWhereBindsScalarValue(): void

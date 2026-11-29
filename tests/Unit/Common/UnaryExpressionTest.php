@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Unary as UnaryOperator;
+use Rak200\SqlBuilder\Common\Expression\Unary;
 use Rak200\SqlBuilder\Common\Expression\Unary as UnaryExpression;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\UnaryExpressionRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Unary::class)]
+#[CoversClass(UnaryExpressionRenderer::class)]
 final class UnaryExpressionTest extends TestCase
 {
     public function testRendersOperatorBeforeParenthesizedOperand(): void

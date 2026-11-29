@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
@@ -17,6 +18,7 @@ use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Delete;
@@ -32,6 +34,8 @@ use Rak200\SqlBuilder\Dml\Update;
  *
  * @internal
  */
+#[CoversClass(MariaDbDialect::class)]
+#[CoversClass(SchemaRenderer::class)]
 final class SchemaDialectTest extends TestCase
 {
     // -------------------------------------------------------------------

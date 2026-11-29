@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\CaseExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\WindowExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\WindowRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\CteRenderer;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 
@@ -19,6 +24,11 @@ use Rak200\SqlBuilder\Dml\Set;
  *
  * @internal
  */
+#[CoversClass(CteRenderer::class)]
+#[CoversClass(WindowRenderer::class)]
+#[CoversClass(WindowExpressionRenderer::class)]
+#[CoversClass(CaseExpressionRenderer::class)]
+#[CoversClass(MariaDbDialect::class)]
 final class SelectExtensionsDialectTest extends TestCase
 {
     public function testCteRendersWithPostgresQuoting(): void

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Prepared;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Prepared\Binder;
 
 /**
  * @internal
  */
+#[CoversClass(Binder::class)]
 final class BinderTest extends TestCase
 {
     public function testAnonymousBindsAreFreshPlaceholders(): void

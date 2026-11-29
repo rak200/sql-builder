@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
+use Rak200\SqlBuilder\Ddl\Constraint;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ForeignKeyRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(ForeignKey::class)]
+#[CoversClass(Constraint::class)]
+#[CoversClass(ForeignKeyRenderer::class)]
 final class ForeignKeyTest extends TestCase
 {
     public function testBasicForeignKey(): void

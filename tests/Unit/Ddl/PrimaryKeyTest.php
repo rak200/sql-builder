@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Ddl\Constraint;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\PrimaryKeyRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(PrimaryKey::class)]
+#[CoversClass(Constraint::class)]
+#[CoversClass(PrimaryKeyRenderer::class)]
 final class PrimaryKeyTest extends TestCase
 {
     public function testUnnamedPrimaryKey(): void

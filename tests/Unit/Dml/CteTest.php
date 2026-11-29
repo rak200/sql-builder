@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dml;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\CteRenderer;
+use Rak200\SqlBuilder\Dml\Cte;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 
 /**
  * @internal
  */
+#[CoversClass(Cte::class)]
+#[CoversClass(CteRenderer::class)]
 final class CteTest extends TestCase
 {
     public function testSingleCteEmitsWithPrefix(): void

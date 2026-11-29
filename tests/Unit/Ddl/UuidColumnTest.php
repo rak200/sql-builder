@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Column::class)]
+#[CoversClass(ColumnRenderer::class)]
+#[CoversClass(\Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer::class)]
 final class UuidColumnTest extends TestCase
 {
     public function testDefaultDialectEmitsUuidType(): void

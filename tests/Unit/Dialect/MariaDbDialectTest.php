@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Ddl\Column;
@@ -12,6 +13,13 @@ use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer105;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer105;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer105;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Delete;
 use Rak200\SqlBuilder\Dml\Insert;
@@ -20,6 +28,16 @@ use Rak200\SqlBuilder\Dml\Update;
 /**
  * @internal
  */
+#[CoversClass(MariaDbDialect::class)]
+#[CoversClass(MariaDb105Dialect::class)]
+#[CoversClass(InsertRenderer::class)]
+#[CoversClass(InsertRenderer105::class)]
+#[CoversClass(UpdateRenderer::class)]
+#[CoversClass(UpdateRenderer105::class)]
+#[CoversClass(DeleteRenderer::class)]
+#[CoversClass(DeleteRenderer105::class)]
+#[CoversClass(TableRenderer::class)]
+#[CoversClass(\Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer::class)]
 final class MariaDbDialectTest extends TestCase
 {
     public function testInsertWithReturningRejectedOnBaseDialect(): void

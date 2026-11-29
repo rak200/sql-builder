@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
@@ -18,6 +21,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *
  * @internal
  */
+#[CoversClass(TableRenderer::class)]
+#[CoversClass(IndexRenderer::class)]
 final class DropTruncateDialectTest extends TestCase
 {
     // -------------------------------------------------------------------

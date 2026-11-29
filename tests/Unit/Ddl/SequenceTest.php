@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
 use Rak200\SqlBuilder\Ddl\Sequence;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Sequence::class)]
+#[CoversClass(SequenceRenderer::class)]
 final class SequenceTest extends TestCase
 {
     public function testCreateMinimal(): void

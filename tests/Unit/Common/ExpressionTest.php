@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Enum\Operator\Unary as UnaryOperator;
+use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
 use Rak200\SqlBuilder\Common\Expression\Exists as ExistsExpression;
@@ -23,6 +25,7 @@ use Rak200\SqlBuilder\Dml\Select;
 /**
  * @internal
  */
+#[CoversClass(Expr::class)]
 final class ExpressionTest extends TestCase
 {
     #[DataProvider('identifierProvider')]

@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Dml;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
 
 /**
  * @internal
  */
+#[CoversClass(Insert::class)]
+#[CoversClass(InsertRenderer::class)]
 final class InsertTest extends TestCase
 {
     public function testRequiresTargetTable(): void

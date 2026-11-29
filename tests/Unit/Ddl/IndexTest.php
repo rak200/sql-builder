@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Ddl\Index;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Index::class)]
+#[CoversClass(IndexRenderer::class)]
 final class IndexTest extends TestCase
 {
     public function testBasicIndex(): void

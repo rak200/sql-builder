@@ -4,17 +4,22 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Enum\Operator\Math as ArithmeticOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Common\Expression\Binary;
 use Rak200\SqlBuilder\Common\Expression\Binary as BinaryExpression;
 use Rak200\SqlBuilder\Common\Expression\Value as ValueExpression;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Binary::class)]
+#[CoversClass(BinaryExpressionRenderer::class)]
 final class BinaryExpressionTest extends TestCase
 {
     public function testRendersOperatorBetweenOperandsWithOuterParens(): void

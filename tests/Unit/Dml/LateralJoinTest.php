@@ -5,17 +5,22 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Dml;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\JoinType;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Join;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer;
 use Rak200\SqlBuilder\Dml\Select;
 
 /**
  * @internal
  */
+#[CoversClass(Join::class)]
+#[CoversClass(Select::class)]
+#[CoversClass(JoinRenderer::class)]
 final class LateralJoinTest extends TestCase
 {
     public function testInnerLateralJoin(): void

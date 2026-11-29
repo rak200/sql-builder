@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Ddl\Constraint;
 use Rak200\SqlBuilder\Ddl\UniqueKey;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(UniqueKey::class)]
+#[CoversClass(Constraint::class)]
+#[CoversClass(UniqueKeyRenderer::class)]
 final class UniqueKeyTest extends TestCase
 {
     public function testUnnamedUnique(): void

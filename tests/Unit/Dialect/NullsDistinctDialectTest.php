@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
@@ -11,11 +12,16 @@ use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
 /**
  * @internal
  */
+#[CoversClass(UniqueKeyRenderer::class)]
+#[CoversClass(\Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UniqueKeyRenderer::class)]
+#[CoversClass(\Rak200\SqlBuilder\Dialect\Postgres\Renderer\UniqueKeyRenderer::class)]
+#[CoversClass(Postgres15Dialect::class)]
 final class NullsDistinctDialectTest extends TestCase
 {
     public function testDefaultDialectAcceptsNullsDistinct(): void

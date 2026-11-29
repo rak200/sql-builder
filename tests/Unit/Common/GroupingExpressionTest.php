@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Common\Expression\Grouping;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dml\Select;
 
 /**
  * @internal
  */
+#[CoversClass(Grouping::class)]
+#[CoversClass(GroupingExpressionRenderer::class)]
 final class GroupingExpressionTest extends TestCase
 {
     public function testRollup(): void

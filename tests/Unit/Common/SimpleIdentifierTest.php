@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Reference\Identifier;
 use Rak200\SqlBuilder\Common\Reference\Identifier as SimpleIdentifier;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\SimpleIdentifierRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Identifier::class)]
+#[CoversClass(SimpleIdentifierRenderer::class)]
 final class SimpleIdentifierTest extends TestCase
 {
     public function testAcceptsUnqualifiedName(): void

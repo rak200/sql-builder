@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
@@ -12,6 +13,10 @@ use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\View;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ViewRenderer;
 use Rak200\SqlBuilder\Dml\Select;
 
 /**
@@ -20,6 +25,14 @@ use Rak200\SqlBuilder\Dml\Select;
  *
  * @internal
  */
+#[CoversClass(Table::class)]
+#[CoversClass(View::class)]
+#[CoversClass(Sequence::class)]
+#[CoversClass(Index::class)]
+#[CoversClass(TableRenderer::class)]
+#[CoversClass(ViewRenderer::class)]
+#[CoversClass(SequenceRenderer::class)]
+#[CoversClass(IndexRenderer::class)]
 final class DropTruncateTest extends TestCase
 {
     // -------------------------------------------------------------------

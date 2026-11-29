@@ -4,14 +4,21 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Window;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\WindowExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\WindowRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Window::class)]
+#[CoversClass(\Rak200\SqlBuilder\Common\Expression\Window::class)]
+#[CoversClass(WindowRenderer::class)]
+#[CoversClass(WindowExpressionRenderer::class)]
 final class WindowTest extends TestCase
 {
     public function testEmptyWindowRendersBareParentheses(): void

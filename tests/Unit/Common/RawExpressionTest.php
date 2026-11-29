@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Expression\Raw;
 use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\RawExpressionRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Raw::class)]
+#[CoversClass(RawExpressionRenderer::class)]
 final class RawExpressionTest extends TestCase
 {
     public function testEmitsInputVerbatim(): void

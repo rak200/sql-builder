@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Expression\Column;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ColumnExpressionRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Column::class)]
+#[CoversClass(ColumnExpressionRenderer::class)]
 final class ColumnExpressionTest extends TestCase
 {
     public function testRendersSimpleIdentifier(): void

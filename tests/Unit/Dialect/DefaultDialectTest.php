@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
@@ -17,6 +18,8 @@ use Stringable;
 /**
  * @internal
  */
+#[CoversClass(DefaultDialect::class)]
+#[CoversClass(Dialect::class)]
 final class DefaultDialectTest extends TestCase
 {
     public function testQuoteValueQuotesAStringable(): void

@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\JoinType;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Join;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Join::class)]
+#[CoversClass(JoinRenderer::class)]
 final class JoinTest extends TestCase
 {
     public function testInnerJoinWithOnCondition(): void

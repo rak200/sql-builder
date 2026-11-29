@@ -5,15 +5,21 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Dml;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer;
 use Rak200\SqlBuilder\Dml\Merge;
+use Rak200\SqlBuilder\Dml\MergeClause;
 use Rak200\SqlBuilder\Dml\Select;
 
 /**
  * @internal
  */
+#[CoversClass(Merge::class)]
+#[CoversClass(MergeClause::class)]
+#[CoversClass(MergeRenderer::class)]
 final class MergeTest extends TestCase
 {
     public function testFullMergeRoundTrip(): void

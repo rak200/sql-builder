@@ -4,17 +4,26 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
 use Rak200\SqlBuilder\Common\Expression\Param as ParameterExpression;
+use Rak200\SqlBuilder\Common\Expression\UuidInput;
 use Rak200\SqlBuilder\Common\Expression\UuidInput as UuidInputExpression;
+use Rak200\SqlBuilder\Common\Expression\UuidOutput;
 use Rak200\SqlBuilder\Common\Expression\UuidOutput as UuidOutputExpression;
 use Rak200\SqlBuilder\Common\Expression\Value as ValueExpression;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidOutputExpressionRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(UuidInput::class)]
+#[CoversClass(UuidOutput::class)]
+#[CoversClass(UuidInputExpressionRenderer::class)]
+#[CoversClass(UuidOutputExpressionRenderer::class)]
 final class UuidExpressionTest extends TestCase
 {
     public function testUuidFactoryNormalizesStringToValueExpression(): void

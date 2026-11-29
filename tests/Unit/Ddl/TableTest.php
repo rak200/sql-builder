@@ -5,16 +5,20 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Table;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
 
 /**
  * @internal
  */
+#[CoversClass(Table::class)]
+#[CoversClass(TableRenderer::class)]
 final class TableTest extends TestCase
 {
     public function testCreateTableEmitsKeywordAndQuotedName(): void
