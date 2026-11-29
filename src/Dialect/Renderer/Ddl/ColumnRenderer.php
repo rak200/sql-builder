@@ -13,17 +13,17 @@ use Rak200\Utils\Str;
  * Renders a {@see Column} definition: `"name" TYPE[(length)] NULL|NOT NULL
  * [DEFAULT expr] [AUTO_INCREMENT] [PRIMARY KEY]`.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Ddl
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class ColumnRenderer implements ComponentRenderer {
-
+class ColumnRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(Column $component): string {
+    public function render(Column $component): string
+    {
         $name = $this->dialect->quoteIdentifier($component->name);
 
-        $sql  = "$name {$this->renderType($component)}";
+        $sql = "{$name} {$this->renderType($component)}";
         $sql .= $component->nullable ? ' NULL' : ' NOT NULL';
 
         if ($component->default !== null) {
@@ -48,10 +48,12 @@ class ColumnRenderer implements ComponentRenderer {
      * to a different physical storage type (e.g. MariaDB maps the logical
      * `UUID` to `BINARY(16)`).
      *
-     * @param Column $component The column whose type is being rendered.
-     * @return string The type clause without surrounding whitespace.
+     * @param Column $component the column whose type is being rendered
+     *
+     * @return string the type clause without surrounding whitespace
      */
-    protected function renderType(Column $component): string {
+    protected function renderType(Column $component): string
+    {
         return $component->type->value . Str::wrap((string) $component->length, '(', ')');
     }
 }

@@ -16,12 +16,12 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * `CASCADE` / `RESTRICT` are not part of the MariaDB `TRUNCATE TABLE`
  * syntax.
  *
- * @package Rak200\SqlBuilder\Dialect\MariaDb\Renderer
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class TableRenderer extends BaseTableRenderer {
-
-    protected function renderTruncate(Table $component): string {
+class TableRenderer extends BaseTableRenderer
+{
+    protected function renderTruncate(Table $component): string
+    {
         if ($component->restartIdentity || $component->continueIdentity) {
             throw new UnsupportedFeatureException(
                 'MariaDB TRUNCATE TABLE does not support RESTART IDENTITY / CONTINUE IDENTITY; '

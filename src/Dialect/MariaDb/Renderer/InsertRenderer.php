@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer as BaseInsertRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Insert;
@@ -16,14 +17,14 @@ use Rak200\SqlBuilder\Dml\Insert;
  * - Rejects `onConflict()->doNothing()` and `onConflictWhere()` because
  *   MariaDB / MySQL have no direct equivalent.
  * - Rejects `RETURNING`, which is only supported from MariaDB 10.5 onwards
- *   (the {@see \Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect} re-enables it).
+ *   (the {@see MariaDb105Dialect} re-enables it).
  *
- * @package Rak200\SqlBuilder\Dialect\MariaDb\Renderer
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class InsertRenderer extends BaseInsertRenderer {
-
-    protected function renderOnConflict(Insert $component): string {
+class InsertRenderer extends BaseInsertRenderer
+{
+    protected function renderOnConflict(Insert $component): string
+    {
         if ($component->conflictColumns === null) {
             return '';
         }
@@ -51,10 +52,12 @@ class InsertRenderer extends BaseInsertRenderer {
         return ' ON DUPLICATE KEY UPDATE ' . implode(', ', $assignments);
     }
 
-    protected function renderReturning(Insert $component): string {
+    protected function renderReturning(Insert $component): string
+    {
         if ($component->returning !== []) {
             throw new UnsupportedFeatureException('MariaDB before 10.5 does not support RETURNING on INSERT.');
         }
+
         return '';
     }
 }

@@ -12,29 +12,30 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  *
  * Provides the shared constraint name property and its fluent setter.
  *
- * @package Rak200\SqlBuilder\Ddl
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-abstract class Constraint implements ExpressionInterface {
-
+abstract class Constraint implements ExpressionInterface
+{
     /**
-     * @param string $name Constraint name (empty for unnamed constraints).
+     * @param string $name constraint name (empty for unnamed constraints)
      */
     public function __construct(public private(set) string $name = '') {}
 
     /** Set or change the constraint name. */
-    public function name(string $name): static {
+    public function name(string $name): static
+    {
         $this->name = $name;
+
         return $this;
     }
-
-    /** {@inheritdoc} */
-    abstract public function __toString(): string;
 
     /**
      * Render this constraint with a specific dialect.
      */
-    public function toSql(Dialect $dialect): string {
+    public function toSql(Dialect $dialect): string
+    {
         return $dialect->renderExpression($this);
     }
+
+    abstract public function __toString(): string;
 }

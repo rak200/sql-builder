@@ -17,14 +17,13 @@ namespace Rak200\SqlBuilder\Prepared;
  * - Postgres positional (`$N`) → list, one entry per unique key
  * - MariaDB positional (`?`)   → list, one entry per textual occurrence
  *
- * @package Rak200\SqlBuilder\Prepared
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class PreparedStatement {
-
+final class PreparedStatement
+{
     /**
-     * @param string $sql The rendered SQL string with placeholders.
-     * @param array<int|string, mixed> $parameters Bound parameter values.
+     * @param string                   $sql        the rendered SQL string with placeholders
+     * @param array<int|string, mixed> $parameters bound parameter values
      */
     public function __construct(
         public readonly string $sql,

@@ -7,9 +7,13 @@ namespace Rak200\SqlBuilder\Tests\Unit\Prepared;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresBinder;
 
-final class PostgresBinderTest extends TestCase {
-
-    public function testAnonymousBindsAreNumbered(): void {
+/**
+ * @internal
+ */
+final class PostgresBinderTest extends TestCase
+{
+    public function testAnonymousBindsAreNumbered(): void
+    {
         $binder = new PostgresBinder();
 
         $this->assertSame('$1', $binder->bind('a'));
@@ -18,18 +22,20 @@ final class PostgresBinderTest extends TestCase {
         $this->assertSame(['a', 'b', 'c'], $binder->values());
     }
 
-    public function testPositionalKeyReusesNumberedPlaceholder(): void {
+    public function testPositionalKeyReusesNumberedPlaceholder(): void
+    {
         $binder = new PostgresBinder();
 
         $this->assertSame('$1', $binder->bind(100, 1));
-        $this->assertSame('$2', $binder->bind(5,   2));
+        $this->assertSame('$2', $binder->bind(5, 2));
         $this->assertSame('$1', $binder->bind(999, 1));
         $this->assertSame('$2', $binder->bind(888, 2));
 
         $this->assertSame([100, 5], $binder->values());
     }
 
-    public function testNamedKeyEmitsColonPlaceholderLikeDefaultBinder(): void {
+    public function testNamedKeyEmitsColonPlaceholderLikeDefaultBinder(): void
+    {
         $binder = new PostgresBinder();
 
         $this->assertSame(':price', $binder->bind(100, 'price'));

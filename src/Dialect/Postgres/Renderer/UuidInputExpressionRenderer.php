@@ -19,15 +19,14 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as Bas
  * expression types pass through without the cast: in `WHERE uuid_col =
  * other_uuid_col` both sides already have a known type.
  *
- * @package Rak200\SqlBuilder\Dialect\Postgres\Renderer
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class UuidInputExpressionRenderer extends BaseUuidInputExpressionRenderer {
-
-    /** {@inheritdoc} */
-    public function render(UuidInputExpression $component): string {
+class UuidInputExpressionRenderer extends BaseUuidInputExpressionRenderer
+{
+    public function render(UuidInputExpression $component): string
+    {
         $inner = $component->inner;
-        $sql   = $this->dialect->renderExpression($inner);
+        $sql = $this->dialect->renderExpression($inner);
 
         if ($inner instanceof ValueExpression || $inner instanceof ParameterExpression) {
             $sql .= '::uuid';

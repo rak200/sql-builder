@@ -20,13 +20,12 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidOutputExpressionRenderer as Ba
  * The `swap_flag` second argument is intentionally omitted — see
  * {@see UuidInputExpressionRenderer} for the reasoning.
  *
- * @package Rak200\SqlBuilder\Dialect\MariaDb\Renderer
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class UuidOutputExpressionRenderer extends BaseUuidOutputExpressionRenderer {
-
-    /** {@inheritdoc} */
-    public function render(UuidOutputExpression $component): string {
+class UuidOutputExpressionRenderer extends BaseUuidOutputExpressionRenderer
+{
+    public function render(UuidOutputExpression $component): string
+    {
         $inner = $component->inner;
 
         if ($inner instanceof ColumnExpression) {

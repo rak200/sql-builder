@@ -11,14 +11,14 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
 /**
  * Renders a {@see SubqueryExpression} as `(SELECT ...)` with optional alias.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class SubqueryExpressionRenderer implements ComponentRenderer {
-
+class SubqueryExpressionRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(SubqueryExpression $component): string {
+    public function render(SubqueryExpression $component): string
+    {
         $sql = '(' . $this->dialect->renderSelect($component->query) . ')';
 
         if ($component->alias !== null) {

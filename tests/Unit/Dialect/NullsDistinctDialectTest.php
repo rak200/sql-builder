@@ -13,50 +13,63 @@ use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
-final class NullsDistinctDialectTest extends TestCase {
-
-    public function testDefaultDialectAcceptsNullsDistinct(): void {
+/**
+ * @internal
+ */
+final class NullsDistinctDialectTest extends TestCase
+{
+    public function testDefaultDialectAcceptsNullsDistinct(): void
+    {
         $sql = UniqueKey::create('uq')->columns(['email'])->nullsNotDistinct()
-            ->toSql(new DefaultDialect());
+            ->toSql(new DefaultDialect())
+        ;
 
         $this->assertSame('CONSTRAINT `uq` UNIQUE NULLS NOT DISTINCT (`email`)', $sql);
     }
 
-    public function testPostgres15AcceptsNullsNotDistinct(): void {
+    public function testPostgres15AcceptsNullsNotDistinct(): void
+    {
         $sql = UniqueKey::create('uq')->columns(['email'])->nullsNotDistinct()
-            ->toSql(new Postgres15Dialect());
+            ->toSql(new Postgres15Dialect())
+        ;
 
         $this->assertSame('CONSTRAINT "uq" UNIQUE NULLS NOT DISTINCT ("email")', $sql);
     }
 
-    public function testPostgres15AcceptsNullsDistinct(): void {
+    public function testPostgres15AcceptsNullsDistinct(): void
+    {
         $sql = UniqueKey::create()->columns(['email'])->nullsDistinct()
-            ->toSql(new Postgres15Dialect());
+            ->toSql(new Postgres15Dialect())
+        ;
 
         $this->assertSame('UNIQUE NULLS DISTINCT ("email")', $sql);
     }
 
-    public function testPostgresBaseRejectsNullsNotDistinct(): void {
+    public function testPostgresBaseRejectsNullsNotDistinct(): void
+    {
         $uk = UniqueKey::create('uq')->columns(['email'])->nullsNotDistinct();
 
         $this->expectException(UnsupportedFeatureException::class);
         $uk->toSql(new PostgresDialect());
     }
 
-    public function testPostgresBaseAcceptsUniqueWithoutModifier(): void {
+    public function testPostgresBaseAcceptsUniqueWithoutModifier(): void
+    {
         $sql = UniqueKey::create('uq')->columns(['email'])->toSql(new PostgresDialect());
 
         $this->assertSame('CONSTRAINT "uq" UNIQUE ("email")', $sql);
     }
 
-    public function testMariaDbRejectsNullsNotDistinct(): void {
+    public function testMariaDbRejectsNullsNotDistinct(): void
+    {
         $uk = UniqueKey::create('uq')->columns(['email'])->nullsNotDistinct();
 
         $this->expectException(UnsupportedFeatureException::class);
         $uk->toSql(new MariaDbDialect());
     }
 
-    public function testMariaDb105RejectsNullsNotDistinct(): void {
+    public function testMariaDb105RejectsNullsNotDistinct(): void
+    {
         $uk = UniqueKey::create('uq')->columns(['email'])->nullsNotDistinct();
 
         $this->expectException(UnsupportedFeatureException::class);

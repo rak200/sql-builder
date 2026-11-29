@@ -12,14 +12,14 @@ use Rak200\Utils\Str;
 /**
  * Renders a {@see PrimaryKey} as `[CONSTRAINT "name"] PRIMARY KEY (cols)`.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Ddl
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class PrimaryKeyRenderer implements ComponentRenderer {
-
+class PrimaryKeyRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(PrimaryKey $component): string {
+    public function render(PrimaryKey $component): string
+    {
         $sql = 'PRIMARY KEY';
 
         if ($component->name !== '') {
@@ -27,7 +27,7 @@ class PrimaryKeyRenderer implements ComponentRenderer {
         }
 
         $sql .= Str::joinNatural(
-            array_map(fn(string $column) => $this->dialect->quoteIdentifier($column), $component->columns),
+            array_map(fn (string $column) => $this->dialect->quoteIdentifier($column), $component->columns),
             ', ',
             ' (',
             ')'

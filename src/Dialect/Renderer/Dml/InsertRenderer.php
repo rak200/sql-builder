@@ -14,14 +14,14 @@ use Rak200\Utils\Str;
  * Renders an {@see Insert} statement: INSERT INTO, columns, VALUES or SELECT,
  * ON DUPLICATE KEY UPDATE, and RETURNING.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Dml
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class InsertRenderer implements ComponentRenderer {
-
+class InsertRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(Insert $component): string {
+    public function render(Insert $component): string
+    {
         if ($component->table === '') {
             throw new InvalidArgumentException('INSERT requires a target table; call into().');
         }
@@ -34,7 +34,7 @@ class InsertRenderer implements ComponentRenderer {
             );
         }
 
-        $sql  = sprintf(
+        $sql = sprintf(
             'INSERT INTO %s',
             $this->dialect->quoteIdentifier($this->dialect->resolveTableName($component->table))
         );
@@ -49,10 +49,11 @@ class InsertRenderer implements ComponentRenderer {
         return $sql;
     }
 
-    protected function renderColumnList(Insert $component): string {
+    protected function renderColumnList(Insert $component): string
+    {
         return Str::joinNatural(
             array_map(
-                fn(string $name) => $this->dialect->quoteIdentifier($name),
+                fn (string $name) => $this->dialect->quoteIdentifier($name),
                 $component->columns
             ),
             ', ',
@@ -61,10 +62,11 @@ class InsertRenderer implements ComponentRenderer {
         );
     }
 
-    protected function renderRows(Insert $component): string {
+    protected function renderRows(Insert $component): string
+    {
         $tuples = array_map(
-            fn(array $row): string => '(' . implode(', ', array_map(
-                fn($value) => $this->dialect->renderExpression($value),
+            fn (array $row): string => '(' . implode(', ', array_map(
+                fn ($value) => $this->dialect->renderExpression($value),
                 $row
             )) . ')',
             $component->rows
@@ -73,7 +75,8 @@ class InsertRenderer implements ComponentRenderer {
         return implode(', ', $tuples);
     }
 
-    protected function renderOnDuplicateKeyUpdate(Insert $component): string {
+    protected function renderOnDuplicateKeyUpdate(Insert $component): string
+    {
         if ($component->onDuplicateKey === []) {
             return '';
         }
@@ -90,7 +93,8 @@ class InsertRenderer implements ComponentRenderer {
         return ' ON DUPLICATE KEY UPDATE ' . implode(', ', $parts);
     }
 
-    protected function renderOnConflict(Insert $component): string {
+    protected function renderOnConflict(Insert $component): string
+    {
         if ($component->conflictColumns === null) {
             return '';
         }
@@ -98,7 +102,7 @@ class InsertRenderer implements ComponentRenderer {
         $target = $component->conflictColumns === []
             ? ''
             : ' (' . implode(', ', array_map(
-                fn(string $name) => $this->dialect->quoteIdentifier($name),
+                fn (string $name) => $this->dialect->quoteIdentifier($name),
                 $component->conflictColumns
             )) . ')';
 
@@ -119,14 +123,17 @@ class InsertRenderer implements ComponentRenderer {
         if ($component->conflictWhere !== null) {
             $sql .= ' WHERE ' . $this->dialect->renderExpression($component->conflictWhere);
         }
+
         return $sql;
     }
 
-    protected function renderReturning(Insert $component): string {
+    protected function renderReturning(Insert $component): string
+    {
         $rendered = array_map(
-            fn($expression) => $this->dialect->renderExpression($expression),
+            fn ($expression) => $this->dialect->renderExpression($expression),
             $component->returning
         );
+
         return Str::joinNatural($rendered, ', ', ' RETURNING ');
     }
 }

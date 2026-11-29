@@ -21,16 +21,15 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
  *                       `kind = insert`; renderers emit `DEFAULT VALUES` when
  *                       both lists are empty.
  *
- * @package Rak200\SqlBuilder\Dml
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class MergeClause {
-
+final class MergeClause
+{
     /**
-     * @param 'update'|'delete'|'insert'|'nothing' $kind
-     * @param array<string, ExpressionInterface> $updates
-     * @param string[] $insertColumns
-     * @param ExpressionInterface[] $insertValues
+     * @param 'delete'|'insert'|'nothing'|'update' $kind
+     * @param array<string, ExpressionInterface>   $updates
+     * @param string[]                             $insertColumns
+     * @param ExpressionInterface[]                $insertValues
      */
     public function __construct(
         public readonly string $kind,

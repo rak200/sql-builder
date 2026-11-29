@@ -12,19 +12,19 @@ use Rak200\Utils\Str;
 /**
  * Renders a {@see Join} clause (INNER/LEFT/RIGHT/FULL/CROSS/NATURAL with ON or USING).
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class JoinRenderer implements ComponentRenderer {
-
+class JoinRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(Join $component): string {
+    public function render(Join $component): string
+    {
         $component->validate();
 
-        $type    = $component->natural ? "NATURAL {$component->type->value}" : $component->type->value;
+        $type = $component->natural ? "NATURAL {$component->type->value}" : $component->type->value;
         $lateral = $component->lateral ? 'LATERAL ' : '';
-        $sql     = $type . ' ' . $lateral . $this->dialect->renderTableReference($component->table);
+        $sql = $type . ' ' . $lateral . $this->dialect->renderTableReference($component->table);
 
         if ($component->on !== null) {
             return $sql . ' ON ' . $this->dialect->renderExpression($component->on);
@@ -35,10 +35,10 @@ class JoinRenderer implements ComponentRenderer {
         }
 
         $rendered = array_map(
-            fn($column) => $this->dialect->renderExpression($column),
+            fn ($column) => $this->dialect->renderExpression($column),
             $component->using
         );
 
-        return Str::joinNatural($rendered, ', ', "$sql USING (", ')');
+        return Str::joinNatural($rendered, ', ', "{$sql} USING (", ')');
     }
 }

@@ -27,25 +27,25 @@ use Rak200\SqlBuilder\Prepared\Binder;
  * Postgres-only multi-table forms (`UPDATE ... FROM`, `DELETE ... USING`) and
  * `RETURNING` are inherited from the permissive default.
  *
- * @package Rak200\SqlBuilder\Dialect\Postgres
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class PostgresDialect extends DefaultDialect {
-
-    /** {@inheritdoc} */
-    public function quoteIdentifier(string $identifier): string {
+class PostgresDialect extends DefaultDialect
+{
+    public function quoteIdentifier(string $identifier): string
+    {
         $quoted = '"' . str_replace('.', '"."', $identifier) . '"';
+
         return str_replace(['"*"', '""'], ['*', '"'], $quoted);
     }
 
-    /** {@inheritdoc} */
-    public function quoteValue(mixed $value): string {
+    public function quoteValue(mixed $value): string
+    {
         return match (true) {
-            $value === null  => 'NULL',
-            is_int($value)   => (string) $value,
+            $value === null => 'NULL',
+            is_int($value) => (string) $value,
             is_float($value) => (string) $value,
-            is_bool($value)  => $value ? 'TRUE' : 'FALSE',
-            default          => "'" . str_replace(
+            is_bool($value) => $value ? 'TRUE' : 'FALSE',
+            default => "'" . str_replace(
                 "'",
                 "''",
                 mb_convert_encoding((string) $value, 'UTF-8', 'UTF-8')
@@ -53,24 +53,28 @@ class PostgresDialect extends DefaultDialect {
         };
     }
 
-    protected function insertRenderer(): DefaultInsertRenderer {
+    public function newBinder(): Binder
+    {
+        return new PostgresBinder();
+    }
+
+    protected function insertRenderer(): DefaultInsertRenderer
+    {
         return $this->insertRenderer ??= new InsertRenderer($this);
     }
 
-    protected function uniqueKeyRenderer(): DefaultUniqueKeyRenderer {
+    protected function uniqueKeyRenderer(): DefaultUniqueKeyRenderer
+    {
         return $this->uniqueKeyRenderer ??= new UniqueKeyRenderer($this);
     }
 
-    protected function mergeRenderer(): DefaultMergeRenderer {
+    protected function mergeRenderer(): DefaultMergeRenderer
+    {
         return $this->mergeRenderer ??= new MergeRenderer($this);
     }
 
-    protected function uuidInputExpressionRenderer(): DefaultUuidInputExpressionRenderer {
+    protected function uuidInputExpressionRenderer(): DefaultUuidInputExpressionRenderer
+    {
         return $this->uuidInputExpressionRenderer ??= new UuidInputExpressionRenderer($this);
-    }
-
-    /** {@inheritdoc} */
-    public function newBinder(): Binder {
-        return new PostgresBinder();
     }
 }

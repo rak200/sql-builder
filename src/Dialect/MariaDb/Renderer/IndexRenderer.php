@@ -17,12 +17,12 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * MariaDB syntax — but `CASCADE` is rejected because MariaDB drops indexes
  * unconditionally and cannot model the restrict/cascade distinction.
  *
- * @package Rak200\SqlBuilder\Dialect\MariaDb\Renderer
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class IndexRenderer extends BaseIndexRenderer {
-
-    protected function renderDrop(Index $component): string {
+class IndexRenderer extends BaseIndexRenderer
+{
+    protected function renderDrop(Index $component): string
+    {
         if ($component->table === '') {
             throw new UnsupportedFeatureException(
                 'MariaDB DROP INDEX requires the parent table; set Index::table() before dropping.'

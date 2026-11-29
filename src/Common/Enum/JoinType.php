@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Common\Enum;
 
+use Rak200\SqlBuilder\Common\Join;
+
 /**
  * SQL JOIN type options.
  *
- * Used as the type-safe first argument to {@see \Rak200\SqlBuilder\Common\Join}.
+ * Used as the type-safe first argument to {@see Join}.
  *
- * @package Rak200\SqlBuilder\Common\Enum
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-enum JoinType: string {
+enum JoinType: string
+{
     /** Standard inner join — only rows with a match in both tables. */
     case INNER = 'INNER JOIN';
 

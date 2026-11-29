@@ -11,30 +11,38 @@ use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 
-final class UuidColumnTest extends TestCase {
-
-    public function testDefaultDialectEmitsUuidType(): void {
+/**
+ * @internal
+ */
+final class UuidColumnTest extends TestCase
+{
+    public function testDefaultDialectEmitsUuidType(): void
+    {
         $column = Column::create('id', DataType::Uuid);
 
         $this->assertSame('`id` UUID NULL', $column->toSql(new DefaultDialect()));
     }
 
-    public function testPostgresDialectEmitsUuidType(): void {
+    public function testPostgresDialectEmitsUuidType(): void
+    {
         $column = Column::create('id', DataType::Uuid);
 
         $this->assertSame('"id" UUID NULL', $column->toSql(new PostgresDialect()));
     }
 
-    public function testMariaDbDialectRewritesUuidToBinary16(): void {
+    public function testMariaDbDialectRewritesUuidToBinary16(): void
+    {
         $column = Column::create('id', DataType::Uuid);
 
         $this->assertSame('`id` BINARY(16) NULL', $column->toSql(new MariaDbDialect()));
     }
 
-    public function testMariaDbPreservesNotNullAndPrimaryKeyOnUuidColumn(): void {
+    public function testMariaDbPreservesNotNullAndPrimaryKeyOnUuidColumn(): void
+    {
         $column = Column::create('id', DataType::Uuid)
             ->nullable(false)
-            ->primaryKey();
+            ->primaryKey()
+        ;
 
         $this->assertSame(
             '`id` BINARY(16) NOT NULL PRIMARY KEY',
@@ -42,7 +50,8 @@ final class UuidColumnTest extends TestCase {
         );
     }
 
-    public function testMariaDbDoesNotRemapOtherTypes(): void {
+    public function testMariaDbDoesNotRemapOtherTypes(): void
+    {
         $column = Column::create('email', DataType::VarChar)->length(255);
 
         $this->assertSame(

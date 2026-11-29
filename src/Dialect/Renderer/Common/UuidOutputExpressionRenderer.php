@@ -16,14 +16,14 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  * Vendor dialects override to apply `BIN_TO_UUID(...)` decoding wrappers
  * (MariaDB).
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class UuidOutputExpressionRenderer implements ComponentRenderer {
-
+class UuidOutputExpressionRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(UuidOutputExpression $component): string {
+    public function render(UuidOutputExpression $component): string
+    {
         $sql = $this->dialect->renderExpression($component->inner);
 
         if ($component->alias !== null) {

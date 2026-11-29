@@ -17,15 +17,14 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * Cte — it is flagged via {@see Select::withRecursive()} (or its
  * `Set`/`Insert`/... peers when those land).
  *
- * @package Rak200\SqlBuilder\Dml
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class Cte implements ExpressionInterface {
-
+final class Cte implements ExpressionInterface
+{
     /**
-     * @param string $name CTE name (referenceable like a table inside the body).
-     * @param Select|Set $query CTE body.
-     * @param array<int, string>|null $columns Optional explicit column-name list.
+     * @param string                  $name    CTE name (referenceable like a table inside the body)
+     * @param Select|Set              $query   CTE body
+     * @param null|array<int, string> $columns optional explicit column-name list
      */
     public function __construct(
         public readonly string $name,
@@ -33,15 +32,16 @@ final class Cte implements ExpressionInterface {
         public readonly ?array $columns = null
     ) {}
 
-    /** {@inheritdoc} */
-    public function __toString(): string {
-        return Dialect::default()->renderCte($this);
-    }
-
     /**
      * Render this CTE entry with a specific dialect.
      */
-    public function toSql(Dialect $dialect): string {
+    public function toSql(Dialect $dialect): string
+    {
         return $dialect->renderCte($this);
+    }
+
+    public function __toString(): string
+    {
+        return Dialect::default()->renderCte($this);
     }
 }

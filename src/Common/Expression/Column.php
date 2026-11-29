@@ -9,16 +9,16 @@ use Rak200\SqlBuilder\Common\Expr;
 /**
  * SQL column reference expression with optional alias.
  *
- * @package Rak200\SqlBuilder\Common\Expression
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class Column extends Expr {
-
+final class Column extends Expr
+{
     /**
-     * @param string $name Column or qualified identifier (e.g. `table.column`).
-     * @param string|null $alias Optional column alias.
+     * @param string      $name  Column or qualified identifier (e.g. `table.column`).
+     * @param null|string $alias optional column alias
      */
-    public function __construct(public readonly string $name, ?string $alias = null) {
+    public function __construct(public readonly string $name, ?string $alias = null)
+    {
         $this->as($alias);
     }
 
@@ -29,21 +29,24 @@ final class Column extends Expr {
      * String keys are paired with the value according to $aliasIsKey.
      *
      * @param array<int|string, string> $columns
-     * @param bool $aliasIsKey When false (default): key = column name, value = alias.
-     *                         When true: key = alias, value = column name.
+     * @param bool                      $aliasIsKey When false (default): key = column name, value = alias.
+     *                                              When true: key = alias, value = column name.
+     *
      * @return static[]
      */
-    public static function fromArray(array $columns, bool $aliasIsKey = false): array {
+    public static function fromArray(array $columns, bool $aliasIsKey = false): array
+    {
         $result = [];
         foreach ($columns as $key => $value) {
             if (is_int($key)) {
-                $result[] = new static($value);
+                $result[] = new self($value);
             } elseif ($aliasIsKey) {
-                $result[] = new static($value, $key);
+                $result[] = new self($value, $key);
             } else {
-                $result[] = new static($key, $value);
+                $result[] = new self($key, $value);
             }
         }
+
         return $result;
     }
 }

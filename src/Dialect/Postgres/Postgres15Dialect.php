@@ -15,16 +15,17 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer;
  * and the SQL:2003 `MERGE` statement. Both come back by reverting to the
  * permissive default renderers.
  *
- * @package Rak200\SqlBuilder\Dialect\Postgres
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class Postgres15Dialect extends PostgresDialect {
-
-    protected function uniqueKeyRenderer(): UniqueKeyRenderer {
+class Postgres15Dialect extends PostgresDialect
+{
+    protected function uniqueKeyRenderer(): UniqueKeyRenderer
+    {
         return $this->uniqueKeyRenderer ??= new UniqueKeyRenderer($this);
     }
 
-    protected function mergeRenderer(): MergeRenderer {
+    protected function mergeRenderer(): MergeRenderer
+    {
         return $this->mergeRenderer ??= new MergeRenderer($this);
     }
 }

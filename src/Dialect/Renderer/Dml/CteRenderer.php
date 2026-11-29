@@ -12,19 +12,19 @@ use Rak200\SqlBuilder\Dml\Set;
 /**
  * Renders a single {@see Cte} entry as `name [(col, ...)] AS (query)`.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Dml
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class CteRenderer implements ComponentRenderer {
-
+class CteRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(Cte $component): string {
+    public function render(Cte $component): string
+    {
         $sql = $this->dialect->quoteIdentifier($component->name);
 
         if ($component->columns !== null && $component->columns !== []) {
             $sql .= ' (' . implode(', ', array_map(
-                fn(string $column) => $this->dialect->quoteIdentifier($column),
+                fn (string $column) => $this->dialect->quoteIdentifier($column),
                 $component->columns
             )) . ')';
         }

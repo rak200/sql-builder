@@ -14,17 +14,18 @@ use Rak200\SqlBuilder\Dml\Insert;
  * Rejects `ON DUPLICATE KEY UPDATE` because PostgreSQL uses
  * `INSERT ... ON CONFLICT (...) DO UPDATE` instead.
  *
- * @package Rak200\SqlBuilder\Dialect\Postgres\Renderer
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class InsertRenderer extends BaseInsertRenderer {
-
-    protected function renderOnDuplicateKeyUpdate(Insert $component): string {
+class InsertRenderer extends BaseInsertRenderer
+{
+    protected function renderOnDuplicateKeyUpdate(Insert $component): string
+    {
         if ($component->onDuplicateKey !== []) {
             throw new UnsupportedFeatureException(
                 'PostgreSQL does not support ON DUPLICATE KEY UPDATE; use ON CONFLICT (...) DO UPDATE.'
             );
         }
+
         return '';
     }
 }

@@ -13,14 +13,13 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
  *
  * Examples: NOT, EXISTS, IS NULL, etc.
  *
- * @package Rak200\SqlBuilder\Common\Expression
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class Unary extends Expr {
-
+class Unary extends Expr
+{
     /**
-     * @param UnaryOp $operator Unary operator (`NOT`, `IS NULL`, `IS NOT NULL`, …).
-     * @param ExpressionInterface $operand Expression the operator applies to.
+     * @param UnaryOp             $operator unary operator (`NOT`, `IS NULL`, `IS NOT NULL`, …)
+     * @param ExpressionInterface $operand  expression the operator applies to
      */
     public function __construct(
         public readonly UnaryOp $operator,

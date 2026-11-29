@@ -20,13 +20,12 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as Bas
  * usual `?` (or `$N`) and the wrap stays purely on the SQL side, so the
  * caller still binds the **text** UUID to the parameter.
  *
- * @package Rak200\SqlBuilder\Dialect\MariaDb\Renderer
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class UuidInputExpressionRenderer extends BaseUuidInputExpressionRenderer {
-
-    /** {@inheritdoc} */
-    public function render(UuidInputExpression $component): string {
+class UuidInputExpressionRenderer extends BaseUuidInputExpressionRenderer
+{
+    public function render(UuidInputExpression $component): string
+    {
         $sql = 'UUID_TO_BIN(' . $this->dialect->renderExpression($component->inner) . ')';
 
         if ($component->alias !== null) {

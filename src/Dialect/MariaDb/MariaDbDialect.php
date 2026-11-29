@@ -53,18 +53,19 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   is rejected. Use {@see MariaDb105Dialect} for MariaDB ≥ 10.5 where
  *   RETURNING is supported.
  *
- * @package Rak200\SqlBuilder\Dialect\MariaDb
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class MariaDbDialect extends DefaultDialect {
-
+class MariaDbDialect extends DefaultDialect
+{
     /**
      * Flatten `schema.table` to `schema_table`.
      */
-    public function resolveTableName(string $name): string {
+    public function resolveTableName(string $name): string
+    {
         if (!str_contains($name, '.')) {
             return $name;
         }
+
         return str_replace('.', '_', $name);
     }
 
@@ -72,60 +73,74 @@ class MariaDbDialect extends DefaultDialect {
      * Flatten the schema portion of a qualified column reference:
      * `schema.table.column` → `schema_table.column`.
      */
-    public function resolveColumnReference(string $name): string {
+    public function resolveColumnReference(string $name): string
+    {
         $parts = explode('.', $name);
         if (count($parts) < 3) {
             return $name;
         }
         $column = array_pop($parts);
+
         return implode('_', $parts) . '.' . $column;
     }
 
-    protected function insertRenderer(): DefaultInsertRenderer {
+    protected function insertRenderer(): DefaultInsertRenderer
+    {
         return $this->insertRenderer ??= new InsertRenderer($this);
     }
 
-    protected function updateRenderer(): DefaultUpdateRenderer {
+    protected function updateRenderer(): DefaultUpdateRenderer
+    {
         return $this->updateRenderer ??= new UpdateRenderer($this);
     }
 
-    protected function deleteRenderer(): DefaultDeleteRenderer {
+    protected function deleteRenderer(): DefaultDeleteRenderer
+    {
         return $this->deleteRenderer ??= new DeleteRenderer($this);
     }
 
-    protected function schemaRenderer(): DefaultSchemaRenderer {
+    protected function schemaRenderer(): DefaultSchemaRenderer
+    {
         return $this->schemaRenderer ??= new SchemaRenderer($this);
     }
 
-    protected function tableRenderer(): DefaultTableRenderer {
+    protected function tableRenderer(): DefaultTableRenderer
+    {
         return $this->tableRenderer ??= new TableRenderer($this);
     }
 
-    protected function indexRenderer(): DefaultIndexRenderer {
+    protected function indexRenderer(): DefaultIndexRenderer
+    {
         return $this->indexRenderer ??= new IndexRenderer($this);
     }
 
-    protected function uniqueKeyRenderer(): DefaultUniqueKeyRenderer {
+    protected function uniqueKeyRenderer(): DefaultUniqueKeyRenderer
+    {
         return $this->uniqueKeyRenderer ??= new UniqueKeyRenderer($this);
     }
 
-    protected function mergeRenderer(): DefaultMergeRenderer {
+    protected function mergeRenderer(): DefaultMergeRenderer
+    {
         return $this->mergeRenderer ??= new MergeRenderer($this);
     }
 
-    protected function binaryExpressionRenderer(): DefaultBinaryExpressionRenderer {
+    protected function binaryExpressionRenderer(): DefaultBinaryExpressionRenderer
+    {
         return $this->binaryExpressionRenderer ??= new BinaryExpressionRenderer($this);
     }
 
-    protected function columnRenderer(): DefaultColumnRenderer {
+    protected function columnRenderer(): DefaultColumnRenderer
+    {
         return $this->columnRenderer ??= new ColumnRenderer($this);
     }
 
-    protected function uuidInputExpressionRenderer(): DefaultUuidInputExpressionRenderer {
+    protected function uuidInputExpressionRenderer(): DefaultUuidInputExpressionRenderer
+    {
         return $this->uuidInputExpressionRenderer ??= new UuidInputExpressionRenderer($this);
     }
 
-    protected function uuidOutputExpressionRenderer(): DefaultUuidOutputExpressionRenderer {
+    protected function uuidOutputExpressionRenderer(): DefaultUuidOutputExpressionRenderer
+    {
         return $this->uuidOutputExpressionRenderer ??= new UuidOutputExpressionRenderer($this);
     }
 }

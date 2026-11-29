@@ -13,11 +13,10 @@ use Rak200\SqlBuilder\Common\Reference\Column as ColumnRef;
  *
  * Class name `Func` instead of `Function` because PHP reserves the latter.
  *
- * @package Rak200\SqlBuilder\Common\Expression
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class Func extends Expr {
-
+final class Func extends Expr
+{
     /** @var string Uppercased function name. */
     public readonly string $name;
 
@@ -25,11 +24,12 @@ final class Func extends Expr {
     public readonly array $arguments;
 
     /**
-     * @param string $name Function name (will be uppercased).
-     * @param mixed ...$arguments Arguments — `ExpressionInterface` instances pass through,
-     *                            strings become column references, other scalars become literal values.
+     * @param string $name         function name (will be uppercased)
+     * @param mixed  ...$arguments Arguments — `ExpressionInterface` instances pass through,
+     *                             strings become column references, other scalars become literal values.
      */
-    public function __construct(string $name, mixed ...$arguments) {
+    public function __construct(string $name, mixed ...$arguments)
+    {
         $this->name = strtoupper($name);
         $this->arguments = array_map(
             static function (mixed $argument): ExpressionInterface {
@@ -39,6 +39,7 @@ final class Func extends Expr {
                 if (is_string($argument)) {
                     return new ColumnRef($argument);
                 }
+
                 return new Value($argument);
             },
             $arguments

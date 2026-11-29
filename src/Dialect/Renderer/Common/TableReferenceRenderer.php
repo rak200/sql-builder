@@ -12,14 +12,14 @@ use Rak200\SqlBuilder\Dml\Select;
 /**
  * Renders a {@see TableReference} (table name or subquery) with optional alias.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class TableReferenceRenderer implements ComponentRenderer {
-
+class TableReferenceRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(TableReference $component): string {
+    public function render(TableReference $component): string
+    {
         if ($component->source instanceof Select) {
             return sprintf(
                 '(%s) AS %s',

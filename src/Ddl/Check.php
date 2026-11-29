@@ -12,14 +12,13 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  *
  * Supports both raw strings and expression objects as conditions.
  *
- * @package Rak200\SqlBuilder\Ddl
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class Check extends Constraint {
-
+class Check extends Constraint
+{
     /**
-     * @param string $name Name of the check constraint.
-     * @param ExpressionInterface|string $condition The check condition.
+     * @param string                     $name      name of the check constraint
+     * @param ExpressionInterface|string $condition the check condition
      */
     public function __construct(
         string $name = '',
@@ -29,18 +28,21 @@ class Check extends Constraint {
     }
 
     /** Create a CHECK constraint with an optional name. */
-    public static function create(?string $name = null): static {
+    public static function create(?string $name = null): static
+    {
         return new static($name ?? '');
     }
 
     /** Set the boolean condition the constraint enforces. */
-    public function condition(ExpressionInterface|string $condition): static {
+    public function condition(ExpressionInterface|string $condition): static
+    {
         $this->condition = $condition;
+
         return $this;
     }
 
-    /** {@inheritdoc} */
-    public function __toString(): string {
+    public function __toString(): string
+    {
         return Dialect::default()->renderCheck($this);
     }
 }

@@ -20,28 +20,28 @@ use Rak200\SqlBuilder\Common\Reference\Column as ColumnRef;
  *   For `GROUPING SETS`, empty arrays are valid and render as `()`
  *   (the SQL grand-total grouping).
  *
- * @package Rak200\SqlBuilder\Common\Expression
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class Grouping extends Expr {
-
+final class Grouping extends Expr
+{
     /**
-     * @var array<int, ExpressionInterface|array<int, ExpressionInterface>> Normalised items.
-     *      Arrays are sub-tuples (used by GROUPING SETS); scalar items are bare expressions.
+     * @var array<int, array<int, ExpressionInterface>|ExpressionInterface> Normalised items.
+     *                                                                      Arrays are sub-tuples (used by GROUPING SETS); scalar items are bare expressions.
      */
     public readonly array $items;
 
     /**
-     * @param GroupingMode $mode The grouping extension keyword.
-     * @param mixed ...$items Items to group by; strings become column refs,
-     *                        arrays become sub-tuples for GROUPING SETS.
+     * @param GroupingMode $mode     the grouping extension keyword
+     * @param mixed        ...$items Items to group by; strings become column refs,
+     *                               arrays become sub-tuples for GROUPING SETS.
      */
-    public function __construct(public readonly GroupingMode $mode, mixed ...$items) {
+    public function __construct(public readonly GroupingMode $mode, mixed ...$items)
+    {
         $this->items = array_map(
-            static function (mixed $item): ExpressionInterface|array {
+            static function (mixed $item): array|ExpressionInterface {
                 if (is_array($item)) {
                     return array_map(
-                        static fn($element): ExpressionInterface => $element instanceof ExpressionInterface
+                        static fn ($element): ExpressionInterface => $element instanceof ExpressionInterface
                             ? $element
                             : new ColumnRef((string) $element),
                         $item
@@ -50,6 +50,7 @@ final class Grouping extends Expr {
                 if ($item instanceof ExpressionInterface) {
                     return $item;
                 }
+
                 return new ColumnRef((string) $item);
             },
             $items

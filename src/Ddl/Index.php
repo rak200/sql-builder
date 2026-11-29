@@ -14,23 +14,22 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * needs the parent table to emit `DROP INDEX name ON table`, so `table` is
  * preserved on DROP-mode indexes too.
  *
- * @package Rak200\SqlBuilder\Ddl
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class Index implements ExpressionInterface {
-
+class Index implements ExpressionInterface
+{
     public const string MODE_CREATE = 'CREATE';
-    public const string MODE_DROP   = 'DROP';
+    public const string MODE_DROP = 'DROP';
 
     public private(set) string $mode = self::MODE_CREATE;
     public private(set) bool $ifExists = false;
     public private(set) bool $cascade = false;
 
     /**
-     * @param string $name Index name.
-     * @param string $table Table the index belongs to.
-     * @param array<int, string> $columns Column names included in the index.
-     * @param bool $unique Whether the index is unique.
+     * @param string             $name    index name
+     * @param string             $table   table the index belongs to
+     * @param array<int, string> $columns column names included in the index
+     * @param bool               $unique  whether the index is unique
      */
     public function __construct(
         public private(set) string $name,
@@ -40,26 +39,33 @@ class Index implements ExpressionInterface {
     ) {}
 
     /** Start a `CREATE INDEX` statement. */
-    public static function create(string $name): static {
+    public static function create(string $name): static
+    {
         return new static($name);
     }
 
     /** Start a `DROP INDEX` statement. */
-    public static function drop(string $name): static {
+    public static function drop(string $name): static
+    {
         $index = new static($name);
         $index->mode = self::MODE_DROP;
+
         return $index;
     }
 
     /** Rename the index. */
-    public function name(string $name): static {
+    public function name(string $name): static
+    {
         $this->name = $name;
+
         return $this;
     }
 
     /** Set the parent table (required by `CREATE INDEX` and by `DROP INDEX` on MariaDB). */
-    public function table(string $table): static {
+    public function table(string $table): static
+    {
         $this->table = $table;
+
         return $this;
     }
 
@@ -68,36 +74,45 @@ class Index implements ExpressionInterface {
      *
      * @param array<int, string> $columns
      */
-    public function columns(array $columns): static {
+    public function columns(array $columns): static
+    {
         $this->columns = $columns;
+
         return $this;
     }
 
     /** Mark the index as `UNIQUE`. */
-    public function unique(): static {
+    public function unique(): static
+    {
         $this->unique = true;
+
         return $this;
     }
 
     /** `IF EXISTS` guard for `DROP INDEX`. */
-    public function ifExists(bool $ifExists = true): static {
+    public function ifExists(bool $ifExists = true): static
+    {
         $this->ifExists = $ifExists;
+
         return $this;
     }
 
     /** `CASCADE` modifier (DROP). */
-    public function cascade(): static {
+    public function cascade(): static
+    {
         $this->cascade = true;
+
         return $this;
     }
 
-    /** {@inheritdoc} */
-    public function __toString(): string {
-        return Dialect::default()->renderIndex($this);
+    /** Render this index with a specific dialect. */
+    public function toSql(Dialect $dialect): string
+    {
+        return $dialect->renderIndex($this);
     }
 
-    /** Render this index with a specific dialect. */
-    public function toSql(Dialect $dialect): string {
-        return $dialect->renderIndex($this);
+    public function __toString(): string
+    {
+        return Dialect::default()->renderIndex($this);
     }
 }

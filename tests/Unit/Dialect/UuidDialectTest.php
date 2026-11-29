@@ -14,18 +14,23 @@ use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Update;
 
-final class UuidDialectTest extends TestCase {
-
+/**
+ * @internal
+ */
+final class UuidDialectTest extends TestCase
+{
     private const UUID = 'a1b2c3d4-e5f6-7788-99aa-bbccddeeff00';
 
     // --- INSERT VALUES ----------------------------------------------------
 
-    public function testInsertValueWrappingDefault(): void {
+    public function testInsertValueWrappingDefault(): void
+    {
         $sql = Insert::create()
             ->into('users')
             ->columns('id', 'name')
             ->values(Expression::uuid(self::UUID), 'alice')
-            ->toSql(new DefaultDialect());
+            ->toSql(new DefaultDialect())
+        ;
 
         $this->assertSame(
             "INSERT INTO `users` (`id`, `name`) VALUES ('" . self::UUID . "', 'alice')",
@@ -33,12 +38,14 @@ final class UuidDialectTest extends TestCase {
         );
     }
 
-    public function testInsertValueWrappingPostgresCasts(): void {
+    public function testInsertValueWrappingPostgresCasts(): void
+    {
         $sql = Insert::create()
             ->into('users')
             ->columns('id', 'name')
             ->values(Expression::uuid(self::UUID), 'alice')
-            ->toSql(new PostgresDialect());
+            ->toSql(new PostgresDialect())
+        ;
 
         $this->assertSame(
             'INSERT INTO "users" ("id", "name") VALUES (\'' . self::UUID . '\'::uuid, \'alice\')',
@@ -46,12 +53,14 @@ final class UuidDialectTest extends TestCase {
         );
     }
 
-    public function testInsertValueWrappingMariaDbWrapsUuidToBin(): void {
+    public function testInsertValueWrappingMariaDbWrapsUuidToBin(): void
+    {
         $sql = Insert::create()
             ->into('users')
             ->columns('id', 'name')
             ->values(Expression::uuid(self::UUID), 'alice')
-            ->toSql(new MariaDbDialect());
+            ->toSql(new MariaDbDialect())
+        ;
 
         $this->assertSame(
             "INSERT INTO `users` (`id`, `name`) VALUES (UUID_TO_BIN('" . self::UUID . "'), 'alice')",
@@ -61,12 +70,14 @@ final class UuidDialectTest extends TestCase {
 
     // --- UPDATE SET -------------------------------------------------------
 
-    public function testUpdateSetUuidValueOnMariaDb(): void {
+    public function testUpdateSetUuidValueOnMariaDb(): void
+    {
         $sql = Update::create()
             ->table('users')
             ->set('id', Expression::uuid(self::UUID))
             ->where(Expression::binary('legacy_id', BinaryOperator::Eq, 1))
-            ->toSql(new MariaDbDialect());
+            ->toSql(new MariaDbDialect())
+        ;
 
         $this->assertSame(
             "UPDATE `users` SET `id` = UUID_TO_BIN('" . self::UUID . "') WHERE (`legacy_id` = 1)",
@@ -76,11 +87,13 @@ final class UuidDialectTest extends TestCase {
 
     // --- WHERE comparison -------------------------------------------------
 
-    public function testWhereComparisonOnPostgresCastsRightSide(): void {
+    public function testWhereComparisonOnPostgresCastsRightSide(): void
+    {
         $sql = Select::create()
             ->from('users')
             ->where(Expression::binary('id', BinaryOperator::Eq, Expression::uuid(self::UUID)))
-            ->toSql(new PostgresDialect());
+            ->toSql(new PostgresDialect())
+        ;
 
         $this->assertSame(
             'SELECT * FROM "users" WHERE ("id" = \'' . self::UUID . '\'::uuid)',
@@ -88,11 +101,13 @@ final class UuidDialectTest extends TestCase {
         );
     }
 
-    public function testWhereComparisonOnMariaDbWrapsRightSide(): void {
+    public function testWhereComparisonOnMariaDbWrapsRightSide(): void
+    {
         $sql = Select::create()
             ->from('users')
             ->where(Expression::binary('id', BinaryOperator::Eq, Expression::uuid(self::UUID)))
-            ->toSql(new MariaDbDialect());
+            ->toSql(new MariaDbDialect())
+        ;
 
         $this->assertSame(
             "SELECT * FROM `users` WHERE (`id` = UUID_TO_BIN('" . self::UUID . "'))",
@@ -102,11 +117,13 @@ final class UuidDialectTest extends TestCase {
 
     // --- JOIN ON between two UUID columns --------------------------------
 
-    public function testJoinOnTwoUuidColumnsStaysBareEverywhere(): void {
+    public function testJoinOnTwoUuidColumnsStaysBareEverywhere(): void
+    {
         $join = Expression::binary('u.id', BinaryOperator::Eq, 'o.user_id');
-        $builder = fn() => Select::create()
+        $builder = fn () => Select::create()
             ->from('users', 'u')
-            ->join('orders', 'o', $join);
+            ->join('orders', 'o', $join)
+        ;
 
         $this->assertSame(
             'SELECT * FROM `users` AS `u` INNER JOIN `orders` AS `o` ON (`u`.`id` = `o`.`user_id`)',
@@ -124,29 +141,35 @@ final class UuidDialectTest extends TestCase {
 
     // --- SELECT projection -----------------------------------------------
 
-    public function testSelectProjectionDefaultPassesThrough(): void {
+    public function testSelectProjectionDefaultPassesThrough(): void
+    {
         $sql = Select::create()
             ->select(Expression::uuidColumn('id', 'user_id'))
             ->from('users')
-            ->toSql(new DefaultDialect());
+            ->toSql(new DefaultDialect())
+        ;
 
         $this->assertSame('SELECT `id` AS `user_id` FROM `users`', $sql);
     }
 
-    public function testSelectProjectionPostgresPassesThrough(): void {
+    public function testSelectProjectionPostgresPassesThrough(): void
+    {
         $sql = Select::create()
             ->select(Expression::uuidColumn('id', 'user_id'))
             ->from('users')
-            ->toSql(new PostgresDialect());
+            ->toSql(new PostgresDialect())
+        ;
 
         $this->assertSame('SELECT "id" AS "user_id" FROM "users"', $sql);
     }
 
-    public function testSelectProjectionMariaDbAppliesBinToUuid(): void {
+    public function testSelectProjectionMariaDbAppliesBinToUuid(): void
+    {
         $sql = Select::create()
             ->select(Expression::uuidColumn('id', 'user_id'))
             ->from('users')
-            ->toSql(new MariaDbDialect());
+            ->toSql(new MariaDbDialect())
+        ;
 
         $this->assertSame(
             'SELECT BIN_TO_UUID(`id`) AS `user_id` FROM `users`',
@@ -154,18 +177,21 @@ final class UuidDialectTest extends TestCase {
         );
     }
 
-    public function testSelectProjectionMariaDbWithoutAlias(): void {
+    public function testSelectProjectionMariaDbWithoutAlias(): void
+    {
         $sql = Select::create()
             ->select(Expression::uuidColumn('id'))
             ->from('users')
-            ->toSql(new MariaDbDialect());
+            ->toSql(new MariaDbDialect())
+        ;
 
         $this->assertSame('SELECT BIN_TO_UUID(`id`) FROM `users`', $sql);
     }
 
     // --- prepare() across dialects ---------------------------------------
 
-    public function testPrepareDefaultEmitsBarePlaceholder(): void {
+    public function testPrepareDefaultEmitsBarePlaceholder(): void
+    {
         $stmt = Select::create()
             ->from('users')
             ->where(Expression::binary(
@@ -173,7 +199,8 @@ final class UuidDialectTest extends TestCase {
                 BinaryOperator::Eq,
                 Expression::uuid(Expression::param('uid', self::UUID))
             ))
-            ->prepare(new DefaultDialect());
+            ->prepare(new DefaultDialect())
+        ;
 
         $this->assertSame(
             'SELECT * FROM `users` WHERE (`id` = :uid)',
@@ -182,7 +209,8 @@ final class UuidDialectTest extends TestCase {
         $this->assertSame(['uid' => self::UUID], $stmt->parameters);
     }
 
-    public function testPreparePostgresCastsPlaceholder(): void {
+    public function testPreparePostgresCastsPlaceholder(): void
+    {
         $stmt = Select::create()
             ->from('users')
             ->where(Expression::binary(
@@ -190,7 +218,8 @@ final class UuidDialectTest extends TestCase {
                 BinaryOperator::Eq,
                 Expression::uuid(Expression::param('uid', self::UUID))
             ))
-            ->prepare(new PostgresDialect());
+            ->prepare(new PostgresDialect())
+        ;
 
         $this->assertSame(
             'SELECT * FROM "users" WHERE ("id" = :uid::uuid)',
@@ -199,7 +228,8 @@ final class UuidDialectTest extends TestCase {
         $this->assertSame(['uid' => self::UUID], $stmt->parameters);
     }
 
-    public function testPrepareMariaDbWrapsPlaceholder(): void {
+    public function testPrepareMariaDbWrapsPlaceholder(): void
+    {
         $stmt = Select::create()
             ->from('users')
             ->where(Expression::binary(
@@ -207,7 +237,8 @@ final class UuidDialectTest extends TestCase {
                 BinaryOperator::Eq,
                 Expression::uuid(Expression::param('uid', self::UUID))
             ))
-            ->prepare(new MariaDbDialect());
+            ->prepare(new MariaDbDialect())
+        ;
 
         $this->assertSame(
             'SELECT * FROM `users` WHERE (`id` = UUID_TO_BIN(:uid))',
@@ -216,7 +247,8 @@ final class UuidDialectTest extends TestCase {
         $this->assertSame(['uid' => self::UUID], $stmt->parameters);
     }
 
-    public function testPreparePostgresPositionalKey(): void {
+    public function testPreparePostgresPositionalKey(): void
+    {
         $stmt = Select::create()
             ->from('users')
             ->where(Expression::binary(
@@ -224,7 +256,8 @@ final class UuidDialectTest extends TestCase {
                 BinaryOperator::Eq,
                 Expression::uuid(Expression::param(1, self::UUID))
             ))
-            ->prepare(new PostgresDialect());
+            ->prepare(new PostgresDialect())
+        ;
 
         $this->assertSame(
             'SELECT * FROM "users" WHERE ("id" = $1::uuid)',
@@ -235,7 +268,8 @@ final class UuidDialectTest extends TestCase {
 
     // --- Postgres no-cast for column-ref inner ---------------------------
 
-    public function testPostgresDoesNotCastWhenInnerIsColumnReference(): void {
+    public function testPostgresDoesNotCastWhenInnerIsColumnReference(): void
+    {
         $sql = Select::create()
             ->from('users', 'u')
             ->join('orders', 'o', Expression::binary(

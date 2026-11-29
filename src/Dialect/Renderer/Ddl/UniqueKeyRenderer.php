@@ -13,14 +13,14 @@ use Rak200\Utils\Str;
  * Renders a {@see UniqueKey} as
  * `[CONSTRAINT "name"] UNIQUE [NULLS [NOT] DISTINCT] (cols)`.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Ddl
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class UniqueKeyRenderer implements ComponentRenderer {
-
+class UniqueKeyRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(UniqueKey $component): string {
+    public function render(UniqueKey $component): string
+    {
         $sql = 'UNIQUE';
 
         if ($component->name !== '') {
@@ -30,7 +30,7 @@ class UniqueKeyRenderer implements ComponentRenderer {
         $sql .= $this->renderNullsDistinct($component);
 
         $sql .= Str::joinNatural(
-            array_map(fn(string $column) => $this->dialect->quoteIdentifier($column), $component->columns),
+            array_map(fn (string $column) => $this->dialect->quoteIdentifier($column), $component->columns),
             ', ',
             ' (',
             ')'
@@ -39,11 +39,12 @@ class UniqueKeyRenderer implements ComponentRenderer {
         return $sql;
     }
 
-    protected function renderNullsDistinct(UniqueKey $component): string {
+    protected function renderNullsDistinct(UniqueKey $component): string
+    {
         return match ($component->nullsDistinct) {
-            true  => ' NULLS DISTINCT',
+            true => ' NULLS DISTINCT',
             false => ' NULLS NOT DISTINCT',
-            null  => '',
+            null => '',
         };
     }
 }

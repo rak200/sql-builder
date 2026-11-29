@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Ddl;
 
-use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Enum\CheckOption;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Dialect\Dialect;
@@ -18,13 +17,12 @@ use Rak200\SqlBuilder\Dml\Select;
  * `WITH [CASCADED|LOCAL] CHECK OPTION`. DROP supports `IF EXISTS` and
  * `CASCADE`/`RESTRICT`.
  *
- * @package Rak200\SqlBuilder\Ddl
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class View implements ExpressionInterface {
-
+class View implements ExpressionInterface
+{
     public const string MODE_CREATE = 'CREATE';
-    public const string MODE_DROP   = 'DROP';
+    public const string MODE_DROP = 'DROP';
 
     public private(set) string $mode = self::MODE_CREATE;
 
@@ -35,7 +33,7 @@ class View implements ExpressionInterface {
     /** @var string[] Optional explicit column name list. */
     public private(set) array $columns = [];
 
-    /** @var Select|null The SELECT statement that defines the view. */
+    /** @var null|Select The SELECT statement that defines the view. */
     public private(set) ?Select $query = null;
 
     public private(set) bool $withCheckOption = false;
@@ -49,50 +47,65 @@ class View implements ExpressionInterface {
     public function __construct(public private(set) string $name) {}
 
     /** Start a `CREATE VIEW` statement. */
-    public static function create(string $name): static {
+    public static function create(string $name): static
+    {
         return new static($name);
     }
 
     /** Start a `DROP VIEW` statement. */
-    public static function drop(string $name): static {
+    public static function drop(string $name): static
+    {
         $view = new static($name);
         $view->mode = self::MODE_DROP;
+
         return $view;
     }
 
     /** Rename the view. */
-    public function name(string $name): static {
+    public function name(string $name): static
+    {
         $this->name = $name;
+
         return $this;
     }
 
     /** Emit `CREATE OR REPLACE VIEW`. Mutually exclusive with `IF NOT EXISTS`. */
-    public function orReplace(bool $orReplace = true): static {
+    public function orReplace(bool $orReplace = true): static
+    {
         $this->orReplace = $orReplace;
+
         return $this;
     }
 
     /** Emit `CREATE TEMPORARY VIEW`. */
-    public function temporary(): static {
+    public function temporary(): static
+    {
         $this->temporary = true;
+
         return $this;
     }
 
     /** Emit `CREATE VIEW IF NOT EXISTS`. Mutually exclusive with `OR REPLACE`. */
-    public function ifNotExists(): static {
+    public function ifNotExists(): static
+    {
         $this->ifNotExists = true;
+
         return $this;
     }
 
     /** Declare an explicit column-name list for the view. */
-    public function columns(string ...$columns): static {
+    public function columns(string ...$columns): static
+    {
         $this->columns = $columns;
+
         return $this;
     }
 
     /** Set the SELECT statement that defines the view body. */
-    public function query(Select $query): static {
+    public function query(Select $query): static
+    {
         $this->query = $query;
+
         return $this;
     }
 
@@ -101,41 +114,50 @@ class View implements ExpressionInterface {
      *
      * Pass an explicit `CheckOption` to specialise; omit for the engine default.
      */
-    public function withCheckOption(?CheckOption $option = null): static {
+    public function withCheckOption(?CheckOption $option = null): static
+    {
         $this->withCheckOption = true;
         $this->checkOption = $option;
+
         return $this;
     }
 
     /**
      * `IF EXISTS` guard for `DROP VIEW`.
      */
-    public function ifExists(bool $ifExists = true): static {
+    public function ifExists(bool $ifExists = true): static
+    {
         $this->ifExists = $ifExists;
+
         return $this;
     }
 
     /** `CASCADE` modifier (DROP). Clears any prior `RESTRICT`. */
-    public function cascade(): static {
-        $this->cascade  = true;
+    public function cascade(): static
+    {
+        $this->cascade = true;
         $this->restrict = false;
+
         return $this;
     }
 
     /** `RESTRICT` modifier (DROP). Clears any prior `CASCADE`. */
-    public function restrict(): static {
+    public function restrict(): static
+    {
         $this->restrict = true;
-        $this->cascade  = false;
+        $this->cascade = false;
+
         return $this;
     }
 
-    /** {@inheritdoc} */
-    public function __toString(): string {
-        return Dialect::default()->renderView($this);
+    /** Render this view with a specific dialect. */
+    public function toSql(Dialect $dialect): string
+    {
+        return $dialect->renderView($this);
     }
 
-    /** Render this view with a specific dialect. */
-    public function toSql(Dialect $dialect): string {
-        return $dialect->renderView($this);
+    public function __toString(): string
+    {
+        return Dialect::default()->renderView($this);
     }
 }

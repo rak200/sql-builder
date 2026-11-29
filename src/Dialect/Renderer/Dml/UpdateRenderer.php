@@ -14,14 +14,14 @@ use Rak200\Utils\Str;
  * Renders an {@see Update} statement: UPDATE, SET, FROM, WHERE, ORDER BY,
  * LIMIT and RETURNING.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Dml
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class UpdateRenderer implements ComponentRenderer {
-
+class UpdateRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(Update $component): string {
+    public function render(Update $component): string
+    {
         if ($component->table === null) {
             throw new InvalidArgumentException('UPDATE requires a target table; call table().');
         }
@@ -29,7 +29,7 @@ class UpdateRenderer implements ComponentRenderer {
             throw new InvalidArgumentException('UPDATE requires at least one SET assignment.');
         }
 
-        $sql  = sprintf(
+        $sql = sprintf(
             'UPDATE %s SET %s',
             $this->dialect->renderTableReference($component->table),
             $this->renderAssignments($component)
@@ -43,7 +43,8 @@ class UpdateRenderer implements ComponentRenderer {
         return $sql;
     }
 
-    protected function renderAssignments(Update $component): string {
+    protected function renderAssignments(Update $component): string
+    {
         $parts = [];
         foreach ($component->assignments as $column => $value) {
             $parts[] = sprintf(
@@ -52,37 +53,46 @@ class UpdateRenderer implements ComponentRenderer {
                 $this->dialect->renderExpression($value)
             );
         }
+
         return implode(', ', $parts);
     }
 
-    protected function renderFrom(Update $component): string {
+    protected function renderFrom(Update $component): string
+    {
         $rendered = array_map(
-            fn($table) => $this->dialect->renderTableReference($table),
+            fn ($table) => $this->dialect->renderTableReference($table),
             $component->from
         );
+
         return Str::joinNatural($rendered, ', ', ' FROM ');
     }
 
-    protected function renderWhere(Update $component): string {
+    protected function renderWhere(Update $component): string
+    {
         if ($component->where === null) {
             return '';
         }
+
         return ' WHERE ' . $this->dialect->renderExpression($component->where);
     }
 
-    protected function renderOrderBy(Update $component): string {
+    protected function renderOrderBy(Update $component): string
+    {
         $rendered = array_map(
-            fn($order) => $this->dialect->renderOrder($order),
+            fn ($order) => $this->dialect->renderOrder($order),
             $component->orderBy
         );
+
         return Str::joinNatural($rendered, ', ', ' ORDER BY ');
     }
 
-    protected function renderReturning(Update $component): string {
+    protected function renderReturning(Update $component): string
+    {
         $rendered = array_map(
-            fn($expression) => $this->dialect->renderExpression($expression),
+            fn ($expression) => $this->dialect->renderExpression($expression),
             $component->returning
         );
+
         return Str::joinNatural($rendered, ', ', ' RETURNING ');
     }
 }

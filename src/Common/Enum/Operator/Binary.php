@@ -12,11 +12,10 @@ namespace Rak200\SqlBuilder\Common\Enum\Operator;
  * `NullSafeNe`) default to the SQL standard `IS [NOT] DISTINCT FROM` form
  * (PostgreSQL); the MariaDB dialect rewrites them to `<=>` / `NOT (<=>)`.
  *
- * @package Rak200\SqlBuilder\Common\Enum\Operator
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-enum Binary: string {
-
+enum Binary: string
+{
     // --- Comparison ---
     case Eq = '=';
     case Ne = '<>';
@@ -30,23 +29,23 @@ enum Binary: string {
     case NullSafeNe = 'IS DISTINCT FROM';
 
     // --- Pattern matching ---
-    case Like    = 'LIKE';
+    case Like = 'LIKE';
     case NotLike = 'NOT LIKE';
-    case Regexp  = 'REGEXP';
+    case Regexp = 'REGEXP';
 
     // --- Null checks ---
-    case Is    = 'IS';
+    case Is = 'IS';
     case IsNot = 'IS NOT';
 
     // --- Membership ---
-    case In    = 'IN';
+    case In = 'IN';
     case NotIn = 'NOT IN';
 
     // --- Range ---
-    case Between    = 'BETWEEN';
+    case Between = 'BETWEEN';
     case NotBetween = 'NOT BETWEEN';
 
     // --- Logical ---
     case And = 'AND';
-    case Or  = 'OR';
+    case Or = 'OR';
 }

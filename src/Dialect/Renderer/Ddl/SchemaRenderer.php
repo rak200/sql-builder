@@ -17,25 +17,26 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  * this renderer to throw and rely on table-name prefixing via
  * {@see Dialect::resolveTableName()}.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Ddl
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class SchemaRenderer implements ComponentRenderer {
-
+class SchemaRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(Schema $component): string {
+    public function render(Schema $component): string
+    {
         return match ($component->mode) {
             Schema::MODE_CREATE => $this->renderCreate($component),
-            Schema::MODE_DROP   => $this->renderDrop($component),
-            Schema::MODE_ALTER  => $this->renderAlter($component),
-            default             => throw new InvalidArgumentException(
+            Schema::MODE_DROP => $this->renderDrop($component),
+            Schema::MODE_ALTER => $this->renderAlter($component),
+            default => throw new InvalidArgumentException(
                 "Unsupported schema operation: {$component->mode}"
             ),
         };
     }
 
-    protected function renderCreate(Schema $component): string {
+    protected function renderCreate(Schema $component): string
+    {
         $ifNotExists = $component->ifNotExists ? ' IF NOT EXISTS' : '';
         $sql = sprintf(
             'CREATE SCHEMA%s %s',
@@ -50,7 +51,8 @@ class SchemaRenderer implements ComponentRenderer {
         return $sql;
     }
 
-    protected function renderDrop(Schema $component): string {
+    protected function renderDrop(Schema $component): string
+    {
         $ifExists = $component->ifExists ? ' IF EXISTS' : '';
         $sql = sprintf(
             'DROP SCHEMA%s %s',
@@ -67,7 +69,8 @@ class SchemaRenderer implements ComponentRenderer {
         return $sql;
     }
 
-    protected function renderAlter(Schema $component): string {
+    protected function renderAlter(Schema $component): string
+    {
         if ($component->renameTo === null) {
             throw new InvalidArgumentException('ALTER SCHEMA requires an operation; call renameTo().');
         }

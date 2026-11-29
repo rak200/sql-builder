@@ -8,19 +8,24 @@ use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
 use Rak200\SqlBuilder\Dml\Select;
 
-final class SubqueryExpressionTest extends TestCase {
-
-    public function testWrapsSelectInParentheses(): void {
-        $select  = Select::create()->select('id')->from('users');
+/**
+ * @internal
+ */
+final class SubqueryExpressionTest extends TestCase
+{
+    public function testWrapsSelectInParentheses(): void
+    {
+        $select = Select::create()->select('id')->from('users');
         $subquery = new SubqueryExpression($select);
 
-        $this->assertSame("($select)", (string) $subquery);
+        $this->assertSame("({$select})", (string) $subquery);
     }
 
-    public function testAppendsAliasWhenProvided(): void {
-        $select  = Select::create()->select('id')->from('users');
+    public function testAppendsAliasWhenProvided(): void
+    {
+        $select = Select::create()->select('id')->from('users');
         $subquery = new SubqueryExpression($select, 'u');
 
-        $this->assertSame("($select) AS `u`", (string) $subquery);
+        $this->assertSame("({$select}) AS `u`", (string) $subquery);
     }
 }

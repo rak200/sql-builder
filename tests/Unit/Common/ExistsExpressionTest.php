@@ -9,12 +9,16 @@ use Rak200\SqlBuilder\Common\Expression\Exists as ExistsExpression;
 use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
 use Rak200\SqlBuilder\Dml\Select;
 
-final class ExistsExpressionTest extends TestCase {
+/**
+ * @internal
+ */
+final class ExistsExpressionTest extends TestCase
+{
+    public function testWrapsSubqueryWithExists(): void
+    {
+        $select = Select::create()->select('1')->from('users');
+        $expr = new ExistsExpression(new SubqueryExpression($select));
 
-    public function testWrapsSubqueryWithExists(): void {
-        $select  = Select::create()->select('1')->from('users');
-        $expr    = new ExistsExpression(new SubqueryExpression($select));
-
-        $this->assertSame("EXISTS (($select))", (string) $expr);
+        $this->assertSame("EXISTS (({$select}))", (string) $expr);
     }
 }

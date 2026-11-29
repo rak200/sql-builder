@@ -10,18 +10,17 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 /**
  * DDL Foreign Key constraint builder.
  *
- * @package Rak200\SqlBuilder\Ddl
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class ForeignKey extends Constraint {
-
+class ForeignKey extends Constraint
+{
     /**
-     * @param string $name Name of the foreign key constraint.
-     * @param string[] $columns Local column names.
-     * @param string $referenceTable Referenced table name.
-     * @param string[] $referenceColumns Referenced column names.
-     * @param ForeignKeyAction|null $onDelete Action on delete.
-     * @param ForeignKeyAction|null $onUpdate Action on update.
+     * @param string                $name             name of the foreign key constraint
+     * @param string[]              $columns          local column names
+     * @param string                $referenceTable   referenced table name
+     * @param string[]              $referenceColumns referenced column names
+     * @param null|ForeignKeyAction $onDelete         action on delete
+     * @param null|ForeignKeyAction $onUpdate         action on update
      */
     public function __construct(
         string $name,
@@ -35,7 +34,8 @@ class ForeignKey extends Constraint {
     }
 
     /** Create a foreign key with the given constraint name. */
-    public static function create(string $name): static {
+    public static function create(string $name): static
+    {
         return new static($name);
     }
 
@@ -44,8 +44,10 @@ class ForeignKey extends Constraint {
      *
      * @param array<int, string> $columns
      */
-    public function columns(array $columns): static {
+    public function columns(array $columns): static
+    {
         $this->columns = $columns;
+
         return $this;
     }
 
@@ -54,26 +56,32 @@ class ForeignKey extends Constraint {
      *
      * @param array<int, string> $columns
      */
-    public function references(string $table, array $columns): static {
+    public function references(string $table, array $columns): static
+    {
         $this->referenceTable = $table;
         $this->referenceColumns = $columns;
+
         return $this;
     }
 
     /** Set the action triggered when a referenced row is deleted. */
-    public function onDelete(ForeignKeyAction $action): static {
+    public function onDelete(ForeignKeyAction $action): static
+    {
         $this->onDelete = $action;
+
         return $this;
     }
 
     /** Set the action triggered when a referenced row is updated. */
-    public function onUpdate(ForeignKeyAction $action): static {
+    public function onUpdate(ForeignKeyAction $action): static
+    {
         $this->onUpdate = $action;
+
         return $this;
     }
 
-    /** {@inheritdoc} */
-    public function __toString(): string {
+    public function __toString(): string
+    {
         return Dialect::default()->renderForeignKey($this);
     }
 }

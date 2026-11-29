@@ -11,71 +11,88 @@ use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Dml\Update;
 
-final class UpdateTest extends TestCase {
-
-    public function testRequiresTargetTable(): void {
+/**
+ * @internal
+ */
+final class UpdateTest extends TestCase
+{
+    public function testRequiresTargetTable(): void
+    {
         $this->expectException(InvalidArgumentException::class);
         (string) Update::create()->set('a', 1);
     }
 
-    public function testRequiresAtLeastOneSet(): void {
+    public function testRequiresAtLeastOneSet(): void
+    {
         $this->expectException(InvalidArgumentException::class);
         (string) Update::create()->table('t');
     }
 
-    public function testBasicUpdate(): void {
+    public function testBasicUpdate(): void
+    {
         $sql = (string) Update::create()->table('users')->set('name', 'Alice');
 
         $this->assertSame("UPDATE `users` SET `name` = 'Alice'", $sql);
     }
 
-    public function testUpdateWithAlias(): void {
+    public function testUpdateWithAlias(): void
+    {
         $sql = (string) Update::create()->table('users', 'u')->set('name', 'Alice');
 
         $this->assertSame("UPDATE `users` AS `u` SET `name` = 'Alice'", $sql);
     }
 
-    public function testMultipleSets(): void {
+    public function testMultipleSets(): void
+    {
         $sql = (string) Update::create()
             ->table('users')
             ->set('name', 'Alice')
-            ->set('active', true);
+            ->set('active', true)
+        ;
 
         $this->assertSame("UPDATE `users` SET `name` = 'Alice', `active` = TRUE", $sql);
     }
 
-    public function testSetWithExpressionValue(): void {
+    public function testSetWithExpressionValue(): void
+    {
         $sql = (string) Update::create()
             ->table('users')
-            ->set('updated_at', Expression::raw('NOW()'));
+            ->set('updated_at', Expression::raw('NOW()'))
+        ;
 
         $this->assertSame('UPDATE `users` SET `updated_at` = NOW()', $sql);
     }
 
-    public function testSetOverridesPreviousValueForSameColumn(): void {
+    public function testSetOverridesPreviousValueForSameColumn(): void
+    {
         $sql = (string) Update::create()
             ->table('t')
             ->set('a', 1)
-            ->set('a', 2);
+            ->set('a', 2)
+        ;
 
         $this->assertSame('UPDATE `t` SET `a` = 2', $sql);
     }
 
-    public function testWithWhere(): void {
+    public function testWithWhere(): void
+    {
         $sql = (string) Update::create()
             ->table('users')
             ->set('active', false)
-            ->where(Expression::binary('id', BinaryOperator::Eq, 1));
+            ->where(Expression::binary('id', BinaryOperator::Eq, 1))
+        ;
 
         $this->assertSame('UPDATE `users` SET `active` = FALSE WHERE (`id` = 1)', $sql);
     }
 
-    public function testAndWhereCombinesWithAnd(): void {
+    public function testAndWhereCombinesWithAnd(): void
+    {
         $sql = (string) Update::create()
             ->table('users')
             ->set('active', false)
             ->where(Expression::binary('a', BinaryOperator::Eq, 1))
-            ->andWhere(Expression::binary('b', BinaryOperator::Eq, 2));
+            ->andWhere(Expression::binary('b', BinaryOperator::Eq, 2))
+        ;
 
         $this->assertSame(
             'UPDATE `users` SET `active` = FALSE WHERE ((`a` = 1) AND (`b` = 2))',
@@ -83,12 +100,14 @@ final class UpdateTest extends TestCase {
         );
     }
 
-    public function testOrWhereCombinesWithOr(): void {
+    public function testOrWhereCombinesWithOr(): void
+    {
         $sql = (string) Update::create()
             ->table('users')
             ->set('active', false)
             ->where(Expression::binary('a', BinaryOperator::Eq, 1))
-            ->orWhere(Expression::binary('b', BinaryOperator::Eq, 2));
+            ->orWhere(Expression::binary('b', BinaryOperator::Eq, 2))
+        ;
 
         $this->assertSame(
             'UPDATE `users` SET `active` = FALSE WHERE ((`a` = 1) OR (`b` = 2))',
@@ -96,18 +115,21 @@ final class UpdateTest extends TestCase {
         );
     }
 
-    public function testNullValue(): void {
+    public function testNullValue(): void
+    {
         $sql = (string) Update::create()->table('t')->set('deleted_at', null);
 
         $this->assertSame('UPDATE `t` SET `deleted_at` = NULL', $sql);
     }
 
-    public function testMultiTableFrom(): void {
+    public function testMultiTableFrom(): void
+    {
         $sql = (string) Update::create()
             ->table('users', 'u')
             ->set('name', Expression::ref('a.new_name'))
             ->from('audit', 'a')
-            ->where(Expression::binary('u.id', BinaryOperator::Eq, Expression::ref('a.user_id')));
+            ->where(Expression::binary('u.id', BinaryOperator::Eq, Expression::ref('a.user_id')))
+        ;
 
         $this->assertSame(
             'UPDATE `users` AS `u` SET `name` = `a`.`new_name` FROM `audit` AS `a` '
@@ -116,55 +138,66 @@ final class UpdateTest extends TestCase {
         );
     }
 
-    public function testMultipleFromTables(): void {
+    public function testMultipleFromTables(): void
+    {
         $sql = (string) Update::create()
             ->table('t')
             ->set('x', 1)
             ->from('a')
-            ->from('b', 'b2');
+            ->from('b', 'b2')
+        ;
 
         $this->assertStringContainsString('FROM `a`, `b` AS `b2`', $sql);
     }
 
-    public function testOrderBy(): void {
+    public function testOrderBy(): void
+    {
         $sql = (string) Update::create()
             ->table('users')
             ->set('active', false)
-            ->orderBy('id', SortDirection::DESC);
+            ->orderBy('id', SortDirection::DESC)
+        ;
 
         $this->assertSame('UPDATE `users` SET `active` = FALSE ORDER BY `id` DESC', $sql);
     }
 
-    public function testLimit(): void {
+    public function testLimit(): void
+    {
         $sql = (string) Update::create()->table('users')->set('x', 1)->limit(10);
 
         $this->assertSame('UPDATE `users` SET `x` = 1 LIMIT 10', $sql);
     }
 
-    public function testLimitRejectsNegative(): void {
+    public function testLimitRejectsNegative(): void
+    {
         $this->expectException(InvalidArgumentException::class);
         Update::create()->limit(-1);
     }
 
-    public function testReturningWithColumnNames(): void {
+    public function testReturningWithColumnNames(): void
+    {
         $sql = (string) Update::create()
             ->table('users')
             ->set('x', 1)
-            ->returning('id', 'x');
+            ->returning('id', 'x')
+        ;
 
         $this->assertSame('UPDATE `users` SET `x` = 1 RETURNING `id`, `x`', $sql);
     }
 
-    public function testReturningWithExpressions(): void {
+    public function testReturningWithExpressions(): void
+    {
         $sql = (string) Update::create()
             ->table('users')
             ->set('x', 1)
-            ->returning(Expression::ref('u.id'));
+            ->returning(Expression::ref('u.id'))
+        ;
 
         $this->assertStringEndsWith('RETURNING `u`.`id`', $sql);
     }
 
-    public function testFullPipelineClauseOrder(): void {
+    public function testFullPipelineClauseOrder(): void
+    {
         $sql = (string) Update::create()
             ->table('users', 'u')
             ->set('name', Expression::ref('a.name'))
@@ -172,7 +205,8 @@ final class UpdateTest extends TestCase {
             ->where(Expression::binary('u.id', BinaryOperator::Eq, Expression::ref('a.user_id')))
             ->orderBy('u.id')
             ->limit(50)
-            ->returning('u.id');
+            ->returning('u.id')
+        ;
 
         $this->assertSame(
             'UPDATE `users` AS `u` SET `name` = `a`.`name` FROM `audit` AS `a` '

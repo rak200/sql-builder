@@ -22,49 +22,54 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
  *
  * Class name `CaseWhen` instead of `Case` because PHP reserves the latter.
  *
- * @package Rak200\SqlBuilder\Common\Expression
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class CaseWhen extends Expr {
-
-    /** @var ExpressionInterface|null Optional subject for simple-form CASE. */
+final class CaseWhen extends Expr
+{
+    /** @var null|ExpressionInterface Optional subject for simple-form CASE. */
     public private(set) ?ExpressionInterface $subject;
 
     /** @var array<int, array{when: ExpressionInterface, then: ExpressionInterface}> */
     public private(set) array $whens = [];
 
-    /** @var ExpressionInterface|null Optional ELSE result. */
+    /** @var null|ExpressionInterface Optional ELSE result. */
     public private(set) ?ExpressionInterface $else = null;
 
     /**
-     * @param ExpressionInterface|null $subject Subject for simple-form CASE; null selects the searched form.
+     * @param null|ExpressionInterface $subject subject for simple-form CASE; null selects the searched form
      */
-    public function __construct(?ExpressionInterface $subject = null) {
+    public function __construct(?ExpressionInterface $subject = null)
+    {
         $this->subject = $subject;
     }
 
     /**
      * Append a `WHEN condition THEN result` branch.
      *
-     * @throws InvalidArgumentException When a non-expression condition is used in searched form.
+     * @throws InvalidArgumentException when a non-expression condition is used in searched form
      */
-    public function when(mixed $condition, mixed $result): static {
+    public function when(mixed $condition, mixed $result): static
+    {
         $this->whens[] = [
             'when' => $this->normalizeCondition($condition),
             'then' => $this->normalizeResult($result),
         ];
+
         return $this;
     }
 
     /**
      * Set the `ELSE` branch.
      */
-    public function else(mixed $result): static {
+    public function else(mixed $result): static
+    {
         $this->else = $this->normalizeResult($result);
+
         return $this;
     }
 
-    private function normalizeCondition(mixed $value): ExpressionInterface {
+    private function normalizeCondition(mixed $value): ExpressionInterface
+    {
         if ($value instanceof ExpressionInterface) {
             return $value;
         }
@@ -73,10 +78,12 @@ final class CaseWhen extends Expr {
                 'Searched CASE WHEN requires an ExpressionInterface condition; got ' . get_debug_type($value) . '.'
             );
         }
+
         return new Value($value);
     }
 
-    private function normalizeResult(mixed $value): ExpressionInterface {
+    private function normalizeResult(mixed $value): ExpressionInterface
+    {
         return $value instanceof ExpressionInterface ? $value : new Value($value);
     }
 }

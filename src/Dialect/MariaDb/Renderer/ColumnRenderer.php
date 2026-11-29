@@ -16,16 +16,16 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as BaseColumnRenderer;
  * simulation stores UUIDs as 16-byte binary values converted via
  * `UUID_TO_BIN()` / `BIN_TO_UUID()` at the value boundaries.
  *
- * @package Rak200\SqlBuilder\Dialect\MariaDb\Renderer
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class ColumnRenderer extends BaseColumnRenderer {
-
-    /** {@inheritdoc} */
-    protected function renderType(Column $component): string {
+class ColumnRenderer extends BaseColumnRenderer
+{
+    protected function renderType(Column $component): string
+    {
         if ($component->type === DataType::Uuid) {
             return 'BINARY(16)';
         }
+
         return parent::renderType($component);
     }
 }

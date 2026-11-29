@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Common\Enum\Sort;
 
+use Rak200\SqlBuilder\Common\Order;
+
 /**
  * Sort direction options for ORDER BY clauses.
  *
- * Used as the type-safe direction argument to {@see \Rak200\SqlBuilder\Common\Order}.
+ * Used as the type-safe direction argument to {@see Order}.
  *
- * @package Rak200\SqlBuilder\Common\Enum\Sort
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-enum Direction: string {
+enum Direction: string
+{
     /** Sort rows in ascending order (smallest to largest). */
     case ASC = 'ASC';
 

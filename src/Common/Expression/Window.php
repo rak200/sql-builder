@@ -15,14 +15,13 @@ use Rak200\SqlBuilder\Common\Window as WindowSpec;
  * window-only function such as `ROW_NUMBER`, `RANK`, `LAG`, `LEAD`)
  * with its window specification.
  *
- * @package Rak200\SqlBuilder\Common\Expression
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class Window extends Expr {
-
+final class Window extends Expr
+{
     /**
-     * @param ExpressionInterface $function Inner function call (typically a {@see Func}).
-     * @param WindowSpec $window Window specification (PARTITION BY, ORDER BY, frame).
+     * @param ExpressionInterface $function inner function call (typically a {@see Func})
+     * @param WindowSpec          $window   window specification (PARTITION BY, ORDER BY, frame)
      */
     public function __construct(
         public readonly ExpressionInterface $function,

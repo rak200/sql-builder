@@ -11,38 +11,48 @@ use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Dml\Delete;
 
-final class DeleteTest extends TestCase {
-
-    public function testRequiresTargetTable(): void {
+/**
+ * @internal
+ */
+final class DeleteTest extends TestCase
+{
+    public function testRequiresTargetTable(): void
+    {
         $this->expectException(InvalidArgumentException::class);
         (string) Delete::create();
     }
 
-    public function testDeleteWithoutWhere(): void {
+    public function testDeleteWithoutWhere(): void
+    {
         $sql = (string) Delete::create()->from('users');
 
         $this->assertSame('DELETE FROM `users`', $sql);
     }
 
-    public function testDeleteWithAlias(): void {
+    public function testDeleteWithAlias(): void
+    {
         $sql = (string) Delete::create()->from('users', 'u');
 
         $this->assertSame('DELETE FROM `users` AS `u`', $sql);
     }
 
-    public function testDeleteWithWhere(): void {
+    public function testDeleteWithWhere(): void
+    {
         $sql = (string) Delete::create()
             ->from('users')
-            ->where(Expression::binary('active', BinaryOperator::Eq, 0));
+            ->where(Expression::binary('active', BinaryOperator::Eq, 0))
+        ;
 
         $this->assertSame('DELETE FROM `users` WHERE (`active` = 0)', $sql);
     }
 
-    public function testAndWhereCombinesWithAnd(): void {
+    public function testAndWhereCombinesWithAnd(): void
+    {
         $sql = (string) Delete::create()
             ->from('users')
             ->where(Expression::binary('a', BinaryOperator::Eq, 1))
-            ->andWhere(Expression::binary('b', BinaryOperator::Eq, 2));
+            ->andWhere(Expression::binary('b', BinaryOperator::Eq, 2))
+        ;
 
         $this->assertSame(
             'DELETE FROM `users` WHERE ((`a` = 1) AND (`b` = 2))',
@@ -50,11 +60,13 @@ final class DeleteTest extends TestCase {
         );
     }
 
-    public function testOrWhereCombinesWithOr(): void {
+    public function testOrWhereCombinesWithOr(): void
+    {
         $sql = (string) Delete::create()
             ->from('users')
             ->where(Expression::binary('a', BinaryOperator::Eq, 1))
-            ->orWhere(Expression::binary('b', BinaryOperator::Eq, 2));
+            ->orWhere(Expression::binary('b', BinaryOperator::Eq, 2))
+        ;
 
         $this->assertSame(
             'DELETE FROM `users` WHERE ((`a` = 1) OR (`b` = 2))',
@@ -62,11 +74,13 @@ final class DeleteTest extends TestCase {
         );
     }
 
-    public function testUsingSingleTable(): void {
+    public function testUsingSingleTable(): void
+    {
         $sql = (string) Delete::create()
             ->from('users', 'u')
             ->using('audit', 'a')
-            ->where(Expression::binary('u.id', BinaryOperator::Eq, Expression::ref('a.user_id')));
+            ->where(Expression::binary('u.id', BinaryOperator::Eq, Expression::ref('a.user_id')))
+        ;
 
         $this->assertSame(
             'DELETE FROM `users` AS `u` USING `audit` AS `a` WHERE (`u`.`id` = `a`.`user_id`)',
@@ -74,54 +88,64 @@ final class DeleteTest extends TestCase {
         );
     }
 
-    public function testUsingMultipleTables(): void {
+    public function testUsingMultipleTables(): void
+    {
         $sql = (string) Delete::create()
             ->from('t')
             ->using('a')
-            ->using('b', 'b2');
+            ->using('b', 'b2')
+        ;
 
         $this->assertStringContainsString('USING `a`, `b` AS `b2`', $sql);
     }
 
-    public function testOrderBy(): void {
+    public function testOrderBy(): void
+    {
         $sql = (string) Delete::create()->from('users')->orderBy('id', SortDirection::DESC);
 
         $this->assertSame('DELETE FROM `users` ORDER BY `id` DESC', $sql);
     }
 
-    public function testLimit(): void {
+    public function testLimit(): void
+    {
         $sql = (string) Delete::create()->from('users')->limit(100);
 
         $this->assertSame('DELETE FROM `users` LIMIT 100', $sql);
     }
 
-    public function testLimitRejectsNegative(): void {
+    public function testLimitRejectsNegative(): void
+    {
         $this->expectException(InvalidArgumentException::class);
         Delete::create()->limit(-1);
     }
 
-    public function testReturningWithColumnNames(): void {
+    public function testReturningWithColumnNames(): void
+    {
         $sql = (string) Delete::create()->from('users')->returning('id', 'email');
 
         $this->assertSame('DELETE FROM `users` RETURNING `id`, `email`', $sql);
     }
 
-    public function testReturningWithExpressions(): void {
+    public function testReturningWithExpressions(): void
+    {
         $sql = (string) Delete::create()
             ->from('users')
-            ->returning(Expression::ref('u.id'));
+            ->returning(Expression::ref('u.id'))
+        ;
 
         $this->assertStringEndsWith('RETURNING `u`.`id`', $sql);
     }
 
-    public function testFullPipelineClauseOrder(): void {
+    public function testFullPipelineClauseOrder(): void
+    {
         $sql = (string) Delete::create()
             ->from('users', 'u')
             ->using('audit', 'a')
             ->where(Expression::binary('u.id', BinaryOperator::Eq, Expression::ref('a.user_id')))
             ->orderBy('u.id', SortDirection::DESC)
             ->limit(100)
-            ->returning('u.id');
+            ->returning('u.id')
+        ;
 
         $this->assertSame(
             'DELETE FROM `users` AS `u` USING `audit` AS `a` '

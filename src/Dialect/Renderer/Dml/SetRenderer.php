@@ -13,14 +13,14 @@ use Rak200\SqlBuilder\Dml\Set;
  * Renders a {@see Set} (UNION/EXCEPT/INTERSECT) statement with optional
  * ORDER BY, LIMIT and OFFSET on the combined result.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Dml
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class SetRenderer implements ComponentRenderer {
-
+class SetRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(Set $component): string {
+    public function render(Set $component): string
+    {
         if ($component->operations === []) {
             throw new InvalidArgumentException('Set operation must have at least one query.');
         }
@@ -32,7 +32,8 @@ class SetRenderer implements ComponentRenderer {
         return trim($sql);
     }
 
-    protected function renderOperations(Set $component): string {
+    protected function renderOperations(Set $component): string
+    {
         $sql = '';
 
         foreach ($component->operations as $index => $operation) {
@@ -43,7 +44,8 @@ class SetRenderer implements ComponentRenderer {
         return $sql;
     }
 
-    protected function renderOrderBy(Set $component): string {
+    protected function renderOrderBy(Set $component): string
+    {
         if (count($component->orderBy) === 0) {
             return '';
         }
@@ -56,7 +58,8 @@ class SetRenderer implements ComponentRenderer {
         return ' ORDER BY ' . implode(', ', $rendered);
     }
 
-    protected function renderLimitOffset(Set $component): string {
+    protected function renderLimitOffset(Set $component): string
+    {
         $sql = '';
 
         if ($component->limit !== null) {

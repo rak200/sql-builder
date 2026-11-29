@@ -29,18 +29,17 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  * filter. Render-time validation requires a target, a source, an `ON`
  * condition, and at least one `WHEN` branch.
  *
- * @package Rak200\SqlBuilder\Dml
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class Merge implements ExpressionInterface {
-
-    /** @var TableReference|null Target table. */
+final class Merge implements ExpressionInterface
+{
+    /** @var null|TableReference Target table. */
     public private(set) ?TableReference $target = null;
 
-    /** @var TableReference|null Source table or subquery. */
+    /** @var null|TableReference Source table or subquery. */
     public private(set) ?TableReference $source = null;
 
-    /** @var ExpressionInterface|null Join predicate. */
+    /** @var null|ExpressionInterface Join predicate. */
     public private(set) ?ExpressionInterface $on = null;
 
     /** @var MergeClause[] Ordered WHEN clauses. */
@@ -49,22 +48,29 @@ final class Merge implements ExpressionInterface {
     /** @var ExpressionInterface[] RETURNING expressions (Postgres 15+ / Snowflake). */
     public private(set) array $returning = [];
 
-    public static function create(): self {
+    public static function create(): self
+    {
         return new self();
     }
 
-    public function into(string $table, ?string $alias = null): static {
+    public function into(string $table, ?string $alias = null): static
+    {
         $this->target = new TableReference($table, $alias);
+
         return $this;
     }
 
-    public function using(string|Select $source, ?string $alias = null): static {
+    public function using(Select|string $source, ?string $alias = null): static
+    {
         $this->source = new TableReference($source, $alias);
+
         return $this;
     }
 
-    public function on(ExpressionInterface $condition): static {
+    public function on(ExpressionInterface $condition): static
+    {
         $this->on = $condition;
+
         return $this;
     }
 
@@ -73,19 +79,23 @@ final class Merge implements ExpressionInterface {
      *
      * @param array<string, mixed> $assignments
      */
-    public function whenMatchedUpdate(array $assignments, ?ExpressionInterface $predicate = null): static {
+    public function whenMatchedUpdate(array $assignments, ?ExpressionInterface $predicate = null): static
+    {
         $this->clauses[] = new MergeClause(
-            kind:      'update',
-            matched:   true,
+            kind: 'update',
+            matched: true,
             predicate: $predicate,
-            updates:   $this->normalizeAssignments($assignments),
+            updates: $this->normalizeAssignments($assignments),
         );
+
         return $this;
     }
 
     /** Append a `WHEN MATCHED [AND predicate] THEN DELETE` branch. */
-    public function whenMatchedDelete(?ExpressionInterface $predicate = null): static {
+    public function whenMatchedDelete(?ExpressionInterface $predicate = null): static
+    {
         $this->clauses[] = new MergeClause(kind: 'delete', matched: true, predicate: $predicate);
+
         return $this;
     }
 
@@ -95,69 +105,81 @@ final class Merge implements ExpressionInterface {
      * Pass `[]` for both arrays to emit `INSERT DEFAULT VALUES`.
      *
      * @param string[] $columns
-     * @param mixed[]  $values Scalars are wrapped in {@see Expression::val()}.
+     * @param mixed[]  $values  scalars are wrapped in {@see Expression::val()}
      */
-    public function whenNotMatchedInsert(array $columns, array $values, ?ExpressionInterface $predicate = null): static {
+    public function whenNotMatchedInsert(array $columns, array $values, ?ExpressionInterface $predicate = null): static
+    {
         if (count($columns) !== count($values)) {
             throw new InvalidArgumentException('MERGE INSERT: column and value lists must have equal length.');
         }
 
         $this->clauses[] = new MergeClause(
-            kind:          'insert',
-            matched:       false,
-            predicate:     $predicate,
+            kind: 'insert',
+            matched: false,
+            predicate: $predicate,
             insertColumns: array_values($columns),
-            insertValues:  array_map(
-                static fn($value): ExpressionInterface => $value instanceof ExpressionInterface
+            insertValues: array_map(
+                static fn ($value): ExpressionInterface => $value instanceof ExpressionInterface
                     ? $value
                     : Expression::val($value),
                 array_values($values)
             ),
         );
+
         return $this;
     }
 
     /** Append a `WHEN [NOT] MATCHED [AND predicate] THEN DO NOTHING` branch. */
-    public function whenDoNothing(bool $matched, ?ExpressionInterface $predicate = null): static {
+    public function whenDoNothing(bool $matched, ?ExpressionInterface $predicate = null): static
+    {
         $this->clauses[] = new MergeClause(kind: 'nothing', matched: $matched, predicate: $predicate);
+
         return $this;
     }
 
-    public function returning(ExpressionInterface|string ...$expressions): static {
+    public function returning(ExpressionInterface|string ...$expressions): static
+    {
         foreach ($expressions as $expression) {
             $this->returning[] = $expression instanceof ExpressionInterface
                 ? $expression
                 : Expression::col($expression);
         }
+
         return $this;
     }
 
-    /** {@inheritdoc} */
-    public function __toString(): string {
-        return Dialect::default()->renderMerge($this);
-    }
-
-    public function toSql(Dialect $dialect): string {
+    public function toSql(Dialect $dialect): string
+    {
         return $dialect->renderMerge($this);
     }
 
-    public function prepare(Dialect $dialect): PreparedStatement {
+    public function prepare(Dialect $dialect): PreparedStatement
+    {
         $binder = $dialect->newBinder();
-        $sql    = $dialect->withBinder($binder)->renderMerge($this);
+        $sql = $dialect->withBinder($binder)->renderMerge($this);
+
         return new PreparedStatement($sql, $binder->values());
     }
 
     /**
      * @param array<string, mixed> $assignments
+     *
      * @return array<string, ExpressionInterface>
      */
-    private function normalizeAssignments(array $assignments): array {
+    private function normalizeAssignments(array $assignments): array
+    {
         $normalized = [];
         foreach ($assignments as $column => $value) {
             $normalized[$column] = $value instanceof ExpressionInterface
                 ? $value
                 : Expression::val($value);
         }
+
         return $normalized;
+    }
+
+    public function __toString(): string
+    {
+        return Dialect::default()->renderMerge($this);
     }
 }

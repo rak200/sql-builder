@@ -15,14 +15,14 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  * expression is emitted verbatim. Vendor dialects override to apply
  * `::uuid` casts (PostgreSQL) or `UUID_TO_BIN(...)` wrappers (MariaDB).
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class UuidInputExpressionRenderer implements ComponentRenderer {
-
+class UuidInputExpressionRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(UuidInputExpression $component): string {
+    public function render(UuidInputExpression $component): string
+    {
         $sql = $this->dialect->renderExpression($component->inner);
 
         if ($component->alias !== null) {

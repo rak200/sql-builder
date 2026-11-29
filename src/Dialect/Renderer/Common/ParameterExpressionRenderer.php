@@ -17,14 +17,14 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  * or `toSql()` without `prepare()`) raises a {@see LogicException} because
  * the value is unknown at that point.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class ParameterExpressionRenderer implements ComponentRenderer {
-
+class ParameterExpressionRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(ParameterExpression $component): string {
+    public function render(ParameterExpression $component): string
+    {
         $binder = $this->dialect->binder;
         if ($binder === null) {
             throw new LogicException(

@@ -13,25 +13,26 @@ use Rak200\Utils\Str;
 /**
  * Renders a {@see Sequence} as `CREATE`, `ALTER` or `DROP SEQUENCE`.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Ddl
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class SequenceRenderer implements ComponentRenderer {
-
+class SequenceRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(Sequence $component): string {
+    public function render(Sequence $component): string
+    {
         return match ($component->mode) {
             Sequence::MODE_CREATE => $this->renderCreate($component),
-            Sequence::MODE_ALTER  => $this->renderAlter($component),
-            Sequence::MODE_DROP   => $this->renderDrop($component),
-            default               => throw new InvalidArgumentException(
+            Sequence::MODE_ALTER => $this->renderAlter($component),
+            Sequence::MODE_DROP => $this->renderDrop($component),
+            default => throw new InvalidArgumentException(
                 "Unsupported sequence mode: {$component->mode}"
             ),
         };
     }
 
-    protected function renderCreate(Sequence $component): string {
+    protected function renderCreate(Sequence $component): string
+    {
         $ifNotExists = $component->ifNotExists ? ' IF NOT EXISTS' : '';
 
         return sprintf(
@@ -42,7 +43,8 @@ class SequenceRenderer implements ComponentRenderer {
         );
     }
 
-    protected function renderAlter(Sequence $component): string {
+    protected function renderAlter(Sequence $component): string
+    {
         $options = $this->renderOptions($component);
         $restart = $this->renderRestart($component);
 
@@ -58,7 +60,8 @@ class SequenceRenderer implements ComponentRenderer {
         );
     }
 
-    protected function renderDrop(Sequence $component): string {
+    protected function renderDrop(Sequence $component): string
+    {
         $ifExists = $component->ifExists ? ' IF EXISTS' : '';
         $sql = sprintf(
             'DROP SEQUENCE%s %s',
@@ -75,7 +78,8 @@ class SequenceRenderer implements ComponentRenderer {
         return $sql;
     }
 
-    protected function renderOptions(Sequence $component): string {
+    protected function renderOptions(Sequence $component): string
+    {
         $parts = [];
 
         if ($component->start !== null) {
@@ -106,13 +110,15 @@ class SequenceRenderer implements ComponentRenderer {
         return Str::joinNatural($parts, ' ', ' ');
     }
 
-    protected function renderRestart(Sequence $component): string {
+    protected function renderRestart(Sequence $component): string
+    {
         if ($component->restart !== null) {
             return ' RESTART WITH ' . $component->restart;
         }
         if ($component->restartDefault) {
             return ' RESTART';
         }
+
         return '';
     }
 }

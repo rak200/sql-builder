@@ -17,14 +17,13 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * Use {@see nextVal()} to obtain a `NEXTVAL` expression suitable as a
  * column DEFAULT.
  *
- * @package Rak200\SqlBuilder\Ddl
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class Sequence implements ExpressionInterface {
-
+class Sequence implements ExpressionInterface
+{
     public const string MODE_CREATE = 'CREATE';
-    public const string MODE_ALTER  = 'ALTER';
-    public const string MODE_DROP   = 'DROP';
+    public const string MODE_ALTER = 'ALTER';
+    public const string MODE_DROP = 'DROP';
 
     public private(set) string $mode = self::MODE_CREATE;
     public private(set) bool $ifNotExists = false;
@@ -48,113 +47,142 @@ class Sequence implements ExpressionInterface {
     public function __construct(public private(set) string $name) {}
 
     /** Start a `CREATE SEQUENCE` statement. */
-    public static function create(string $name): static {
+    public static function create(string $name): static
+    {
         return new static($name);
     }
 
     /** Start an `ALTER SEQUENCE` statement (enables {@see restart()}). */
-    public static function alter(string $name): static {
+    public static function alter(string $name): static
+    {
         $sequence = new static($name);
         $sequence->mode = self::MODE_ALTER;
+
         return $sequence;
     }
 
     /** Start a `DROP SEQUENCE` statement. */
-    public static function drop(string $name): static {
+    public static function drop(string $name): static
+    {
         $sequence = new static($name);
         $sequence->mode = self::MODE_DROP;
+
         return $sequence;
     }
 
     /** Rename the sequence. */
-    public function name(string $name): static {
+    public function name(string $name): static
+    {
         $this->name = $name;
+
         return $this;
     }
 
     /** Emit `CREATE SEQUENCE IF NOT EXISTS`. */
-    public function ifNotExists(bool $ifNotExists = true): static {
+    public function ifNotExists(bool $ifNotExists = true): static
+    {
         $this->ifNotExists = $ifNotExists;
+
         return $this;
     }
 
     /** Set the initial value (`START WITH n`). */
-    public function startWith(int $start): static {
+    public function startWith(int $start): static
+    {
         $this->start = $start;
+
         return $this;
     }
 
     /**
      * Set the increment between successive values (`INCREMENT BY n`).
      *
-     * @throws InvalidArgumentException When `$increment` is zero.
+     * @throws InvalidArgumentException when `$increment` is zero
      */
-    public function incrementBy(int $increment): static {
+    public function incrementBy(int $increment): static
+    {
         if ($increment === 0) {
             throw new InvalidArgumentException('Sequence increment cannot be zero.');
         }
         $this->increment = $increment;
+
         return $this;
     }
 
     /** Set `MINVALUE n`; clears any prior `NO MINVALUE`. */
-    public function minValue(int $minValue): static {
+    public function minValue(int $minValue): static
+    {
         $this->minValue = $minValue;
         $this->noMinValue = false;
+
         return $this;
     }
 
     /** Emit `NO MINVALUE`; clears any prior `MINVALUE`. */
-    public function noMinValue(): static {
+    public function noMinValue(): static
+    {
         $this->noMinValue = true;
         $this->minValue = null;
+
         return $this;
     }
 
     /** Set `MAXVALUE n`; clears any prior `NO MAXVALUE`. */
-    public function maxValue(int $maxValue): static {
+    public function maxValue(int $maxValue): static
+    {
         $this->maxValue = $maxValue;
         $this->noMaxValue = false;
+
         return $this;
     }
 
     /** Emit `NO MAXVALUE`; clears any prior `MAXVALUE`. */
-    public function noMaxValue(): static {
+    public function noMaxValue(): static
+    {
         $this->noMaxValue = true;
         $this->maxValue = null;
+
         return $this;
     }
 
     /**
      * Set the cache size (`CACHE n`).
      *
-     * @throws InvalidArgumentException When `$cache` is less than 1.
+     * @throws InvalidArgumentException when `$cache` is less than 1
      */
-    public function cache(int $cache): static {
+    public function cache(int $cache): static
+    {
         if ($cache < 1) {
             throw new InvalidArgumentException('Sequence cache must be at least 1.');
         }
         $this->cache = $cache;
         $this->noCache = false;
+
         return $this;
     }
 
     /** Emit `NO CACHE`; clears any prior `CACHE`. */
-    public function noCache(): static {
+    public function noCache(): static
+    {
         $this->noCache = true;
         $this->cache = null;
+
         return $this;
     }
 
     /** Emit `CYCLE` — wrap around to `MINVALUE` after reaching `MAXVALUE`. */
-    public function cycle(): static {
+    public function cycle(): static
+    {
         $this->cycle = true;
+
         return $this;
     }
 
     /** Emit `NO CYCLE` — stop generating values after reaching `MAXVALUE`. */
-    public function noCycle(): static {
+    public function noCycle(): static
+    {
         $this->cycle = false;
+
         return $this;
     }
 
@@ -163,9 +191,10 @@ class Sequence implements ExpressionInterface {
      *
      * Pass `null` to restart with the original `START WITH`.
      *
-     * @throws InvalidArgumentException When called outside ALTER mode.
+     * @throws InvalidArgumentException when called outside ALTER mode
      */
-    public function restart(?int $value = null): static {
+    public function restart(?int $value = null): static
+    {
         if ($this->mode !== self::MODE_ALTER) {
             throw new InvalidArgumentException('restart() is only available in ALTER mode. Use Sequence::alter().');
         }
@@ -182,42 +211,50 @@ class Sequence implements ExpressionInterface {
     }
 
     /** `IF EXISTS` guard for `DROP SEQUENCE`. */
-    public function ifExists(bool $ifExists = true): static {
+    public function ifExists(bool $ifExists = true): static
+    {
         $this->ifExists = $ifExists;
+
         return $this;
     }
 
     /** `CASCADE` modifier (DROP). Clears any prior `RESTRICT`. */
-    public function cascade(): static {
-        $this->cascade  = true;
+    public function cascade(): static
+    {
+        $this->cascade = true;
         $this->restrict = false;
+
         return $this;
     }
 
     /** `RESTRICT` modifier (DROP). Clears any prior `CASCADE`. */
-    public function restrict(): static {
+    public function restrict(): static
+    {
         $this->restrict = true;
-        $this->cascade  = false;
+        $this->cascade = false;
+
         return $this;
     }
 
     /**
      * Return a {@see RawExpression} with NEXTVAL for this sequence.
      */
-    public function nextVal(): RawExpression {
+    public function nextVal(): RawExpression
+    {
         return Expression::raw(sprintf(
             "NEXTVAL('%s')",
             Dialect::default()->quoteIdentifier($this->name)
         ));
     }
 
-    /** {@inheritdoc} */
-    public function __toString(): string {
-        return Dialect::default()->renderSequence($this);
+    /** Render this sequence with a specific dialect. */
+    public function toSql(Dialect $dialect): string
+    {
+        return $dialect->renderSequence($this);
     }
 
-    /** Render this sequence with a specific dialect. */
-    public function toSql(Dialect $dialect): string {
-        return $dialect->renderSequence($this);
+    public function __toString(): string
+    {
+        return Dialect::default()->renderSequence($this);
     }
 }

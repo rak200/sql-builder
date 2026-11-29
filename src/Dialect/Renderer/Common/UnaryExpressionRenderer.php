@@ -11,14 +11,14 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
 /**
  * Renders a {@see UnaryExpression} as `OP (operand)` with optional alias.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class UnaryExpressionRenderer implements ComponentRenderer {
-
+class UnaryExpressionRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(UnaryExpression $component): string {
+    public function render(UnaryExpression $component): string
+    {
         $sql = sprintf(
             '%s (%s)',
             $component->operator->value,

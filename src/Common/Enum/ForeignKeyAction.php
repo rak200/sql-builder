@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Common\Enum;
 
+use Rak200\SqlBuilder\Ddl\ForeignKey;
+
 /**
  * Referential action options for FOREIGN KEY ON DELETE and ON UPDATE clauses.
  *
- * Used as the type-safe argument to {@see \Rak200\SqlBuilder\Ddl\ForeignKey::onDelete()} and
- * {@see \Rak200\SqlBuilder\Ddl\ForeignKey::onUpdate()} to prevent invalid SQL from being generated.
+ * Used as the type-safe argument to {@see ForeignKey::onDelete()} and
+ * {@see ForeignKey::onUpdate()} to prevent invalid SQL from being generated.
  *
- * @package Rak200\SqlBuilder\Common\Enum
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-enum ForeignKeyAction: string {
+enum ForeignKeyAction: string
+{
     /** Delete or update the child row together with the parent row. */
     case CASCADE = 'CASCADE';
 

@@ -21,14 +21,13 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
  *
  * Use {@see Expr::uuidColumn()} to construct.
  *
- * @package Rak200\SqlBuilder\Common\Expression
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class UuidOutput extends Expr {
-
+final class UuidOutput extends Expr
+{
     /**
-     * @param ExpressionInterface $inner Column expression whose UUID-typed value
-     *                                   should be decoded back to text on projection.
+     * @param ExpressionInterface $inner column expression whose UUID-typed value
+     *                                   should be decoded back to text on projection
      */
     public function __construct(public readonly ExpressionInterface $inner) {}
 }

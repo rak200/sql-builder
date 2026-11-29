@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Dml;
 
 use InvalidArgumentException;
-use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
+use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Order;
@@ -23,12 +23,11 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  * - **ORDER BY / LIMIT** (MySQL) for bounded UPDATE
  * - **RETURNING** (PostgreSQL, MariaDB, SQLite) to read updated rows
  *
- * @package Rak200\SqlBuilder\Dml
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class Update implements ExpressionInterface {
-
-    /** @var TableReference|null Target table reference. */
+final class Update implements ExpressionInterface
+{
+    /** @var null|TableReference Target table reference. */
     public private(set) ?TableReference $table = null;
 
     /** @var array<string, ExpressionInterface> Column-to-value assignments in insertion order. */
@@ -37,26 +36,29 @@ final class Update implements ExpressionInterface {
     /** @var TableReference[] Additional tables referenced via FROM. */
     public private(set) array $from = [];
 
-    /** @var ExpressionInterface|null Optional WHERE condition. */
+    /** @var null|ExpressionInterface Optional WHERE condition. */
     public private(set) ?ExpressionInterface $where = null;
 
     /** @var Order[] ORDER BY entries. */
     public private(set) array $orderBy = [];
 
-    /** @var int|null Row limit. */
+    /** @var null|int Row limit. */
     public private(set) ?int $limit = null;
 
     /** @var ExpressionInterface[] RETURNING expressions. */
     public private(set) array $returning = [];
 
     /** Create a new empty UPDATE builder. */
-    public static function create(): self {
+    public static function create(): self
+    {
         return new self();
     }
 
     /** Set the target table with an optional alias. */
-    public function table(string $table, ?string $alias = null): static {
+    public function table(string $table, ?string $alias = null): static
+    {
         $this->table = new TableReference($table, $alias);
+
         return $this;
     }
 
@@ -66,33 +68,42 @@ final class Update implements ExpressionInterface {
      * Scalar values are wrapped in {@see Expression::val()}; pre-built
      * expressions (raw SQL, column refs, function calls) pass through.
      */
-    public function set(string $column, mixed $value): static {
+    public function set(string $column, mixed $value): static
+    {
         $this->assignments[$column] = $value instanceof ExpressionInterface
             ? $value
             : Expression::val($value);
+
         return $this;
     }
 
     /** Append a table to the multi-table `FROM` clause (PostgreSQL). */
-    public function from(string $table, ?string $alias = null): static {
+    public function from(string $table, ?string $alias = null): static
+    {
         $this->from[] = new TableReference($table, $alias);
+
         return $this;
     }
 
     /** Add a `WHERE` predicate, AND-composing with prior calls. */
-    public function where(ExpressionInterface $condition): static {
+    public function where(ExpressionInterface $condition): static
+    {
         $this->where = $this->where === null ? $condition : Expression::and($this->where, $condition);
+
         return $this;
     }
 
     /** Alias of {@see where()}. */
-    public function andWhere(ExpressionInterface $condition): static {
+    public function andWhere(ExpressionInterface $condition): static
+    {
         return $this->where($condition);
     }
 
     /** Add a `WHERE` predicate, OR-composing with prior calls. */
-    public function orWhere(ExpressionInterface $condition): static {
+    public function orWhere(ExpressionInterface $condition): static
+    {
         $this->where = $this->where === null ? $condition : Expression::or($this->where, $condition);
+
         return $this;
     }
 
@@ -103,55 +114,63 @@ final class Update implements ExpressionInterface {
         ?NullsPlacement $nulls = null
     ): static {
         $this->orderBy[] = new Order($expression, $direction, $nulls);
+
         return $this;
     }
 
     /**
      * Set `LIMIT n` (MySQL / MariaDB extension on UPDATE).
      *
-     * @throws InvalidArgumentException When `$limit` is negative.
+     * @throws InvalidArgumentException when `$limit` is negative
      */
-    public function limit(int $limit): static {
+    public function limit(int $limit): static
+    {
         if ($limit < 0) {
             throw new InvalidArgumentException('LIMIT must be zero or greater.');
         }
         $this->limit = $limit;
+
         return $this;
     }
 
     /** Append `RETURNING` expressions (Postgres, MariaDB ≥ 10.5, SQLite ≥ 3.35). */
-    public function returning(ExpressionInterface|string ...$expressions): static {
+    public function returning(ExpressionInterface|string ...$expressions): static
+    {
         foreach ($expressions as $expression) {
             $this->returning[] = $expression instanceof ExpressionInterface
                 ? $expression
                 : Expression::col($expression);
         }
-        return $this;
-    }
 
-    /** {@inheritdoc}
-     * @throws InvalidArgumentException When the target table or assignments are missing.
-     */
-    public function __toString(): string {
-        return Dialect::default()->renderUpdate($this);
+        return $this;
     }
 
     /**
      * Render this statement with a specific dialect.
      */
-    public function toSql(Dialect $dialect): string {
+    public function toSql(Dialect $dialect): string
+    {
         return $dialect->renderUpdate($this);
     }
 
     /**
      * Render this statement in bind mode for the given dialect.
      *
-     * @param Dialect $dialect The dialect to render with.
-     * @return PreparedStatement
+     * @param Dialect $dialect the dialect to render with
      */
-    public function prepare(Dialect $dialect): PreparedStatement {
+    public function prepare(Dialect $dialect): PreparedStatement
+    {
         $binder = $dialect->newBinder();
-        $sql    = $dialect->withBinder($binder)->renderUpdate($this);
+        $sql = $dialect->withBinder($binder)->renderUpdate($this);
+
         return new PreparedStatement($sql, $binder->values());
+    }
+
+    /**
+     * @throws InvalidArgumentException when the target table or assignments are missing
+     */
+    public function __toString(): string
+    {
+        return Dialect::default()->renderUpdate($this);
     }
 }

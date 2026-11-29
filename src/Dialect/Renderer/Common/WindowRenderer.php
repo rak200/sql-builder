@@ -14,19 +14,19 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  * Empty windows render as `()` — valid SQL meaning "the whole result set
  * partitioned trivially".
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class WindowRenderer implements ComponentRenderer {
-
+class WindowRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(Window $component): string {
+    public function render(Window $component): string
+    {
         $parts = [];
 
         if ($component->partitionBy !== []) {
             $rendered = array_map(
-                fn($expression) => $this->dialect->renderExpression($expression),
+                fn ($expression) => $this->dialect->renderExpression($expression),
                 $component->partitionBy
             );
             $parts[] = 'PARTITION BY ' . implode(', ', $rendered);
@@ -34,7 +34,7 @@ class WindowRenderer implements ComponentRenderer {
 
         if ($component->orderBy !== []) {
             $rendered = array_map(
-                fn($order) => $this->dialect->renderOrder($order),
+                fn ($order) => $this->dialect->renderOrder($order),
                 $component->orderBy
             );
             $parts[] = 'ORDER BY ' . implode(', ', $rendered);

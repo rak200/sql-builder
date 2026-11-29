@@ -11,14 +11,14 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
 /**
  * Renders a {@see ValueExpression} (literal value with optional alias).
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class ValueExpressionRenderer implements ComponentRenderer {
-
+class ValueExpressionRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(ValueExpression $component): string {
+    public function render(ValueExpression $component): string
+    {
         $sql = $this->dialect->binder !== null
             ? $this->dialect->binder->bind($component->value)
             : $this->dialect->quoteValue($component->value);

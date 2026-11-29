@@ -15,24 +15,24 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * GROUP BY, and similar non-projection contexts. For SELECT-list columns
  * with an alias, use {@see \Rak200\SqlBuilder\Common\Expression\Column}.
  *
- * @package Rak200\SqlBuilder\Common\Reference
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class Column implements ExpressionInterface {
-
+final class Column implements ExpressionInterface
+{
     /**
      * @param string $name Column name, optionally qualified (`table.column`,
      *                     `schema.table.column`).
      */
     public function __construct(public readonly string $name) {}
 
-    /** {@inheritdoc} */
-    public function __toString(): string {
-        return Dialect::default()->renderColumnReference($this);
+    /** Render this reference with a specific dialect. */
+    public function toSql(Dialect $dialect): string
+    {
+        return $dialect->renderColumnReference($this);
     }
 
-    /** Render this reference with a specific dialect. */
-    public function toSql(Dialect $dialect): string {
-        return $dialect->renderColumnReference($this);
+    public function __toString(): string
+    {
+        return Dialect::default()->renderColumnReference($this);
     }
 }

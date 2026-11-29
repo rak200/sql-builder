@@ -11,14 +11,14 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
 /**
  * Renders a {@see WindowExpression} as `<function> OVER <window>[ AS alias]`.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class WindowExpressionRenderer implements ComponentRenderer {
-
+class WindowExpressionRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(WindowExpression $component): string {
+    public function render(WindowExpression $component): string
+    {
         $sql = sprintf(
             '%s OVER %s',
             $this->dialect->renderExpression($component->function),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Common\Expression;
 
 use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Prepared\PreparedStatement;
 
 /**
  * Declarative placeholder for a prepared-statement parameter.
@@ -17,17 +18,16 @@ use Rak200\SqlBuilder\Common\Expr;
  *
  * The default value is bound when the placeholder is first emitted. Callers
  * can override values per run via the resulting
- * {@see \Rak200\SqlBuilder\Prepared\PreparedStatement::$parameters} array.
+ * {@see PreparedStatement::$parameters} array.
  *
- * @package Rak200\SqlBuilder\Common\Expression
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class Param extends Expr {
-
+final class Param extends Expr
+{
     /**
-     * @param int|string $key Positional index (int) or named key (string).
-     * @param mixed $value Initial bound value; can be overridden later via
-     *                     {@see \Rak200\SqlBuilder\Prepared\PreparedStatement::$parameters}.
+     * @param int|string $key   positional index (int) or named key (string)
+     * @param mixed      $value initial bound value; can be overridden later via
+     *                          {@see PreparedStatement::$parameters}
      */
     public function __construct(
         public readonly int|string $key,

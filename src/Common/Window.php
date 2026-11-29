@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Common;
 
-use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
+use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
 use Rak200\SqlBuilder\Dialect\Dialect;
 
@@ -31,34 +31,36 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * // SUM(`amount`) AS `SUM` OVER (PARTITION BY `category_id` ORDER BY `created_at` ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
  * ```
  *
- * @package Rak200\SqlBuilder\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class Window {
-
+final class Window
+{
     /** @var ExpressionInterface[] PARTITION BY expressions. */
     public private(set) array $partitionBy = [];
 
     /** @var Order[] ORDER BY entries. */
     public private(set) array $orderBy = [];
 
-    /** @var string|null Raw frame clause (e.g. `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`). */
+    /** @var null|string Raw frame clause (e.g. `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`). */
     public private(set) ?string $frame = null;
 
     /** Create an empty window specification. */
-    public static function create(): self {
+    public static function create(): self
+    {
         return new self();
     }
 
     /**
      * Append PARTITION BY expressions. Strings become {@see ColumnReference}.
      */
-    public function partitionBy(mixed ...$expressions): static {
+    public function partitionBy(mixed ...$expressions): static
+    {
         foreach ($expressions as $expression) {
             $this->partitionBy[] = $expression instanceof ExpressionInterface
                 ? $expression
                 : new ColumnReference((string) $expression);
         }
+
         return $this;
     }
 
@@ -71,48 +73,58 @@ final class Window {
         ?NullsPlacement $nulls = null
     ): static {
         $this->orderBy[] = new Order($expression, $direction, $nulls);
+
         return $this;
     }
 
     /**
      * Set the frame clause verbatim (advanced).
      */
-    public function frame(string $frame): static {
+    public function frame(string $frame): static
+    {
         $this->frame = $frame;
+
         return $this;
     }
 
     /**
      * `ROWS <spec>` shorthand. Example: `->rows('BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW')`.
      */
-    public function rows(string $spec): static {
+    public function rows(string $spec): static
+    {
         $this->frame = 'ROWS ' . $spec;
+
         return $this;
     }
 
     /**
      * `RANGE <spec>` shorthand.
      */
-    public function range(string $spec): static {
+    public function range(string $spec): static
+    {
         $this->frame = 'RANGE ' . $spec;
+
         return $this;
     }
 
     /**
      * `GROUPS <spec>` shorthand (PostgreSQL 11+, etc.).
      */
-    public function groups(string $spec): static {
+    public function groups(string $spec): static
+    {
         $this->frame = 'GROUPS ' . $spec;
+
         return $this;
     }
 
-    /** {@inheritdoc} */
-    public function __toString(): string {
-        return Dialect::default()->renderWindow($this);
+    /** Render this window with a specific dialect. */
+    public function toSql(Dialect $dialect): string
+    {
+        return $dialect->renderWindow($this);
     }
 
-    /** Render this window with a specific dialect. */
-    public function toSql(Dialect $dialect): string {
-        return $dialect->renderWindow($this);
+    public function __toString(): string
+    {
+        return Dialect::default()->renderWindow($this);
     }
 }

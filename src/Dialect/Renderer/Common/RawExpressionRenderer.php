@@ -11,14 +11,14 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
 /**
  * Renders a {@see RawExpression} verbatim (no quoting), with optional alias.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class RawExpressionRenderer implements ComponentRenderer {
-
+class RawExpressionRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(RawExpression $component): string {
+    public function render(RawExpression $component): string
+    {
         $sql = $component->sql;
 
         if ($component->alias !== null) {

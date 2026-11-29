@@ -9,14 +9,19 @@ use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Window;
 
-final class WindowTest extends TestCase {
-
-    public function testEmptyWindowRendersBareParentheses(): void {
+/**
+ * @internal
+ */
+final class WindowTest extends TestCase
+{
+    public function testEmptyWindowRendersBareParentheses(): void
+    {
         $expr = Expression::over(Expression::sum('amount'), Window::create());
         $this->assertSame('SUM(`amount`) AS `SUM` OVER ()', (string) $expr);
     }
 
-    public function testPartitionByOnly(): void {
+    public function testPartitionByOnly(): void
+    {
         $expr = Expression::over(
             Expression::avg('price'),
             Window::create()->partitionBy('category_id')
@@ -28,7 +33,8 @@ final class WindowTest extends TestCase {
         );
     }
 
-    public function testOrderByOnly(): void {
+    public function testOrderByOnly(): void
+    {
         $expr = Expression::over(
             Expression::func('ROW_NUMBER'),
             Window::create()->orderBy('created_at', SortDirection::DESC)
@@ -40,7 +46,8 @@ final class WindowTest extends TestCase {
         );
     }
 
-    public function testPartitionByAndOrderByCombined(): void {
+    public function testPartitionByAndOrderByCombined(): void
+    {
         $expr = Expression::over(
             Expression::sum('amount'),
             Window::create()
@@ -54,7 +61,8 @@ final class WindowTest extends TestCase {
         );
     }
 
-    public function testRowsBetweenFrame(): void {
+    public function testRowsBetweenFrame(): void
+    {
         $expr = Expression::over(
             Expression::sum('amount'),
             Window::create()
@@ -69,20 +77,23 @@ final class WindowTest extends TestCase {
         );
     }
 
-    public function testRangeAndGroupsFramesPrependKeyword(): void {
-        $range  = Window::create()->orderBy('x')->range('BETWEEN 5 PRECEDING AND CURRENT ROW');
+    public function testRangeAndGroupsFramesPrependKeyword(): void
+    {
+        $range = Window::create()->orderBy('x')->range('BETWEEN 5 PRECEDING AND CURRENT ROW');
         $groups = Window::create()->orderBy('x')->groups('UNBOUNDED PRECEDING');
 
-        $this->assertStringContainsString('RANGE BETWEEN 5 PRECEDING AND CURRENT ROW',  (string) $range);
-        $this->assertStringContainsString('GROUPS UNBOUNDED PRECEDING',                 (string) $groups);
+        $this->assertStringContainsString('RANGE BETWEEN 5 PRECEDING AND CURRENT ROW', (string) $range);
+        $this->assertStringContainsString('GROUPS UNBOUNDED PRECEDING', (string) $groups);
     }
 
-    public function testRawFrameClause(): void {
+    public function testRawFrameClause(): void
+    {
         $win = Window::create()->orderBy('x')->frame('ROWS UNBOUNDED PRECEDING');
         $this->assertStringEndsWith('ROWS UNBOUNDED PRECEDING)', (string) $win);
     }
 
-    public function testWindowExpressionAlias(): void {
+    public function testWindowExpressionAlias(): void
+    {
         $expr = Expression::over(
             Expression::sum('amount'),
             Window::create()->partitionBy('user_id')
@@ -91,7 +102,8 @@ final class WindowTest extends TestCase {
         $this->assertStringEndsWith(' AS `running_total`', (string) $expr);
     }
 
-    public function testMultipleArgumentsToFunctionExpression(): void {
+    public function testMultipleArgumentsToFunctionExpression(): void
+    {
         $expr = Expression::over(
             Expression::func('LAG', Expression::ref('amount'), 1, 0),
             Window::create()->partitionBy('user_id')->orderBy('paid_at')

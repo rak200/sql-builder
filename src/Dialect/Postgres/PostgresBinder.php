@@ -15,37 +15,39 @@ use Rak200\SqlBuilder\Prepared\Binder;
  *
  * Named placeholders (`:name`) are inherited from {@see Binder} unchanged.
  *
- * @package Rak200\SqlBuilder\Dialect\Postgres
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class PostgresBinder extends Binder {
-
+final class PostgresBinder extends Binder
+{
     /** @var array<int, string> Cache of `index → "$N"` for positional reuse. */
     private array $indexPlaceholders = [];
 
     /** Running count of distinct positional values bound. */
     private int $positional = 0;
 
-    /** {@inheritdoc} */
-    public function bind(mixed $value, int|string|null $key = null): string {
+    public function bind(mixed $value, int|string|null $key = null): string
+    {
         if (is_string($key)) {
             return parent::bind($value, $key);
         }
         if (is_int($key)) {
             if (!array_key_exists($key, $this->indexPlaceholders)) {
-                $this->positional++;
-                $this->values[]                  = $value;
+                ++$this->positional;
+                $this->values[] = $value;
                 $this->indexPlaceholders[$key] = '$' . $this->positional;
             }
+
             return $this->indexPlaceholders[$key];
         }
+
         return $this->bindFresh($value);
     }
 
-    /** {@inheritdoc} */
-    protected function bindFresh(mixed $value): string {
-        $this->positional++;
+    protected function bindFresh(mixed $value): string
+    {
+        ++$this->positional;
         $this->values[] = $value;
+
         return '$' . $this->positional;
     }
 }

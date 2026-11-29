@@ -13,16 +13,17 @@ use Rak200\Utils\Str;
  * Inherits the FROM rejection from {@see UpdateRenderer} but re-enables
  * RETURNING by delegating to the permissive default behaviour.
  *
- * @package Rak200\SqlBuilder\Dialect\MariaDb\Renderer
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class UpdateRenderer105 extends UpdateRenderer {
-
-    protected function renderReturning(Update $component): string {
+class UpdateRenderer105 extends UpdateRenderer
+{
+    protected function renderReturning(Update $component): string
+    {
         $rendered = array_map(
-            fn($expression) => $this->dialect->renderExpression($expression),
+            fn ($expression) => $this->dialect->renderExpression($expression),
             $component->returning
         );
+
         return Str::joinNatural($rendered, ', ', ' RETURNING ');
     }
 }

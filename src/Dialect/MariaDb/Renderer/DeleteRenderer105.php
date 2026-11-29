@@ -13,16 +13,17 @@ use Rak200\Utils\Str;
  * Inherits the USING rejection from {@see DeleteRenderer} and re-enables
  * RETURNING for single-table DELETE.
  *
- * @package Rak200\SqlBuilder\Dialect\MariaDb\Renderer
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class DeleteRenderer105 extends DeleteRenderer {
-
-    protected function renderReturning(Delete $component): string {
+class DeleteRenderer105 extends DeleteRenderer
+{
+    protected function renderReturning(Delete $component): string
+    {
         $rendered = array_map(
-            fn($expression) => $this->dialect->renderExpression($expression),
+            fn ($expression) => $this->dialect->renderExpression($expression),
             $component->returning
         );
+
         return Str::joinNatural($rendered, ', ', ' RETURNING ');
     }
 }

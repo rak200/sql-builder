@@ -14,19 +14,19 @@ use Rak200\Utils\Str;
  * Renders a {@see Delete} statement: DELETE FROM, USING, WHERE, ORDER BY,
  * LIMIT and RETURNING.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Dml
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class DeleteRenderer implements ComponentRenderer {
-
+class DeleteRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(Delete $component): string {
+    public function render(Delete $component): string
+    {
         if ($component->table === null) {
             throw new InvalidArgumentException('DELETE requires a target table; call from().');
         }
 
-        $sql  = 'DELETE FROM ' . $this->dialect->renderTableReference($component->table);
+        $sql = 'DELETE FROM ' . $this->dialect->renderTableReference($component->table);
         $sql .= $this->renderUsing($component);
         $sql .= $this->renderWhere($component);
         $sql .= $this->renderOrderBy($component);
@@ -36,34 +36,42 @@ class DeleteRenderer implements ComponentRenderer {
         return $sql;
     }
 
-    protected function renderUsing(Delete $component): string {
+    protected function renderUsing(Delete $component): string
+    {
         $rendered = array_map(
-            fn($table) => $this->dialect->renderTableReference($table),
+            fn ($table) => $this->dialect->renderTableReference($table),
             $component->using
         );
+
         return Str::joinNatural($rendered, ', ', ' USING ');
     }
 
-    protected function renderWhere(Delete $component): string {
+    protected function renderWhere(Delete $component): string
+    {
         if ($component->where === null) {
             return '';
         }
+
         return ' WHERE ' . $this->dialect->renderExpression($component->where);
     }
 
-    protected function renderOrderBy(Delete $component): string {
+    protected function renderOrderBy(Delete $component): string
+    {
         $rendered = array_map(
-            fn($order) => $this->dialect->renderOrder($order),
+            fn ($order) => $this->dialect->renderOrder($order),
             $component->orderBy
         );
+
         return Str::joinNatural($rendered, ', ', ' ORDER BY ');
     }
 
-    protected function renderReturning(Delete $component): string {
+    protected function renderReturning(Delete $component): string
+    {
         $rendered = array_map(
-            fn($expression) => $this->dialect->renderExpression($expression),
+            fn ($expression) => $this->dialect->renderExpression($expression),
             $component->returning
         );
+
         return Str::joinNatural($rendered, ', ', ' RETURNING ');
     }
 }

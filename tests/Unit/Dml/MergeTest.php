@@ -11,15 +11,20 @@ use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Dml\Merge;
 use Rak200\SqlBuilder\Dml\Select;
 
-final class MergeTest extends TestCase {
-
-    public function testFullMergeRoundTrip(): void {
+/**
+ * @internal
+ */
+final class MergeTest extends TestCase
+{
+    public function testFullMergeRoundTrip(): void
+    {
         $merge = Merge::create()
             ->into('target', 't')
             ->using('source', 's')
             ->on(Expr::binary('t.id', Binary::Eq, Expr::ref('s.id')))
             ->whenMatchedUpdate(['name' => Expr::ref('s.name')])
-            ->whenNotMatchedInsert(['id', 'name'], [Expr::ref('s.id'), Expr::ref('s.name')]);
+            ->whenNotMatchedInsert(['id', 'name'], [Expr::ref('s.id'), Expr::ref('s.name')])
+        ;
 
         $sql = (string) $merge;
 
@@ -32,56 +37,67 @@ final class MergeTest extends TestCase {
         );
     }
 
-    public function testWhenMatchedDelete(): void {
+    public function testWhenMatchedDelete(): void
+    {
         $sql = (string) Merge::create()
             ->into('t')->using('s')
             ->on(Expr::raw('TRUE'))
-            ->whenMatchedDelete(Expr::binary('s.flag', Binary::Eq, true));
+            ->whenMatchedDelete(Expr::binary('s.flag', Binary::Eq, true))
+        ;
 
         $this->assertStringContainsString('WHEN MATCHED AND (`s`.`flag` = TRUE) THEN DELETE', $sql);
     }
 
-    public function testWhenDoNothing(): void {
+    public function testWhenDoNothing(): void
+    {
         $sql = (string) Merge::create()
             ->into('t')->using('s')
             ->on(Expr::raw('TRUE'))
-            ->whenDoNothing(matched: false);
+            ->whenDoNothing(matched: false)
+        ;
 
         $this->assertStringContainsString('WHEN NOT MATCHED THEN DO NOTHING', $sql);
     }
 
-    public function testUsingSubquery(): void {
+    public function testUsingSubquery(): void
+    {
         $source = Select::create()->select('id')->from('staging');
 
         $sql = (string) Merge::create()
             ->into('t')->using($source, 'src')
             ->on(Expr::raw('TRUE'))
-            ->whenMatchedDelete();
+            ->whenMatchedDelete()
+        ;
 
         $this->assertStringContainsString('USING (SELECT `id` FROM `staging`) AS `src`', $sql);
     }
 
-    public function testInsertColumnValueMismatchRejected(): void {
+    public function testInsertColumnValueMismatchRejected(): void
+    {
         $this->expectException(InvalidArgumentException::class);
         Merge::create()->whenNotMatchedInsert(['a', 'b'], [1]);
     }
 
-    public function testMissingTargetRejected(): void {
+    public function testMissingTargetRejected(): void
+    {
         $this->expectException(InvalidArgumentException::class);
         (string) Merge::create()->using('s')->on(Expr::raw('TRUE'))->whenMatchedDelete();
     }
 
-    public function testMissingClausesRejected(): void {
+    public function testMissingClausesRejected(): void
+    {
         $this->expectException(InvalidArgumentException::class);
         (string) Merge::create()->into('t')->using('s')->on(Expr::raw('TRUE'));
     }
 
-    public function testReturning(): void {
+    public function testReturning(): void
+    {
         $sql = (string) Merge::create()
             ->into('t')->using('s')
             ->on(Expr::raw('TRUE'))
             ->whenMatchedDelete()
-            ->returning('id');
+            ->returning('id')
+        ;
 
         $this->assertStringContainsString('RETURNING `id`', $sql);
     }

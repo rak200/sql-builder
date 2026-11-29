@@ -17,27 +17,28 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  * require the parent table on DROP (e.g. MariaDB / MySQL) override
  * {@see renderDrop()}.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Ddl
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class IndexRenderer implements ComponentRenderer {
-
+class IndexRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(Index $component): string {
+    public function render(Index $component): string
+    {
         return match ($component->mode) {
             Index::MODE_CREATE => $this->renderCreate($component),
-            Index::MODE_DROP   => $this->renderDrop($component),
-            default            => throw new InvalidArgumentException(
+            Index::MODE_DROP => $this->renderDrop($component),
+            default => throw new InvalidArgumentException(
                 "Unsupported index mode: {$component->mode}"
             ),
         };
     }
 
-    protected function renderCreate(Index $component): string {
-        $unique  = $component->unique ? 'UNIQUE ' : '';
+    protected function renderCreate(Index $component): string
+    {
+        $unique = $component->unique ? 'UNIQUE ' : '';
         $columns = implode(', ', array_map(
-            fn(string $column) => $this->dialect->quoteIdentifier($column),
+            fn (string $column) => $this->dialect->quoteIdentifier($column),
             $component->columns
         ));
 
@@ -50,7 +51,8 @@ class IndexRenderer implements ComponentRenderer {
         );
     }
 
-    protected function renderDrop(Index $component): string {
+    protected function renderDrop(Index $component): string
+    {
         $ifExists = $component->ifExists ? ' IF EXISTS' : '';
         $sql = sprintf('DROP INDEX%s %s', $ifExists, $this->dialect->quoteIdentifier($component->name));
 

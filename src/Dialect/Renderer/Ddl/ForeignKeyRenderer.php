@@ -13,14 +13,14 @@ use Rak200\Utils\Str;
  * Renders a {@see ForeignKey} as
  * `[CONSTRAINT "name"] FOREIGN KEY (cols) REFERENCES "table" (refs) [ON DELETE ...] [ON UPDATE ...]`.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Ddl
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class ForeignKeyRenderer implements ComponentRenderer {
-
+class ForeignKeyRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(ForeignKey $component): string {
+    public function render(ForeignKey $component): string
+    {
         $sql = 'FOREIGN KEY';
 
         if ($component->name !== '') {
@@ -28,7 +28,7 @@ class ForeignKeyRenderer implements ComponentRenderer {
         }
 
         $sql .= Str::joinNatural(
-            array_map(fn(string $column) => $this->dialect->quoteIdentifier($column), $component->columns),
+            array_map(fn (string $column) => $this->dialect->quoteIdentifier($column), $component->columns),
             ', ',
             ' (',
             ')'
@@ -36,7 +36,7 @@ class ForeignKeyRenderer implements ComponentRenderer {
 
         if ($component->referenceTable !== '') {
             $sql .= Str::joinNatural(
-                array_map(fn(string $column) => $this->dialect->quoteIdentifier($column), $component->referenceColumns),
+                array_map(fn (string $column) => $this->dialect->quoteIdentifier($column), $component->referenceColumns),
                 ', ',
                 sprintf(
                     ' REFERENCES %s (',

@@ -16,7 +16,6 @@ use Stringable;
  * simply `__toString(): string`. The previous `rak200/caster` `ToString`
  * dependency was dropped in 0.12.0.
  *
- * @package Rak200\SqlBuilder\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
 interface ExpressionInterface extends Stringable {}

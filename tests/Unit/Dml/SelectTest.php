@@ -7,66 +7,79 @@ namespace Rak200\SqlBuilder\Tests\Unit\Dml;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
-use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
+use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Dml\Select;
 
-final class SelectTest extends TestCase {
-
-    public function testEmptySelectRendersSelectStar(): void {
+/**
+ * @internal
+ */
+final class SelectTest extends TestCase
+{
+    public function testEmptySelectRendersSelectStar(): void
+    {
         $this->assertSame('SELECT *', (string) Select::create());
     }
 
-    public function testSelectColumns(): void {
+    public function testSelectColumns(): void
+    {
         $sql = (string) Select::create()->select('id', 'name', 'email');
 
         $this->assertSame('SELECT `id`, `name`, `email`', $sql);
     }
 
-    public function testSelectPassesThroughExpressionArguments(): void {
+    public function testSelectPassesThroughExpressionArguments(): void
+    {
         $sql = (string) Select::create()->select(Expression::count(), Expression::ref('country'));
 
         $this->assertSame('SELECT COUNT(*) AS `COUNT`, `country`', $sql);
     }
 
-    public function testDistinct(): void {
+    public function testDistinct(): void
+    {
         $sql = (string) Select::create()->distinct()->select('country');
 
         $this->assertSame('SELECT DISTINCT `country`', $sql);
     }
 
-    public function testFromTable(): void {
+    public function testFromTable(): void
+    {
         $sql = (string) Select::create()->from('users');
 
         $this->assertSame('SELECT * FROM `users`', $sql);
     }
 
-    public function testFromTableWithAlias(): void {
+    public function testFromTableWithAlias(): void
+    {
         $sql = (string) Select::create()->select('u.id')->from('users', 'u');
 
         $this->assertSame('SELECT `u`.`id` FROM `users` AS `u`', $sql);
     }
 
-    public function testFromSubqueryRequiresAlias(): void {
+    public function testFromSubqueryRequiresAlias(): void
+    {
         $this->expectException(InvalidArgumentException::class);
 
         Select::create()->from(Select::create()->select('1'));
     }
 
-    public function testFromSubqueryWithAlias(): void {
+    public function testFromSubqueryWithAlias(): void
+    {
         $inner = Select::create()->select('id')->from('users');
         $outer = Select::create()->select('id')->from($inner, 't');
 
-        $this->assertSame("SELECT `id` FROM ($inner) AS `t`", (string) $outer);
+        $this->assertSame("SELECT `id` FROM ({$inner}) AS `t`", (string) $outer);
     }
 
-    public function testInnerJoin(): void {
-        $on  = Expression::binary('u.role_id', BinaryOperator::Eq, Expression::ref('r.id'));
+    public function testInnerJoin(): void
+    {
+        $on = Expression::binary('u.role_id', BinaryOperator::Eq, Expression::ref('r.id'));
         $sql = (string) Select::create()
             ->select('u.name', 'r.role')
             ->from('users', 'u')
-            ->join('roles', 'r', $on);
+            ->join('roles', 'r', $on)
+        ;
 
         $this->assertSame(
             'SELECT `u`.`name`, `r`.`role` FROM `users` AS `u` INNER JOIN `roles` AS `r` ON (`u`.`role_id` = `r`.`id`)',
@@ -74,50 +87,59 @@ final class SelectTest extends TestCase {
         );
     }
 
-    public function testLeftRightFullCrossHelpersEmitCorrectKeywords(): void {
+    public function testLeftRightFullCrossHelpersEmitCorrectKeywords(): void
+    {
         $on = Expression::binary('a.id', BinaryOperator::Eq, Expression::ref('b.id'));
 
-        $left  = (string) Select::create()->from('a')->leftJoin('b', null, $on);
+        $left = (string) Select::create()->from('a')->leftJoin('b', null, $on);
         $right = (string) Select::create()->from('a')->rightJoin('b', null, $on);
-        $full  = (string) Select::create()->from('a')->fullJoin('b', null, $on);
+        $full = (string) Select::create()->from('a')->fullJoin('b', null, $on);
 
-        $this->assertStringContainsString('LEFT JOIN `b`',  $left);
+        $this->assertStringContainsString('LEFT JOIN `b`', $left);
         $this->assertStringContainsString('RIGHT JOIN `b`', $right);
-        $this->assertStringContainsString('FULL JOIN `b`',  $full);
+        $this->assertStringContainsString('FULL JOIN `b`', $full);
     }
 
-    public function testJoinUsing(): void {
+    public function testJoinUsing(): void
+    {
         $sql = (string) Select::create()
             ->from('users', 'u')
-            ->joinUsing('roles', ['role_id']);
+            ->joinUsing('roles', ['role_id'])
+        ;
 
         $this->assertSame('SELECT * FROM `users` AS `u` INNER JOIN `roles` USING (`role_id`)', $sql);
     }
 
-    public function testWhereAppendsWithAndWhenAlreadySet(): void {
+    public function testWhereAppendsWithAndWhenAlreadySet(): void
+    {
         $sql = (string) Select::create()
             ->from('users')
             ->where(Expression::binary('a', BinaryOperator::Eq, 1))
-            ->andWhere(Expression::binary('b', BinaryOperator::Eq, 2));
+            ->andWhere(Expression::binary('b', BinaryOperator::Eq, 2))
+        ;
 
         $this->assertSame('SELECT * FROM `users` WHERE ((`a` = 1) AND (`b` = 2))', $sql);
     }
 
-    public function testOrWhere(): void {
+    public function testOrWhere(): void
+    {
         $sql = (string) Select::create()
             ->from('users')
             ->where(Expression::binary('a', BinaryOperator::Eq, 1))
-            ->orWhere(Expression::binary('b', BinaryOperator::Eq, 2));
+            ->orWhere(Expression::binary('b', BinaryOperator::Eq, 2))
+        ;
 
         $this->assertSame('SELECT * FROM `users` WHERE ((`a` = 1) OR (`b` = 2))', $sql);
     }
 
-    public function testGroupByAndHaving(): void {
+    public function testGroupByAndHaving(): void
+    {
         $sql = (string) Select::create()
             ->select('country', Expression::count())
             ->from('users')
             ->groupBy('country')
-            ->having(Expression::binary(Expression::count(), BinaryOperator::Gt, Expression::val(10)));
+            ->having(Expression::binary(Expression::count(), BinaryOperator::Gt, Expression::val(10)))
+        ;
 
         $this->assertSame(
             'SELECT `country`, COUNT(*) AS `COUNT` FROM `users` GROUP BY `country` HAVING (COUNT(*) AS `COUNT` > 10)',
@@ -125,11 +147,13 @@ final class SelectTest extends TestCase {
         );
     }
 
-    public function testOrderByMultipleEntries(): void {
+    public function testOrderByMultipleEntries(): void
+    {
         $sql = (string) Select::create()
             ->from('users')
             ->orderBy('country')
-            ->orderBy('name', SortDirection::DESC, NullsPlacement::LAST);
+            ->orderBy('name', SortDirection::DESC, NullsPlacement::LAST)
+        ;
 
         $this->assertSame(
             'SELECT * FROM `users` ORDER BY `country` ASC, `name` DESC NULLS LAST',
@@ -137,23 +161,27 @@ final class SelectTest extends TestCase {
         );
     }
 
-    public function testLimitOffset(): void {
+    public function testLimitOffset(): void
+    {
         $sql = (string) Select::create()->from('users')->limit(20)->offset(40);
 
         $this->assertSame('SELECT * FROM `users` LIMIT 20 OFFSET 40', $sql);
     }
 
-    public function testLimitRejectsNegative(): void {
+    public function testLimitRejectsNegative(): void
+    {
         $this->expectException(InvalidArgumentException::class);
         Select::create()->limit(-1);
     }
 
-    public function testOffsetRejectsNegative(): void {
+    public function testOffsetRejectsNegative(): void
+    {
         $this->expectException(InvalidArgumentException::class);
         Select::create()->offset(-1);
     }
 
-    public function testFullPipeline(): void {
+    public function testFullPipeline(): void
+    {
         $sql = (string) Select::create()
             ->distinct()
             ->select('u.id', 'u.name')
@@ -162,7 +190,8 @@ final class SelectTest extends TestCase {
             ->where(Expression::binary('u.active', BinaryOperator::Eq, 1))
             ->groupBy('u.id')
             ->orderBy('u.name')
-            ->limit(10);
+            ->limit(10)
+        ;
 
         $this->assertSame(
             'SELECT DISTINCT `u`.`id`, `u`.`name` FROM `users` AS `u` '

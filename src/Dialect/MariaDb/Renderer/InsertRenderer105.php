@@ -13,16 +13,17 @@ use Rak200\Utils\Str;
  * Inherits the `ON CONFLICT → ON DUPLICATE KEY UPDATE` translation from
  * {@see InsertRenderer} and re-enables RETURNING.
  *
- * @package Rak200\SqlBuilder\Dialect\MariaDb\Renderer
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class InsertRenderer105 extends InsertRenderer {
-
-    protected function renderReturning(Insert $component): string {
+class InsertRenderer105 extends InsertRenderer
+{
+    protected function renderReturning(Insert $component): string
+    {
         $rendered = array_map(
-            fn($expression) => $this->dialect->renderExpression($expression),
+            fn ($expression) => $this->dialect->renderExpression($expression),
             $component->returning
         );
+
         return Str::joinNatural($rendered, ', ', ' RETURNING ');
     }
 }

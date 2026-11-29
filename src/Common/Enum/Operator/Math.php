@@ -11,11 +11,10 @@ namespace Rak200\SqlBuilder\Common\Enum\Operator;
  * predicate-producing operators (`=`, `AND`, `IS`, …) from value-producing
  * ones (`+`, `-`, `*`, `/`, `%`).
  *
- * @package Rak200\SqlBuilder\Common\Enum\Operator
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-enum Math: string {
-
+enum Math: string
+{
     case Add = '+';
     case Sub = '-';
     case Mul = '*';

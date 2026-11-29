@@ -43,14 +43,16 @@ use Rak200\SqlBuilder\Dml\Update;
  * in the dialect unit tests, where assertions are about the produced
  * string rather than runtime behaviour.
  *
- * @package Rak200\SqlBuilder\Tests\Integration
  * @author rak200 <rak.ricardo@windowslive.com>
+ *
+ * @internal
  */
-final class PdoSmokeTest extends TestCase {
-
+final class PdoSmokeTest extends TestCase
+{
     private PDO $pdo;
 
-    protected function setUp(): void {
+    protected function setUp(): void
+    {
         if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
             $this->markTestSkipped('pdo_sqlite extension is not available.');
         }
@@ -73,7 +75,7 @@ final class PdoSmokeTest extends TestCase {
             . ')'
         );
         $this->pdo->exec(
-            "INSERT INTO `users` (`id`, `name`, `email`, `active`) VALUES "
+            'INSERT INTO `users` (`id`, `name`, `email`, `active`) VALUES '
             . "(1, 'alice', 'a@example.com', 1), "
             . "(2, 'bob',   'b@example.com', 1), "
             . "(3, 'carol', 'c@example.com', 0)"
@@ -84,12 +86,14 @@ final class PdoSmokeTest extends TestCase {
         );
     }
 
-    public function testSelectExecutes(): void {
+    public function testSelectExecutes(): void
+    {
         $sql = (string) Select::create()
             ->select('id', 'name')
             ->from('users')
             ->where(Expr::binary('active', Binary::Eq, 1))
-            ->orderBy('id', Direction::ASC);
+            ->orderBy('id', Direction::ASC)
+        ;
 
         $rows = $this->pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
 
@@ -99,12 +103,14 @@ final class PdoSmokeTest extends TestCase {
         ], $rows);
     }
 
-    public function testSelectWithJoinExecutes(): void {
+    public function testSelectWithJoinExecutes(): void
+    {
         $sql = (string) Select::create()
             ->select('u.name', 'o.amount')
             ->from('users', 'u')
             ->join('orders', 'o', Expr::binary('u.id', Binary::Eq, Expr::ref('o.user_id')))
-            ->orderBy('o.id', Direction::ASC);
+            ->orderBy('o.id', Direction::ASC)
+        ;
 
         $rows = $this->pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
 
@@ -113,25 +119,30 @@ final class PdoSmokeTest extends TestCase {
         $this->assertSame(9.99, $rows[0]['amount']);
     }
 
-    public function testSelectWithCteExecutes(): void {
+    public function testSelectWithCteExecutes(): void
+    {
         $active = Select::create()->select('id', 'name')->from('users')
-            ->where(Expr::binary('active', Binary::Eq, 1));
+            ->where(Expr::binary('active', Binary::Eq, 1))
+        ;
 
         $sql = (string) Select::create()
             ->with('active_users', $active)
             ->select(Expr::count('*'))
-            ->from('active_users');
+            ->from('active_users')
+        ;
 
         $row = $this->pdo->query($sql)->fetch(PDO::FETCH_NUM);
 
         $this->assertSame(2, (int) $row[0]);
     }
 
-    public function testInsertExecutes(): void {
+    public function testInsertExecutes(): void
+    {
         $sql = (string) Insert::create()
             ->into('users')
             ->columns('id', 'name', 'email', 'active')
-            ->values(4, 'dave', 'd@example.com', 1);
+            ->values(4, 'dave', 'd@example.com', 1)
+        ;
 
         $affected = $this->pdo->exec($sql);
 
@@ -139,11 +150,13 @@ final class PdoSmokeTest extends TestCase {
         $this->assertSame(4, (int) $this->pdo->query('SELECT COUNT(*) FROM `users`')->fetchColumn());
     }
 
-    public function testUpdateExecutes(): void {
+    public function testUpdateExecutes(): void
+    {
         $sql = (string) Update::create()
             ->table('users')
             ->set('active', 0)
-            ->where(Expr::binary('id', Binary::Eq, 1));
+            ->where(Expr::binary('id', Binary::Eq, 1))
+        ;
 
         $affected = $this->pdo->exec($sql);
 
@@ -152,24 +165,27 @@ final class PdoSmokeTest extends TestCase {
         $this->assertSame(0, (int) $row[0]);
     }
 
-    public function testDeleteExecutes(): void {
+    public function testDeleteExecutes(): void
+    {
         $sql = (string) Delete::create()
             ->from('users')
-            ->where(Expr::binary('active', Binary::Eq, 0));
+            ->where(Expr::binary('active', Binary::Eq, 0))
+        ;
 
         $affected = $this->pdo->exec($sql);
 
         $this->assertSame(1, $affected);
     }
 
-    public function testSetUnionRendersAndPreparesValidSyntax(): void {
+    public function testSetUnionRendersAndPreparesValidSyntax(): void
+    {
         // SQLite rejects the parenthesised form `(SELECT...) UNION (SELECT...)`
         // the lib emits — Postgres and MariaDB accept it. The lib follows the
         // SQL standard. We still verify the renderer produces *something*
         // PDO::prepare can handle by wrapping the set in a subquery FROM.
-        $active   = Select::create()->select('id')->from('users')->where(Expr::binary('active', Binary::Eq, 1));
+        $active = Select::create()->select('id')->from('users')->where(Expr::binary('active', Binary::Eq, 1));
         $inactive = Select::create()->select('id')->from('users')->where(Expr::binary('active', Binary::Eq, 0));
-        $set      = Set::create($active)->union($inactive);
+        $set = Set::create($active)->union($inactive);
 
         $sql = (string) $set;
 
@@ -179,7 +195,8 @@ final class PdoSmokeTest extends TestCase {
         $this->assertStringContainsString('SELECT `id` FROM `users`', $sql);
     }
 
-    public function testPreparedStatementBindsValues(): void {
+    public function testPreparedStatementBindsValues(): void
+    {
         $prepared = Insert::create()
             ->into('users')
             ->columns('id', 'name', 'email', 'active')
@@ -189,7 +206,8 @@ final class PdoSmokeTest extends TestCase {
                 Expr::param(2),
                 Expr::param(3),
             )
-            ->prepare(new DefaultDialect());
+            ->prepare(new DefaultDialect())
+        ;
 
         $stmt = $this->pdo->prepare($prepared->sql);
         $stmt->execute([5, 'eve', 'e@example.com', 1]);
@@ -198,14 +216,16 @@ final class PdoSmokeTest extends TestCase {
         $this->assertSame('eve', $row[0]);
     }
 
-    public function testInsertOnConflictDoUpdateExecutes(): void {
+    public function testInsertOnConflictDoUpdateExecutes(): void
+    {
         // SQLite 3.24+ supports ON CONFLICT — the default dialect emits exactly that.
         $sql = (string) Insert::create()
             ->into('users')
             ->columns('id', 'name', 'email', 'active')
             ->values(1, 'alice-renamed', 'a@example.com', 1)
             ->onConflict('id')
-            ->doUpdate(['name' => Expr::raw("'alice-v2'")]);
+            ->doUpdate(['name' => Expr::raw("'alice-v2'")])
+        ;
 
         $this->pdo->exec($sql);
 
@@ -213,13 +233,15 @@ final class PdoSmokeTest extends TestCase {
         $this->assertSame('alice-v2', $row[0]);
     }
 
-    public function testInsertReturningExecutes(): void {
+    public function testInsertReturningExecutes(): void
+    {
         // SQLite 3.35+ supports RETURNING.
         $sql = (string) Insert::create()
             ->into('users')
             ->columns('id', 'name', 'email', 'active')
             ->values(99, 'returnee', 'r@example.com', 1)
-            ->returning('id', 'name');
+            ->returning('id', 'name')
+        ;
 
         $row = $this->pdo->query($sql)->fetch(PDO::FETCH_ASSOC);
 
@@ -227,11 +249,13 @@ final class PdoSmokeTest extends TestCase {
         $this->assertSame('returnee', $row['name']);
     }
 
-    public function testCreateTableExecutes(): void {
+    public function testCreateTableExecutes(): void
+    {
         $sql = (string) Table::create('audit')
             ->column(Column::create('id', DataType::Int)->nullable(false))
             ->column(Column::create('event', DataType::VarChar)->length(255)->nullable(false))
-            ->constraint(PrimaryKey::create()->columns(['id']));
+            ->constraint(PrimaryKey::create()->columns(['id']))
+        ;
 
         $this->pdo->exec($sql);
 
@@ -240,7 +264,8 @@ final class PdoSmokeTest extends TestCase {
         $this->assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM `audit`')->fetchColumn());
     }
 
-    public function testCreateIndexExecutes(): void {
+    public function testCreateIndexExecutes(): void
+    {
         $sql = (string) Index::create('idx_users_email')->table('users')->columns(['email']);
 
         $this->pdo->exec($sql);
@@ -253,9 +278,11 @@ final class PdoSmokeTest extends TestCase {
         $this->assertSame('idx_users_email', $row[0]);
     }
 
-    public function testCreateViewExecutes(): void {
+    public function testCreateViewExecutes(): void
+    {
         $body = Select::create()->select('id', 'name')->from('users')
-            ->where(Expr::binary('active', Binary::Eq, 1));
+            ->where(Expr::binary('active', Binary::Eq, 1))
+        ;
 
         $sql = (string) View::create('active_users')->query($body);
 

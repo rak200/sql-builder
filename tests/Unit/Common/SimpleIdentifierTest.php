@@ -8,19 +8,25 @@ use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Reference\Identifier as SimpleIdentifier;
 
-final class SimpleIdentifierTest extends TestCase {
-
-    public function testAcceptsUnqualifiedName(): void {
+/**
+ * @internal
+ */
+final class SimpleIdentifierTest extends TestCase
+{
+    public function testAcceptsUnqualifiedName(): void
+    {
         $this->assertSame('`id`', (string) new SimpleIdentifier('id'));
     }
 
-    public function testRejectsQualifiedName(): void {
+    public function testRejectsQualifiedName(): void
+    {
         $this->expectException(InvalidArgumentException::class);
 
         new SimpleIdentifier('u.id');
     }
 
-    public function testRejectsNameWithSpecialCharacters(): void {
+    public function testRejectsNameWithSpecialCharacters(): void
+    {
         $this->expectException(InvalidArgumentException::class);
 
         new SimpleIdentifier('id;DROP');

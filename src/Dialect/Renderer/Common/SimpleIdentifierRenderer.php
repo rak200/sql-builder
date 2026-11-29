@@ -11,14 +11,14 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
 /**
  * Renders a {@see SimpleIdentifier} (unqualified column name, used in USING).
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class SimpleIdentifierRenderer implements ComponentRenderer {
-
+class SimpleIdentifierRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(SimpleIdentifier $component): string {
+    public function render(SimpleIdentifier $component): string
+    {
         return $this->dialect->quoteIdentifier($component->name);
     }
 }

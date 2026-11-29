@@ -14,17 +14,18 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * Rejects `NULLS [NOT] DISTINCT`: MariaDB and MySQL have no equivalent.
  * Multiple NULLs are always considered distinct.
  *
- * @package Rak200\SqlBuilder\Dialect\MariaDb\Renderer
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class UniqueKeyRenderer extends BaseUniqueKeyRenderer {
-
-    protected function renderNullsDistinct(UniqueKey $component): string {
+class UniqueKeyRenderer extends BaseUniqueKeyRenderer
+{
+    protected function renderNullsDistinct(UniqueKey $component): string
+    {
         if ($component->nullsDistinct !== null) {
             throw new UnsupportedFeatureException(
                 'MariaDB / MySQL do not support NULLS [NOT] DISTINCT on UNIQUE constraints.'
             );
         }
+
         return '';
     }
 }

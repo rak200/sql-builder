@@ -13,15 +13,14 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
  * SQL binary expression combining two operands with an operator
  * (e.g. `a = b`, `x AND y`, `price + tax`).
  *
- * @package Rak200\SqlBuilder\Common\Expression
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class Binary extends Expr {
-
+final class Binary extends Expr
+{
     /**
-     * @param ExpressionInterface $left Left-hand operand.
-     * @param BinaryOp|Math $operator Predicate (`=`, `<`, `AND`, …) or arithmetic (`+`, `*`, …) operator.
-     * @param ExpressionInterface $right Right-hand operand.
+     * @param ExpressionInterface $left     left-hand operand
+     * @param BinaryOp|Math       $operator predicate (`=`, `<`, `AND`, …) or arithmetic (`+`, `*`, …) operator
+     * @param ExpressionInterface $right    right-hand operand
      */
     public function __construct(
         public readonly ExpressionInterface $left,

@@ -13,14 +13,14 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  * Renders a {@see CaseExpression} as
  * `CASE [subject] WHEN ... THEN ... [ELSE ...] END[ AS alias]`.
  *
- * @package Rak200\SqlBuilder\Dialect\Renderer\Common
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class CaseExpressionRenderer implements ComponentRenderer {
-
+class CaseExpressionRenderer implements ComponentRenderer
+{
     public function __construct(protected Dialect $dialect) {}
 
-    public function render(CaseExpression $component): string {
+    public function render(CaseExpression $component): string
+    {
         if ($component->whens === []) {
             throw new InvalidArgumentException('CASE expression requires at least one WHEN clause.');
         }
