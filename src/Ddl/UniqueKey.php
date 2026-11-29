@@ -15,15 +15,22 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  */
 class UniqueKey extends Constraint
 {
-    /** @var null|bool Tri-state NULLS DISTINCT modifier (null = unspecified, true = DISTINCT, false = NOT DISTINCT). */
+    /**
+     * Tri-state NULLS DISTINCT modifier (null = unspecified, true = DISTINCT, false = NOT DISTINCT).
+     */
     public private(set) ?bool $nullsDistinct = null;
 
     /**
+     * Define a UNIQUE constraint over columns, named or not.
+     *
      * @param string   $name    name of the unique constraint
      * @param string[] $columns column names that must be unique
      */
-    public function __construct(string $name = '', public private(set) array $columns = [])
-    {
+    public function __construct(
+        string $name = '',
+        /** The key columns, in order. */
+        public private(set) array $columns = []
+    ) {
         parent::__construct($name);
     }
 
@@ -65,6 +72,7 @@ class UniqueKey extends Constraint
         return $this;
     }
 
+    /** Render this constraint in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderUniqueKey($this);

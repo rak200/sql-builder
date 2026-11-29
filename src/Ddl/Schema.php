@@ -37,20 +37,45 @@ use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
  */
 class Schema implements ExpressionInterface
 {
+    /** Builds `CREATE SCHEMA`. */
     public const string MODE_CREATE = 'CREATE';
+
+    /** Builds `DROP SCHEMA`. */
     public const string MODE_DROP = 'DROP';
+
+    /** Builds `ALTER SCHEMA`. */
     public const string MODE_ALTER = 'ALTER';
 
+    /** Which statement this builds: one of the `MODE_*` constants. */
     public private(set) string $mode = self::MODE_CREATE;
+
+    /** Whether `CREATE SCHEMA` carries `IF NOT EXISTS`. */
     public private(set) bool $ifNotExists = false;
+
+    /** Whether `DROP SCHEMA` carries `IF EXISTS`. */
     public private(set) bool $ifExists = false;
+
+    /** The owner named by `AUTHORIZATION`, or null for none. */
     public private(set) ?string $authorization = null;
+
+    /** Whether `DROP SCHEMA` carries `CASCADE`. */
     public private(set) bool $cascade = false;
+
+    /** Whether `DROP SCHEMA` carries `RESTRICT`. */
     public private(set) bool $restrict = false;
+
+    /** The name an `ALTER SCHEMA` renames to, or null. */
     public private(set) ?string $renameTo = null;
 
-    /** @param string $name Schema name. */
-    public function __construct(public private(set) string $name) {}
+    /**
+     * Name the schema a statement acts on.
+     *
+     * @param string $name schema name
+     */
+    public function __construct(
+        /** The schema name. */
+        public private(set) string $name
+    ) {}
 
     /**
      * Create a new CREATE SCHEMA builder.
@@ -165,6 +190,7 @@ class Schema implements ExpressionInterface
         return $dialect->renderSchema($this);
     }
 
+    /** Render this schema statement in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderSchema($this);

@@ -19,11 +19,14 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 class Check extends Constraint
 {
     /**
+     * Define a CHECK constraint, named or not.
+     *
      * @param string                     $name      name of the check constraint
      * @param ExpressionInterface|string $condition the check condition
      */
     public function __construct(
         string $name = '',
+        /** The condition the constraint enforces, as SQL or as an expression. */
         public private(set) ExpressionInterface|string $condition = ''
     ) {
         parent::__construct($name);
@@ -43,6 +46,7 @@ class Check extends Constraint
         return $this;
     }
 
+    /** Render this constraint in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderCheck($this);

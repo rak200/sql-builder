@@ -35,48 +35,86 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  */
 class Table implements ExpressionInterface
 {
+    /** Builds `CREATE TABLE`. */
     public const string MODE_CREATE = 'CREATE';
+
+    /** Builds `ALTER TABLE`. */
     public const string MODE_ALTER = 'ALTER';
+
+    /** Builds `DROP TABLE`. */
     public const string MODE_DROP = 'DROP';
+
+    /** Builds `TRUNCATE TABLE`. */
     public const string MODE_TRUNCATE = 'TRUNCATE';
 
-    /** @var string The statement mode (CREATE/ALTER/DROP/TRUNCATE). */
+    /**
+     * The statement mode (CREATE/ALTER/DROP/TRUNCATE).
+     */
     public private(set) string $mode = self::MODE_CREATE;
 
-    /** @var list<AlterOperation> ALTER TABLE operations, in the order they were queued. */
+    /**
+     * ALTER TABLE operations, in the order they were queued.
+     *
+     * @var list<AlterOperation>
+     */
     public private(set) array $alterOperations = [];
 
-    /** @var Vector<Column> Table columns (CREATE mode). */
+    /**
+     * Table columns (CREATE mode).
+     *
+     * @var Vector<Column>
+     */
     public readonly Vector $columns;
 
-    /** @var Vector<Index> Table indexes (CREATE mode). */
+    /**
+     * Table indexes (CREATE mode).
+     *
+     * @var Vector<Index>
+     */
     public readonly Vector $indexes;
 
-    /** @var Vector<ExpressionInterface> Table constraints (CREATE mode). */
+    /**
+     * Table constraints (CREATE mode).
+     *
+     * @var Vector<ExpressionInterface>
+     */
     public readonly Vector $constraints;
 
-    /** @var bool `IF EXISTS` modifier (DROP) / `IF NOT EXISTS` (reserved for CREATE). */
+    /**
+     * `IF EXISTS` modifier (DROP) / `IF NOT EXISTS` (reserved for CREATE).
+     */
     public private(set) bool $ifExists = false;
 
-    /** @var bool `CASCADE` modifier (DROP / TRUNCATE). */
+    /**
+     * `CASCADE` modifier (DROP / TRUNCATE).
+     */
     public private(set) bool $cascade = false;
 
-    /** @var bool `RESTRICT` modifier (DROP / TRUNCATE). */
+    /**
+     * `RESTRICT` modifier (DROP / TRUNCATE).
+     */
     public private(set) bool $restrict = false;
 
-    /** @var bool `RESTART IDENTITY` modifier (TRUNCATE). */
+    /**
+     * `RESTART IDENTITY` modifier (TRUNCATE).
+     */
     public private(set) bool $restartIdentity = false;
 
-    /** @var bool `CONTINUE IDENTITY` modifier (TRUNCATE). */
+    /**
+     * `CONTINUE IDENTITY` modifier (TRUNCATE).
+     */
     public private(set) bool $continueIdentity = false;
 
     /**
+     * Define a table; {@see create()}, {@see alter()}, {@see drop()} and {@see truncate()} are the fluent ways in.
+     *
      * @param string                           $name        table name
      * @param null|Vector<Column>              $columns     initial columns
      * @param null|Vector<Index>               $indexes     initial indexes
      * @param null|Vector<ExpressionInterface> $constraints initial constraints
      */
     public function __construct(
+        /** The table name. */
         public private(set) string $name,
         ?Vector $columns = null,
         ?Vector $indexes = null,
@@ -325,6 +363,7 @@ class Table implements ExpressionInterface
         }
     }
 
+    /** Render this table statement in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderTable($this);

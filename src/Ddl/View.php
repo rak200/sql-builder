@@ -23,30 +23,60 @@ use Rak200\SqlBuilder\Dml\Select;
  */
 class View implements ExpressionInterface
 {
+    /** Builds `CREATE VIEW`. */
     public const string MODE_CREATE = 'CREATE';
+
+    /** Builds `DROP VIEW`. */
     public const string MODE_DROP = 'DROP';
 
+    /** Which statement this builds: one of the `MODE_*` constants. */
     public private(set) string $mode = self::MODE_CREATE;
 
+    /** Whether `CREATE VIEW` carries `OR REPLACE`. */
     public private(set) bool $orReplace = false;
+
+    /** Whether the view is `TEMPORARY`. */
     public private(set) bool $temporary = false;
+
+    /** Whether `CREATE VIEW` carries `IF NOT EXISTS`. */
     public private(set) bool $ifNotExists = false;
 
-    /** @var string[] Optional explicit column name list. */
+    /**
+     * Optional explicit column name list.
+     *
+     * @var string[]
+     */
     public private(set) array $columns = [];
 
-    /** @var null|Select The SELECT statement that defines the view. */
+    /**
+     * The SELECT statement that defines the view.
+     */
     public private(set) ?Select $query = null;
 
+    /** Whether the view carries `WITH CHECK OPTION`. */
     public private(set) bool $withCheckOption = false;
+
+    /** `CASCADED` or `LOCAL` for the check option, or null for neither. */
     public private(set) ?CheckOption $checkOption = null;
 
+    /** Whether `DROP VIEW` carries `IF EXISTS`. */
     public private(set) bool $ifExists = false;
+
+    /** Whether `DROP VIEW` carries `CASCADE`. */
     public private(set) bool $cascade = false;
+
+    /** Whether `DROP VIEW` carries `RESTRICT`. */
     public private(set) bool $restrict = false;
 
-    /** @param string $name View name. */
-    public function __construct(public private(set) string $name) {}
+    /**
+     * Name the view a statement acts on.
+     *
+     * @param string $name view name
+     */
+    public function __construct(
+        /** The view name. */
+        public private(set) string $name
+    ) {}
 
     /** Start a `CREATE VIEW` statement. */
     public static function create(string $name): static
@@ -158,6 +188,7 @@ class View implements ExpressionInterface
         return $dialect->renderView($this);
     }
 
+    /** Render this view statement in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderView($this);

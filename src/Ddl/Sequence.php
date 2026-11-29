@@ -23,30 +23,72 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  */
 class Sequence implements ExpressionInterface
 {
+    /** Builds `CREATE SEQUENCE`. */
     public const string MODE_CREATE = 'CREATE';
+
+    /** Builds `ALTER SEQUENCE`. */
     public const string MODE_ALTER = 'ALTER';
+
+    /** Builds `DROP SEQUENCE`. */
     public const string MODE_DROP = 'DROP';
 
+    /** Which statement this builds: one of the `MODE_*` constants. */
     public private(set) string $mode = self::MODE_CREATE;
+
+    /** Whether `CREATE SEQUENCE` carries `IF NOT EXISTS`. */
     public private(set) bool $ifNotExists = false;
+
+    /** The first value, `START WITH`, or null to leave it to the database. */
     public private(set) ?int $start = null;
+
+    /** The step, `INCREMENT BY`, or null to leave it to the database. */
     public private(set) ?int $increment = null;
+
+    /** The lower bound, `MINVALUE`, or null for none. */
     public private(set) ?int $minValue = null;
+
+    /** Whether to emit `NO MINVALUE`. */
     public private(set) bool $noMinValue = false;
+
+    /** The upper bound, `MAXVALUE`, or null for none. */
     public private(set) ?int $maxValue = null;
+
+    /** Whether to emit `NO MAXVALUE`. */
     public private(set) bool $noMaxValue = false;
+
+    /** How many values to preallocate, `CACHE`, or null for none. */
     public private(set) ?int $cache = null;
+
+    /** Whether to emit `NO CACHE`. */
     public private(set) bool $noCache = false;
+
+    /** `CYCLE` when true, `NO CYCLE` when false, and neither when null. */
     public private(set) ?bool $cycle = null;
+
+    /** The value an `ALTER SEQUENCE` restarts at, `RESTART WITH`, or null. */
     public private(set) ?int $restart = null;
+
+    /** Whether an `ALTER SEQUENCE` restarts at its start value, a bare `RESTART`. */
     public private(set) bool $restartDefault = false;
 
+    /** Whether `DROP SEQUENCE` carries `IF EXISTS`. */
     public private(set) bool $ifExists = false;
+
+    /** Whether `DROP SEQUENCE` carries `CASCADE`. */
     public private(set) bool $cascade = false;
+
+    /** Whether `DROP SEQUENCE` carries `RESTRICT`. */
     public private(set) bool $restrict = false;
 
-    /** @param string $name Sequence name. */
-    public function __construct(public private(set) string $name) {}
+    /**
+     * Name the sequence a statement acts on.
+     *
+     * @param string $name sequence name
+     */
+    public function __construct(
+        /** The sequence name. */
+        public private(set) string $name
+    ) {}
 
     /** Start a `CREATE SEQUENCE` statement. */
     public static function create(string $name): static
@@ -255,6 +297,7 @@ class Sequence implements ExpressionInterface
         return $dialect->renderSequence($this);
     }
 
+    /** Render this sequence statement in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderSequence($this);

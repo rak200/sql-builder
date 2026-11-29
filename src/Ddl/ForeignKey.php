@@ -17,6 +17,8 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 class ForeignKey extends Constraint
 {
     /**
+     * Define a FOREIGN KEY with every attribute at once; {@see create()} is the fluent way in.
+     *
      * @param string                $name             name of the foreign key constraint
      * @param string[]              $columns          local column names
      * @param string                $referenceTable   referenced table name
@@ -26,10 +28,15 @@ class ForeignKey extends Constraint
      */
     public function __construct(
         string $name,
+        /** The local columns, in order. */
         public private(set) array $columns = [],
+        /** The referenced table. */
         public private(set) string $referenceTable = '',
+        /** The referenced columns, in the order of the local ones. */
         public private(set) array $referenceColumns = [],
+        /** What deleting a referenced row does, or null to leave it to the database. */
         public private(set) ?ForeignKeyAction $onDelete = null,
+        /** What updating a referenced row does, or null to leave it to the database. */
         public private(set) ?ForeignKeyAction $onUpdate = null
     ) {
         parent::__construct($name);
@@ -82,6 +89,7 @@ class ForeignKey extends Constraint
         return $this;
     }
 
+    /** Render this constraint in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderForeignKey($this);

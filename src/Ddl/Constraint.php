@@ -17,9 +17,14 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 abstract class Constraint implements ExpressionInterface
 {
     /**
+     * Name the constraint; an empty name leaves it unnamed.
+     *
      * @param string $name constraint name (empty for unnamed constraints)
      */
-    public function __construct(public private(set) string $name = '') {}
+    public function __construct(
+        /** The constraint name, or an empty string for an unnamed constraint. */
+        public private(set) string $name = ''
+    ) {}
 
     /** Set or change the constraint name. */
     public function name(string $name): static
@@ -37,5 +42,6 @@ abstract class Constraint implements ExpressionInterface
         return $dialect->renderExpression($this);
     }
 
+    /** Render this constraint in the default dialect. */
     abstract public function __toString(): string;
 }

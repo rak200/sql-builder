@@ -20,23 +20,37 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  */
 class Index implements ExpressionInterface
 {
+    /** Builds `CREATE INDEX`. */
     public const string MODE_CREATE = 'CREATE';
+
+    /** Builds `DROP INDEX`. */
     public const string MODE_DROP = 'DROP';
 
+    /** Which statement this builds: one of the `MODE_*` constants. */
     public private(set) string $mode = self::MODE_CREATE;
+
+    /** Whether `DROP INDEX` carries `IF EXISTS`. */
     public private(set) bool $ifExists = false;
+
+    /** Whether `DROP INDEX` carries `CASCADE`. */
     public private(set) bool $cascade = false;
 
     /**
+     * Define an index; {@see create()} and {@see drop()} are the fluent ways in.
+     *
      * @param string             $name    index name
      * @param string             $table   table the index belongs to
      * @param array<int, string> $columns column names included in the index
      * @param bool               $unique  whether the index is unique
      */
     public function __construct(
+        /** The index name. */
         public private(set) string $name,
+        /** The table the index belongs to. */
         public private(set) string $table = '',
+        /** The indexed columns, in order. */
         public private(set) array $columns = [],
+        /** Whether the index is `UNIQUE`. */
         public private(set) bool $unique = false
     ) {}
 
@@ -113,6 +127,7 @@ class Index implements ExpressionInterface
         return $dialect->renderIndex($this);
     }
 
+    /** Render this index statement in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderIndex($this);

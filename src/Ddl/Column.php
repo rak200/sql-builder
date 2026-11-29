@@ -22,6 +22,8 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 class Column implements ExpressionInterface
 {
     /**
+     * Define a column with every attribute at once; {@see create()} is the fluent way in.
+     *
      * @param string                   $name          column name
      * @param DataType                 $type          column data type
      * @param null|int                 $length        length of the column (if applicable)
@@ -31,12 +33,19 @@ class Column implements ExpressionInterface
      * @param bool                     $primaryKey    whether the column is a primary key
      */
     public function __construct(
+        /** The column name. */
         public private(set) string $name,
+        /** The data type. */
         public private(set) DataType $type,
+        /** The length of a variable-width type, as in `VARCHAR(255)`, or null for none. */
         public private(set) ?int $length = null,
+        /** Whether the column accepts NULL; false renders `NOT NULL`. */
         public private(set) bool $nullable = true,
+        /** The default value, or null for none. */
         public private(set) ?ExpressionInterface $default = null,
+        /** Whether the database generates the value: `AUTO_INCREMENT`, or `SERIAL` on Postgres. */
         public private(set) bool $autoIncrement = false,
+        /** Whether the column is the inline `PRIMARY KEY`. */
         public private(set) bool $primaryKey = false
     ) {}
 
@@ -127,6 +136,7 @@ class Column implements ExpressionInterface
         return $dialect->renderColumn($this);
     }
 
+    /** Render this column definition in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderColumn($this);

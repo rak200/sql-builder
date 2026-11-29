@@ -16,11 +16,16 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 class PrimaryKey extends Constraint
 {
     /**
+     * Define a PRIMARY KEY over columns, named or not.
+     *
      * @param string   $name    name of the primary key constraint
      * @param string[] $columns column names that form the primary key
      */
-    public function __construct(string $name = '', public private(set) array $columns = [])
-    {
+    public function __construct(
+        string $name = '',
+        /** The key columns, in order. */
+        public private(set) array $columns = []
+    ) {
         parent::__construct($name);
     }
 
@@ -42,6 +47,7 @@ class PrimaryKey extends Constraint
         return $this;
     }
 
+    /** Render this constraint in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderPrimaryKey($this);
