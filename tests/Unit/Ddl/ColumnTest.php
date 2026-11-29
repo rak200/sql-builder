@@ -74,4 +74,9 @@ final class ColumnTest extends TestCase
         $this->assertStringContainsString('DEFAULT NEXTVAL(', $sql);
         $this->assertStringContainsString('order_id_seq', $sql);
     }
+
+    public function testNameAndTypeCanChangeAfterCreation(): void
+    {
+        $this->assertSame('`b` BIGINT NULL', (string) Column::create('a', DataType::Int)->name('b')->type(DataType::BigInt));
+    }
 }

@@ -7,7 +7,11 @@ namespace Rak200\SqlBuilder\Tests\Unit\Dml;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
+use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
@@ -96,6 +100,27 @@ final class SetTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         Set::create($this->selectFrom('a'))->offset(-1);
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $sql = Set::create(Select::create()->select('id')->from('users'))
+            ->union(Select::create()->select('id')->from('admins'))
+            ->toSql(new PostgresDialect())
+        ;
+
+        $this->assertSame('(SELECT "id" FROM "users") UNION (SELECT "id" FROM "admins")', $sql);
+    }
+
+    public function testPrepareBindsTheValuesOfEveryQuery(): void
+    {
+        $prepared = Set::create(Select::create()->from('u')->where(Expr::binary('a', Binary::Eq, 1)))
+            ->union(Select::create()->from('v')->where(Expr::binary('b', Binary::Eq, 2)))
+            ->prepare(new DefaultDialect())
+        ;
+
+        $this->assertSame('(SELECT * FROM `u` WHERE (`a` = ?)) UNION (SELECT * FROM `v` WHERE (`b` = ?))', $prepared->sql);
+        $this->assertSame([1, 2], $prepared->parameters);
     }
 
     private function selectFrom(string $table): Select

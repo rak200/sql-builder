@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\CheckOption;
 use Rak200\SqlBuilder\Ddl\View;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ViewRenderer;
 use Rak200\SqlBuilder\Dml\Select;
 
@@ -88,6 +89,22 @@ final class ViewTest extends TestCase
         $sql = (string) View::create('v')->query($this->someSelect())->withCheckOption(CheckOption::LOCAL);
 
         $this->assertStringEndsWith('WITH LOCAL CHECK OPTION', $sql);
+    }
+
+    public function testNameCanChangeAfterCreation(): void
+    {
+        $this->assertSame(
+            'CREATE VIEW `v2` AS SELECT `id` FROM `users`',
+            (string) View::create('v1')->name('v2')->query(Select::create()->select('id')->from('users'))
+        );
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame(
+            'CREATE VIEW "v" AS SELECT "id" FROM "users"',
+            View::create('v')->query(Select::create()->select('id')->from('users'))->toSql(new PostgresDialect())
+        );
     }
 
     private function someSelect(): Select

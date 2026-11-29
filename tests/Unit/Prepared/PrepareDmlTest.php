@@ -36,6 +36,7 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
 #[CoversClass(Insert::class)]
 #[CoversClass(Update::class)]
 #[CoversClass(Delete::class)]
+#[CoversClass(PostgresDialect::class)]
 final class PrepareDmlTest extends TestCase
 {
     public function testSelectWhereBindsScalarValue(): void

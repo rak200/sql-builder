@@ -9,19 +9,18 @@ use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
 use Rak200\SqlBuilder\Common\Expression\Param as ParameterExpression;
-use Rak200\SqlBuilder\Common\Expression\UuidInput;
 use Rak200\SqlBuilder\Common\Expression\UuidInput as UuidInputExpression;
-use Rak200\SqlBuilder\Common\Expression\UuidOutput;
 use Rak200\SqlBuilder\Common\Expression\UuidOutput as UuidOutputExpression;
 use Rak200\SqlBuilder\Common\Expression\Value as ValueExpression;
+use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidOutputExpressionRenderer;
 
 /**
  * @internal
  */
-#[CoversClass(UuidInput::class)]
-#[CoversClass(UuidOutput::class)]
+#[CoversClass(UuidInputExpression::class)]
+#[CoversClass(UuidOutputExpression::class)]
 #[CoversClass(UuidInputExpressionRenderer::class)]
 #[CoversClass(UuidOutputExpressionRenderer::class)]
 final class UuidExpressionTest extends TestCase
@@ -80,5 +79,11 @@ final class UuidExpressionTest extends TestCase
         $expr = Expression::uuid(Expression::param('uid'));
 
         $this->assertInstanceOf(ParameterExpression::class, $expr->inner);
+    }
+
+    public function testAnAliasFollowsEitherWrapper(): void
+    {
+        $this->assertSame("'a' AS `u`", (string) new UuidInputExpression(new ValueExpression('a'))->as('u'));
+        $this->assertSame('`id` AS `u`', (string) new UuidOutputExpression(new ColumnReference('id'))->as('u'));
     }
 }

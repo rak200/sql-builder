@@ -12,6 +12,8 @@ use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Table;
+use Rak200\SqlBuilder\Ddl\UniqueKey;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
 
 /**
@@ -198,5 +200,43 @@ final class TableTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         (string) Table::alter('orders')->index(Index::create('idx_user')->table('users')->columns(['user_id']));
+    }
+
+    public function testNameCanChangeAfterCreation(): void
+    {
+        $this->assertSame('CREATE TABLE `t2` (`a` INT NULL)', (string) Table::create('t1')->name('t2')->column(Column::create('a', DataType::Int)));
+    }
+
+    public function testColumnInAlterModeAddsTheColumn(): void
+    {
+        $this->assertSame('ALTER TABLE `t` ADD COLUMN `a` INT NULL', (string) Table::alter('t')->column(Column::create('a', DataType::Int)));
+    }
+
+    public function testConstraintInAlterModeAddsTheConstraint(): void
+    {
+        $this->assertSame(
+            'ALTER TABLE `t` ADD CONSTRAINT `uq` UNIQUE (`a`)',
+            (string) Table::alter('t')->constraint(UniqueKey::create('uq')->columns(['a']))
+        );
+    }
+
+    public function testConstraintsAddsEachOne(): void
+    {
+        $sql = (string) Table::create('t')
+            ->column(Column::create('a', DataType::Int))
+            ->constraints(PrimaryKey::create()->columns(['a']), UniqueKey::create('uq')->columns(['a']))
+        ;
+
+        $this->assertSame('CREATE TABLE `t` (`a` INT NULL, PRIMARY KEY (`a`), CONSTRAINT `uq` UNIQUE (`a`))', $sql);
+    }
+
+    public function testTruncateCarriesRestrict(): void
+    {
+        $this->assertSame('TRUNCATE TABLE `t` RESTRICT', (string) Table::truncate('t')->restrict());
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('CREATE TABLE "t" ("a" INT NULL)', Table::create('t')->column(Column::create('a', DataType::Int))->toSql(new PostgresDialect()));
     }
 }

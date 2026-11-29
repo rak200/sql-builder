@@ -7,6 +7,7 @@ namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Ddl\Index;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer;
 
 /**
@@ -35,5 +36,15 @@ final class IndexTest extends TestCase
         $sql = (string) Index::create('idx_x')->table('t')->columns(['a', 'b']);
 
         $this->assertStringContainsString('(`a`, `b`)', $sql);
+    }
+
+    public function testNameCanChangeAfterCreation(): void
+    {
+        $this->assertSame('CREATE INDEX `i2` ON `t` (`a`)', (string) Index::create('i1')->name('i2')->table('t')->columns(['a']));
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('CREATE INDEX "i" ON "t" ("a")', Index::create('i')->table('t')->columns(['a'])->toSql(new PostgresDialect()));
     }
 }

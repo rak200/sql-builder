@@ -7,14 +7,15 @@ namespace Rak200\SqlBuilder\Tests\Unit\Common;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Rak200\SqlBuilder\Common\Expression\Value;
 use Rak200\SqlBuilder\Common\Expression\Value as ValueExpression;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ValueExpressionRenderer;
+use Rak200\SqlBuilder\Prepared\Binder;
 
 /**
  * @internal
  */
-#[CoversClass(Value::class)]
+#[CoversClass(ValueExpression::class)]
 #[CoversClass(ValueExpressionRenderer::class)]
 final class ValueExpressionTest extends TestCase
 {
@@ -43,5 +44,13 @@ final class ValueExpressionTest extends TestCase
         $expr = new ValueExpression(1)->as('one');
 
         $this->assertSame('1 AS `one`', (string) $expr);
+    }
+
+    public function testABinderTurnsTheValueIntoAPlaceholder(): void
+    {
+        $binder = new Binder();
+
+        $this->assertSame('?', new DefaultDialect()->withBinder($binder)->renderValueExpression(new ValueExpression(5)));
+        $this->assertSame([5], $binder->values());
     }
 }

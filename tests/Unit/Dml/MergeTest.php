@@ -9,6 +9,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer;
 use Rak200\SqlBuilder\Dml\Merge;
 use Rak200\SqlBuilder\Dml\MergeClause;
@@ -106,5 +108,57 @@ final class MergeTest extends TestCase
         ;
 
         $this->assertStringContainsString('RETURNING `id`', $sql);
+    }
+
+    public function testReturningKeepsAnExpression(): void
+    {
+        $sql = (string) Merge::create()->into('t')->using('s')->on(Expr::raw('TRUE'))->whenMatchedDelete()->returning(Expr::raw('1'));
+
+        $this->assertSame('MERGE INTO `t` USING `s` ON TRUE WHEN MATCHED THEN DELETE RETURNING 1', $sql);
+    }
+
+    public function testAScalarAssignmentBecomesAValue(): void
+    {
+        $sql = (string) Merge::create()->into('t')->using('s')->on(Expr::raw('TRUE'))->whenMatchedUpdate(['a' => 5]);
+
+        $this->assertSame('MERGE INTO `t` USING `s` ON TRUE WHEN MATCHED THEN UPDATE SET `a` = 5', $sql);
+    }
+
+    public function testAnInsertWithNoColumnsUsesDefaultValues(): void
+    {
+        $sql = (string) Merge::create()->into('t')->using('s')->on(Expr::raw('TRUE'))->whenNotMatchedInsert([], []);
+
+        $this->assertSame('MERGE INTO `t` USING `s` ON TRUE WHEN NOT MATCHED THEN INSERT DEFAULT VALUES', $sql);
+    }
+
+    public function testASourceIsRequired(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('MERGE requires a source; call using().');
+
+        (string) Merge::create()->into('t')->on(Expr::raw('TRUE'))->whenMatchedDelete();
+    }
+
+    public function testAnOnConditionIsRequired(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('MERGE requires an ON condition.');
+
+        (string) Merge::create()->into('t')->using('s')->whenMatchedDelete();
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $sql = Merge::create()->into('t')->using('s')->on(Expr::raw('TRUE'))->whenMatchedDelete()->toSql(new Postgres15Dialect());
+
+        $this->assertSame('MERGE INTO "t" USING "s" ON TRUE WHEN MATCHED THEN DELETE', $sql);
+    }
+
+    public function testPrepareBindsTheAssignedValues(): void
+    {
+        $prepared = Merge::create()->into('t')->using('s')->on(Expr::raw('TRUE'))->whenMatchedUpdate(['a' => 5])->prepare(new DefaultDialect());
+
+        $this->assertSame('MERGE INTO `t` USING `s` ON TRUE WHEN MATCHED THEN UPDATE SET `a` = ?', $prepared->sql);
+        $this->assertSame([5], $prepared->parameters);
     }
 }

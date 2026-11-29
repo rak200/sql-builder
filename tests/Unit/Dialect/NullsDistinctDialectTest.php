@@ -22,6 +22,7 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 #[CoversClass(\Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UniqueKeyRenderer::class)]
 #[CoversClass(\Rak200\SqlBuilder\Dialect\Postgres\Renderer\UniqueKeyRenderer::class)]
 #[CoversClass(Postgres15Dialect::class)]
+#[CoversClass(MariaDbDialect::class)]
 final class NullsDistinctDialectTest extends TestCase
 {
     public function testDefaultDialectAcceptsNullsDistinct(): void
@@ -80,5 +81,10 @@ final class NullsDistinctDialectTest extends TestCase
 
         $this->expectException(UnsupportedFeatureException::class);
         $uk->toSql(new MariaDb105Dialect());
+    }
+
+    public function testAUniqueKeyWithoutTheModifierRendersOnMariaDb(): void
+    {
+        $this->assertSame('CONSTRAINT `uq` UNIQUE (`a`)', UniqueKey::create('uq')->columns(['a'])->toSql(new MariaDbDialect()));
     }
 }

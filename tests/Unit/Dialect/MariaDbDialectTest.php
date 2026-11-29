@@ -142,4 +142,30 @@ final class MariaDbDialectTest extends TestCase
 
         $this->assertSame('ALTER TABLE `orders` ADD INDEX `idx_user` (`user_id`)', $sql);
     }
+
+    public function testDeleteWithReturningRejectedOnBaseDialect(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('MariaDB before 10.5 does not support RETURNING on DELETE.');
+
+        Delete::create()->from('t')->returning('id')->toSql(new MariaDbDialect());
+    }
+
+    public function testDeleteWithoutReturningRendersOnBaseDialect(): void
+    {
+        $this->assertSame('DELETE FROM `t`', Delete::create()->from('t')->toSql(new MariaDbDialect()));
+    }
+
+    public function testUpdateWithReturningRejectedOnBaseDialect(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('MariaDB does not support RETURNING on UPDATE.');
+
+        Update::create()->table('t')->set('a', 1)->returning('id')->toSql(new MariaDbDialect());
+    }
+
+    public function testUpdateWithoutReturningRendersOnBaseDialect(): void
+    {
+        $this->assertSame('UPDATE `t` SET `a` = 1', Update::create()->table('t')->set('a', 1)->toSql(new MariaDbDialect()));
+    }
 }

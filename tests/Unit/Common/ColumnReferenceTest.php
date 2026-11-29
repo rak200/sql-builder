@@ -6,14 +6,14 @@ namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
-use Rak200\SqlBuilder\Common\Reference\Column;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ColumnReferenceRenderer;
 
 /**
  * @internal
  */
-#[CoversClass(Column::class)]
+#[CoversClass(ColumnReference::class)]
 #[CoversClass(ColumnReferenceRenderer::class)]
 final class ColumnReferenceTest extends TestCase
 {
@@ -35,5 +35,10 @@ final class ColumnReferenceTest extends TestCase
     public function testPreservesQualifiedStar(): void
     {
         $this->assertSame('`u`.*', (string) new ColumnReference('u.*'));
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('"u"."id"', new ColumnReference('u.id')->toSql(new PostgresDialect()));
     }
 }

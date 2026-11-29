@@ -8,7 +8,9 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
+use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer;
 
 /**
@@ -47,5 +49,15 @@ final class OrderTest extends TestCase
         $order = new Order('name')->nullsFirst();
 
         $this->assertSame('`name` ASC NULLS FIRST', (string) $order);
+    }
+
+    public function testAnExpressionIsOrderedAsGiven(): void
+    {
+        $this->assertSame('LENGTH(name) DESC', (string) new Order(Expr::raw('LENGTH(name)'), SortDirection::DESC));
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('"name" ASC', new Order('name')->toSql(new PostgresDialect()));
     }
 }

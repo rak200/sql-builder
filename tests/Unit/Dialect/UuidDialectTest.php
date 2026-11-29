@@ -8,6 +8,10 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Common\Expression\UuidInput;
+use Rak200\SqlBuilder\Common\Expression\UuidOutput;
+use Rak200\SqlBuilder\Common\Expression\Value;
+use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
@@ -23,6 +27,8 @@ use Rak200\SqlBuilder\Dml\Update;
 #[CoversClass(UuidInputExpressionRenderer::class)]
 #[CoversClass(UuidOutputExpressionRenderer::class)]
 #[CoversClass(\Rak200\SqlBuilder\Dialect\Postgres\Renderer\UuidInputExpressionRenderer::class)]
+#[CoversClass(MariaDbDialect::class)]
+#[CoversClass(PostgresDialect::class)]
 final class UuidDialectTest extends TestCase
 {
     private const UUID = 'a1b2c3d4-e5f6-7788-99aa-bbccddeeff00';
@@ -290,5 +296,16 @@ final class UuidDialectTest extends TestCase
             'SELECT * FROM "users" AS "u" INNER JOIN "orders" AS "o" ON ("u"."id" = "o"."user_id")',
             $sql
         );
+    }
+
+    public function testAnAliasFollowsTheMariaDbWrappers(): void
+    {
+        $this->assertSame("UUID_TO_BIN('a') AS `u`", new UuidInput(new Value('a'))->as('u')->toSql(new MariaDbDialect()));
+        $this->assertSame('BIN_TO_UUID(`id`) AS `u`', new UuidOutput(new ColumnReference('id'))->as('u')->toSql(new MariaDbDialect()));
+    }
+
+    public function testAnAliasFollowsThePostgresCast(): void
+    {
+        $this->assertSame("'a'::uuid AS \"u\"", new UuidInput(new Value('a'))->as('u')->toSql(new PostgresDialect()));
     }
 }

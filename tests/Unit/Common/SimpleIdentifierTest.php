@@ -7,14 +7,14 @@ namespace Rak200\SqlBuilder\Tests\Unit\Common;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
-use Rak200\SqlBuilder\Common\Reference\Identifier;
 use Rak200\SqlBuilder\Common\Reference\Identifier as SimpleIdentifier;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SimpleIdentifierRenderer;
 
 /**
  * @internal
  */
-#[CoversClass(Identifier::class)]
+#[CoversClass(SimpleIdentifier::class)]
 #[CoversClass(SimpleIdentifierRenderer::class)]
 final class SimpleIdentifierTest extends TestCase
 {
@@ -35,5 +35,10 @@ final class SimpleIdentifierTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         new SimpleIdentifier('id;DROP');
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('"account_id"', new SimpleIdentifier('account_id')->toSql(new PostgresDialect()));
     }
 }

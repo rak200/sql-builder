@@ -124,4 +124,9 @@ final class PostgresDialectTest extends TestCase
 
         $this->assertSame('CREATE INDEX "idx_user" ON "orders" ("user_id")', $sql);
     }
+
+    public function testQuoteValueRendersNull(): void
+    {
+        $this->assertSame('NULL', new PostgresDialect()->quoteValue(null));
+    }
 }

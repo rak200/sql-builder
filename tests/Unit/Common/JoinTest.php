@@ -11,7 +11,9 @@ use Rak200\SqlBuilder\Common\Enum\JoinType;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Join;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer;
+use Rak200\SqlBuilder\Dml\Select;
 
 /**
  * @internal
@@ -97,5 +99,34 @@ final class JoinTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         (string) $join;
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('INNER JOIN "b"', new Join(JoinType::INNER, 'b')->toSql(new PostgresDialect()));
+    }
+
+    public function testCrossJoinRefusesUsing(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('CROSS JOIN cannot use USING.');
+
+        (string) new Join(JoinType::CROSS, 'b')->using('id');
+    }
+
+    public function testUsingRefusesAnEmptyColumnList(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('USING must have at least one column.');
+
+        (string) new Join(JoinType::INNER, 'b')->using();
+    }
+
+    public function testLateralJoinRefusesUsing(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('LATERAL JOIN cannot use USING.');
+
+        (string) new Join(JoinType::INNER, Select::create()->from('x'), 'r')->lateral()->using('id');
     }
 }

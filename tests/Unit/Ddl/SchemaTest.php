@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Ddl\Schema;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SchemaRenderer;
 
 /**
@@ -100,5 +101,10 @@ final class SchemaTest extends TestCase
     {
         $schema = Schema::create('first')->name('second');
         $this->assertSame('CREATE SCHEMA `second`', (string) $schema);
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('CREATE SCHEMA "app"', Schema::create('app')->toSql(new PostgresDialect()));
     }
 }

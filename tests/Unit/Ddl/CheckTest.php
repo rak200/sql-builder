@@ -10,6 +10,7 @@ use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Constraint;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\CheckRenderer;
 
 /**
@@ -43,5 +44,15 @@ final class CheckTest extends TestCase
     public function testEmptyConditionRendersKeywordOnly(): void
     {
         $this->assertSame('CHECK', (string) Check::create());
+    }
+
+    public function testNameCanChangeAfterCreation(): void
+    {
+        $this->assertSame('CONSTRAINT `c2` CHECK (a > 0)', (string) Check::create('c1')->name('c2')->condition('a > 0'));
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('CONSTRAINT "c1" CHECK (a > 0)', Check::create('c1')->condition('a > 0')->toSql(new PostgresDialect()));
     }
 }

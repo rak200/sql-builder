@@ -6,7 +6,6 @@ namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
-use Rak200\SqlBuilder\Common\Expression\Subquery;
 use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SubqueryExpressionRenderer;
 use Rak200\SqlBuilder\Dml\Select;
@@ -14,7 +13,7 @@ use Rak200\SqlBuilder\Dml\Select;
 /**
  * @internal
  */
-#[CoversClass(Subquery::class)]
+#[CoversClass(SubqueryExpression::class)]
 #[CoversClass(SubqueryExpressionRenderer::class)]
 final class SubqueryExpressionTest extends TestCase
 {

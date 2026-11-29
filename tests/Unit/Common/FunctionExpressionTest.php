@@ -6,14 +6,14 @@ namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
-use Rak200\SqlBuilder\Common\Expression\Func;
+use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expression\Func as FunctionExpression;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\FunctionExpressionRenderer;
 
 /**
  * @internal
  */
-#[CoversClass(Func::class)]
+#[CoversClass(FunctionExpression::class)]
 #[CoversClass(FunctionExpressionRenderer::class)]
 final class FunctionExpressionTest extends TestCase
 {
@@ -42,5 +42,10 @@ final class FunctionExpressionTest extends TestCase
         $expr = new FunctionExpression('count', '*')->as('total');
 
         $this->assertSame('COUNT(*) AS `total`', (string) $expr);
+    }
+
+    public function testAnExpressionArgumentPassesThrough(): void
+    {
+        $this->assertSame("UPPER('x')", (string) new FunctionExpression('upper', Expr::raw("'x'")));
     }
 }

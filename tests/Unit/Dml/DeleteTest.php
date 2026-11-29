@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\DeleteRenderer;
 use Rak200\SqlBuilder\Dml\Delete;
 
@@ -156,5 +157,10 @@ final class DeleteTest extends TestCase
             . 'WHERE (`u`.`id` = `a`.`user_id`) ORDER BY `u`.`id` DESC LIMIT 100 RETURNING `u`.`id`',
             $sql
         );
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('DELETE FROM "t"', Delete::create()->from('t')->toSql(new PostgresDialect()));
     }
 }

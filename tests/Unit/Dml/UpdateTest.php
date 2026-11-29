@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer;
 use Rak200\SqlBuilder\Dml\Update;
 
@@ -217,5 +218,10 @@ final class UpdateTest extends TestCase
             . 'WHERE (`u`.`id` = `a`.`user_id`) ORDER BY `u`.`id` ASC LIMIT 50 RETURNING `u`.`id`',
             $sql
         );
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('UPDATE "t" SET "a" = 1', Update::create()->table('t')->set('a', 1)->toSql(new PostgresDialect()));
     }
 }

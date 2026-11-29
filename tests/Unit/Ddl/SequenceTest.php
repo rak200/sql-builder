@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
 use Rak200\SqlBuilder\Ddl\Sequence;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer;
 
 /**
@@ -108,5 +109,15 @@ final class SequenceTest extends TestCase
         $this->assertInstanceOf(RawExpression::class, $nextVal);
         $this->assertStringContainsString('NEXTVAL', (string) $nextVal);
         $this->assertStringContainsString('s', (string) $nextVal);
+    }
+
+    public function testNameCanChangeAfterCreation(): void
+    {
+        $this->assertSame('CREATE SEQUENCE `s2`', (string) Sequence::create('s1')->name('s2'));
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('CREATE SEQUENCE "s"', Sequence::create('s')->toSql(new PostgresDialect()));
     }
 }

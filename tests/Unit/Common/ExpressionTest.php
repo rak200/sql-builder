@@ -10,7 +10,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Enum\Operator\Unary as UnaryOperator;
-use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
 use Rak200\SqlBuilder\Common\Expression\Exists as ExistsExpression;
@@ -20,12 +19,13 @@ use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
 use Rak200\SqlBuilder\Common\Expression\Value as ValueExpression;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
 use Rak200\SqlBuilder\Common\Reference\Identifier as SimpleIdentifier;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dml\Select;
 
 /**
  * @internal
  */
-#[CoversClass(Expr::class)]
+#[CoversClass(Expression::class)]
 final class ExpressionTest extends TestCase
 {
     #[DataProvider('identifierProvider')]
@@ -259,5 +259,18 @@ final class ExpressionTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         Expression::add();
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('"u"."id" AS "user_id"', Expression::col('u.id', 'user_id')->toSql(new PostgresDialect()));
+    }
+
+    public function testPrepareBindsThroughTheGivenDialect(): void
+    {
+        $prepared = Expression::val(5)->prepare(new PostgresDialect());
+
+        $this->assertSame('$1', $prepared->sql);
+        $this->assertSame([5], $prepared->parameters);
     }
 }

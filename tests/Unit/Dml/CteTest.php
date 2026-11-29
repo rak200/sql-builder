@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\CteRenderer;
 use Rak200\SqlBuilder\Dml\Cte;
 use Rak200\SqlBuilder\Dml\Select;
@@ -111,5 +112,18 @@ final class CteTest extends TestCase
         ;
 
         $this->assertStringStartsWith('WITH RECURSIVE ', $sql);
+    }
+
+    public function testRendersAsAWithEntry(): void
+    {
+        $this->assertSame('`a` AS (SELECT `id` FROM `users`)', (string) new Cte('a', Select::create()->select('id')->from('users')));
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame(
+            '"a" AS (SELECT "id" FROM "users")',
+            new Cte('a', Select::create()->select('id')->from('users'))->toSql(new PostgresDialect())
+        );
     }
 }

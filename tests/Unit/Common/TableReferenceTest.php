@@ -7,15 +7,15 @@ namespace Rak200\SqlBuilder\Tests\Unit\Common;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
-use Rak200\SqlBuilder\Common\Reference\Table;
 use Rak200\SqlBuilder\Common\Reference\Table as TableReference;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\TableReferenceRenderer;
 use Rak200\SqlBuilder\Dml\Select;
 
 /**
  * @internal
  */
-#[CoversClass(Table::class)]
+#[CoversClass(TableReference::class)]
 #[CoversClass(TableReferenceRenderer::class)]
 final class TableReferenceTest extends TestCase
 {
@@ -42,5 +42,10 @@ final class TableReferenceTest extends TestCase
         $ref = new TableReference($select, 'u');
 
         $this->assertSame("({$select}) AS `u`", (string) $ref);
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('"users" AS "u"', new TableReference('users', 'u')->toSql(new PostgresDialect()));
     }
 }

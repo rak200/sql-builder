@@ -13,6 +13,7 @@ use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Set;
 
 /**
  * @internal
@@ -203,5 +204,48 @@ final class SelectTest extends TestCase
             . 'WHERE (`u`.`active` = 1) GROUP BY `u`.`id` ORDER BY `u`.`name` ASC LIMIT 10',
             $sql
         );
+    }
+
+    public function testWithDeclaresACte(): void
+    {
+        $sql = (string) Select::create()->with('a', Select::create()->select('id')->from('users'))->select('id')->from('a');
+
+        $this->assertSame('WITH `a` AS (SELECT `id` FROM `users`) SELECT `id` FROM `a`', $sql);
+    }
+
+    public function testWithRecursivePromotesTheWholeClause(): void
+    {
+        $base = Select::create()->select('id')->from('users');
+        $sql = (string) Select::create()->withRecursive('n', Set::create($base)->union($base, all: true), ['id'])->select('id')->from('n');
+
+        $this->assertSame(
+            'WITH RECURSIVE `n` (`id`) AS ((SELECT `id` FROM `users`) UNION ALL (SELECT `id` FROM `users`)) SELECT `id` FROM `n`',
+            $sql
+        );
+    }
+
+    public function testCrossJoinTakesNoCondition(): void
+    {
+        $this->assertSame('SELECT * FROM `a` CROSS JOIN `b` AS `x`', (string) Select::create()->from('a')->crossJoin('b', 'x'));
+    }
+
+    public function testNaturalJoinsCoverEveryType(): void
+    {
+        $this->assertSame('SELECT * FROM `a` NATURAL INNER JOIN `b`', (string) Select::create()->from('a')->naturalJoin('b'));
+        $this->assertSame('SELECT * FROM `a` NATURAL LEFT JOIN `b`', (string) Select::create()->from('a')->naturalLeftJoin('b'));
+        $this->assertSame('SELECT * FROM `a` NATURAL RIGHT JOIN `b`', (string) Select::create()->from('a')->naturalRightJoin('b'));
+        $this->assertSame('SELECT * FROM `a` NATURAL FULL JOIN `b`', (string) Select::create()->from('a')->naturalFullJoin('b'));
+    }
+
+    public function testUsingJoinsCoverEveryOuterType(): void
+    {
+        $this->assertSame('SELECT * FROM `a` LEFT JOIN `b` USING (`id`)', (string) Select::create()->from('a')->leftJoinUsing('b', ['id']));
+        $this->assertSame('SELECT * FROM `a` RIGHT JOIN `b` USING (`id`)', (string) Select::create()->from('a')->rightJoinUsing('b', ['id']));
+        $this->assertSame('SELECT * FROM `a` FULL JOIN `b` USING (`id`)', (string) Select::create()->from('a')->fullJoinUsing('b', ['id']));
+    }
+
+    public function testGroupByKeepsAnExpression(): void
+    {
+        $this->assertSame('SELECT * FROM `a` GROUP BY YEAR(day)', (string) Select::create()->from('a')->groupBy(Expression::raw('YEAR(day)')));
     }
 }

@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Window;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\WindowExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\WindowRenderer;
 
@@ -120,5 +121,18 @@ final class WindowTest extends TestCase
             'LAG(`amount`, 1, 0) OVER (PARTITION BY `user_id` ORDER BY `paid_at` ASC)',
             (string) $expr
         );
+    }
+
+    public function testPartitionByKeepsAnExpression(): void
+    {
+        $this->assertSame(
+            '(PARTITION BY YEAR(created_at))',
+            (string) Window::create()->partitionBy(Expression::raw('YEAR(created_at)'))
+        );
+    }
+
+    public function testToSqlRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('(PARTITION BY "a")', Window::create()->partitionBy('a')->toSql(new PostgresDialect()));
     }
 }

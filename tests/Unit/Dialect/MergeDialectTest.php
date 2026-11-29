@@ -23,6 +23,7 @@ use Rak200\SqlBuilder\Dml\Merge;
 #[CoversClass(MergeRenderer::class)]
 #[CoversClass(\Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer::class)]
 #[CoversClass(Postgres15Dialect::class)]
+#[CoversClass(MariaDbDialect::class)]
 final class MergeDialectTest extends TestCase
 {
     public function testDefaultDialectAcceptsMerge(): void
