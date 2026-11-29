@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Ddl\Column;
@@ -13,13 +14,21 @@ use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\BinaryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer105;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer105;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\MergeRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer105;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Delete;
 use Rak200\SqlBuilder\Dml\Insert;
@@ -167,5 +176,92 @@ final class MariaDbDialectTest extends TestCase
     public function testUpdateWithoutReturningRendersOnBaseDialect(): void
     {
         $this->assertSame('UPDATE `t` SET `a` = 1', Update::create()->table('t')->set('a', 1)->toSql(new MariaDbDialect()));
+    }
+
+    /**
+     * A subclass reaches the accessor, and gets the same renderer back the second time.
+     *
+     * That is the contract `docs/renderers.md` gives a dialect: the accessor is what a dialect
+     * overrides, so it stays protected, and it builds its renderer once.
+     *
+     * @param class-string $renderer
+     */
+    #[DataProvider('mariaDbAccessorProvider')]
+    public function testEachMariaDbAccessorBuildsItsRendererOnce(string $accessor, string $renderer): void
+    {
+        $dialect = new class extends MariaDbDialect {
+            /** @return array{mixed, mixed} */
+            public function twice(string $accessor): array
+            {
+                return [$this->{$accessor}(), $this->{$accessor}()];
+            }
+        };
+
+        [$first, $second] = $dialect->twice($accessor);
+
+        $this->assertInstanceOf($renderer, $first);
+        $this->assertSame($first, $second);
+    }
+
+    /** @return array<string, array{string, class-string}> */
+    public static function mariaDbAccessorProvider(): array
+    {
+        return [
+            'insertRenderer' => ['insertRenderer', InsertRenderer::class],
+            'updateRenderer' => ['updateRenderer', UpdateRenderer::class],
+            'deleteRenderer' => ['deleteRenderer', DeleteRenderer::class],
+            'schemaRenderer' => ['schemaRenderer', SchemaRenderer::class],
+            'tableRenderer' => ['tableRenderer', TableRenderer::class],
+            'indexRenderer' => ['indexRenderer', IndexRenderer::class],
+            'uniqueKeyRenderer' => ['uniqueKeyRenderer', UniqueKeyRenderer::class],
+            'mergeRenderer' => ['mergeRenderer', MergeRenderer::class],
+            'binaryExpressionRenderer' => ['binaryExpressionRenderer', BinaryExpressionRenderer::class],
+            'columnRenderer' => ['columnRenderer', ColumnRenderer::class],
+            'uuidInputExpressionRenderer' => ['uuidInputExpressionRenderer', UuidInputExpressionRenderer::class],
+            'uuidOutputExpressionRenderer' => ['uuidOutputExpressionRenderer', UuidOutputExpressionRenderer::class],
+        ];
+    }
+
+    /**
+     * A subclass reaches the accessor, and gets the same renderer back the second time.
+     *
+     * That is the contract `docs/renderers.md` gives a dialect: the accessor is what a dialect
+     * overrides, so it stays protected, and it builds its renderer once.
+     *
+     * @param class-string $renderer
+     */
+    #[DataProvider('mariaDb105AccessorProvider')]
+    public function testEachMariaDb105AccessorBuildsItsRendererOnce(string $accessor, string $renderer): void
+    {
+        $dialect = new class extends MariaDb105Dialect {
+            /** @return array{mixed, mixed} */
+            public function twice(string $accessor): array
+            {
+                return [$this->{$accessor}(), $this->{$accessor}()];
+            }
+        };
+
+        [$first, $second] = $dialect->twice($accessor);
+
+        $this->assertInstanceOf($renderer, $first);
+        $this->assertSame($first, $second);
+    }
+
+    /** @return array<string, array{string, class-string}> */
+    public static function mariaDb105AccessorProvider(): array
+    {
+        return [
+            'insertRenderer' => ['insertRenderer', InsertRenderer105::class],
+            'updateRenderer' => ['updateRenderer', UpdateRenderer105::class],
+            'deleteRenderer' => ['deleteRenderer', DeleteRenderer105::class],
+        ];
+    }
+
+    public function testANameWithoutASchemaIsLeftAsItIs(): void
+    {
+        $dialect = new MariaDbDialect();
+
+        $this->assertSame('users', $dialect->resolveTableName('users'));
+        $this->assertSame('reporting_events', $dialect->resolveTableName('reporting.events'));
     }
 }

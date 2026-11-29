@@ -6,6 +6,7 @@ namespace Rak200\SqlBuilder\Tests\Unit\Dml;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
@@ -121,6 +122,44 @@ final class SetTest extends TestCase
 
         $this->assertSame('(SELECT * FROM `u` WHERE (`a` = ?)) UNION (SELECT * FROM `v` WHERE (`b` = ?))', $prepared->sql);
         $this->assertSame([1, 2], $prepared->parameters);
+    }
+
+    /**
+     * Each protected step of the renderer is reachable from a subclass and renders its own fragment.
+     *
+     * A dialect extends a renderer by overriding these, so they stay protected; the fragment each
+     * one returns is what an override replaces.
+     *
+     * @param list<mixed> $arguments
+     */
+    #[DataProvider('fragmentProvider')]
+    public function testEachProtectedStepRendersItsFragment(string $method, array $arguments, string $fragment): void
+    {
+        $renderer = new class(new DefaultDialect()) extends SetRenderer {
+            public function call(string $method, mixed ...$arguments): mixed
+            {
+                return $this->{$method}(...$arguments);
+            }
+        };
+
+        $this->assertSame($fragment, $renderer->call($method, ...$arguments));
+    }
+
+    /** @return array<string, array{string, list<mixed>, string}> */
+    public static function fragmentProvider(): array
+    {
+        $set = Set::create(Select::create()->select('id')->from('a'))
+            ->union(Select::create()->select('id')->from('b'))
+            ->orderBy('id')
+            ->limit(3)
+            ->offset(1)
+        ;
+
+        return [
+            'renderOperations' => ['renderOperations', [$set], '(SELECT `id` FROM `a`) UNION (SELECT `id` FROM `b`)'],
+            'renderOrderBy' => ['renderOrderBy', [$set], ' ORDER BY `id` ASC'],
+            'renderLimitOffset' => ['renderLimitOffset', [$set], ' LIMIT 3 OFFSET 1'],
+        ];
     }
 
     private function selectFrom(string $table): Select

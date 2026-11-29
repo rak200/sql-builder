@@ -6,9 +6,11 @@ namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
 use Rak200\SqlBuilder\Ddl\Sequence;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer;
 
@@ -119,5 +121,38 @@ final class SequenceTest extends TestCase
     public function testToSqlRendersWithTheGivenDialect(): void
     {
         $this->assertSame('CREATE SEQUENCE "s"', Sequence::create('s')->toSql(new PostgresDialect()));
+    }
+
+    /**
+     * Each protected step of the renderer is reachable from a subclass and renders its own fragment.
+     *
+     * A dialect extends a renderer by overriding these, so they stay protected; the fragment each
+     * one returns is what an override replaces.
+     *
+     * @param list<mixed> $arguments
+     */
+    #[DataProvider('fragmentProvider')]
+    public function testEachProtectedStepRendersItsFragment(string $method, array $arguments, string $fragment): void
+    {
+        $renderer = new class(new DefaultDialect()) extends SequenceRenderer {
+            public function call(string $method, mixed ...$arguments): mixed
+            {
+                return $this->{$method}(...$arguments);
+            }
+        };
+
+        $this->assertSame($fragment, $renderer->call($method, ...$arguments));
+    }
+
+    /** @return array<string, array{string, list<mixed>, string}> */
+    public static function fragmentProvider(): array
+    {
+        return [
+            'renderCreate' => ['renderCreate', [Sequence::create('s')->startWith(5)], 'CREATE SEQUENCE `s` START WITH 5'],
+            'renderAlter' => ['renderAlter', [Sequence::alter('s')->incrementBy(2)->restart(9)], 'ALTER SEQUENCE `s` INCREMENT BY 2 RESTART WITH 9'],
+            'renderDrop' => ['renderDrop', [Sequence::drop('s')->ifExists()->cascade()], 'DROP SEQUENCE IF EXISTS `s` CASCADE'],
+            'renderOptions' => ['renderOptions', [Sequence::create('s')->startWith(5)->incrementBy(2)->cache(10)], ' START WITH 5 INCREMENT BY 2 CACHE 10'],
+            'renderRestart' => ['renderRestart', [Sequence::alter('s')->restart(9)], ' RESTART WITH 9'],
+        ];
     }
 }

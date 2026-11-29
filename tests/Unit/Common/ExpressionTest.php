@@ -9,7 +9,9 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
+use Rak200\SqlBuilder\Common\Enum\Operator\Math;
 use Rak200\SqlBuilder\Common\Enum\Operator\Unary as UnaryOperator;
+use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
 use Rak200\SqlBuilder\Common\Expression\Exists as ExistsExpression;
@@ -17,6 +19,7 @@ use Rak200\SqlBuilder\Common\Expression\Func as FunctionExpression;
 use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
 use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
 use Rak200\SqlBuilder\Common\Expression\Value as ValueExpression;
+use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
 use Rak200\SqlBuilder\Common\Reference\Identifier as SimpleIdentifier;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
@@ -272,5 +275,24 @@ final class ExpressionTest extends TestCase
 
         $this->assertSame('$1', $prepared->sql);
         $this->assertSame([5], $prepared->parameters);
+    }
+
+    public function testNormalizeAndCombineAreReachableFromASubclass(): void
+    {
+        $expr = new class extends Expr {
+            public static function normalized(mixed $value): ExpressionInterface
+            {
+                return self::normalize($value);
+            }
+
+            public static function combined(mixed ...$operands): ExpressionInterface
+            {
+                return self::combine(Math::Add, ...$operands);
+            }
+        };
+
+        $this->assertSame('`a`', (string) $expr::normalized('a'));
+        $this->assertSame('5', (string) $expr::normalized(5));
+        $this->assertSame('((`a` + 1) + `b`)', (string) $expr::combined('a', 1, 'b'));
     }
 }

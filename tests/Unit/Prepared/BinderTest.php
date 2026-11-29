@@ -45,4 +45,18 @@ final class BinderTest extends TestCase
 
         $this->assertSame(['price' => 100, 'qtd' => 5], $binder->values());
     }
+
+    public function testBindFreshIsReachableFromASubclassAndBindsEachValueAnew(): void
+    {
+        $binder = new class extends Binder {
+            public function fresh(mixed $value): string
+            {
+                return $this->bindFresh($value);
+            }
+        };
+
+        $this->assertSame('?', $binder->fresh(5));
+        $this->assertSame('?', $binder->fresh(6));
+        $this->assertSame([5, 6], $binder->values());
+    }
 }

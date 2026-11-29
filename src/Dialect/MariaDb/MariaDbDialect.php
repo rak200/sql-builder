@@ -62,10 +62,6 @@ class MariaDbDialect extends DefaultDialect
      */
     public function resolveTableName(string $name): string
     {
-        if (!str_contains($name, '.')) {
-            return $name;
-        }
-
         return str_replace('.', '_', $name);
     }
 

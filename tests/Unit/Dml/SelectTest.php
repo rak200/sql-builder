@@ -6,11 +6,16 @@ namespace Rak200\SqlBuilder\Tests\Unit\Dml;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
+use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
+use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
@@ -247,5 +252,55 @@ final class SelectTest extends TestCase
     public function testGroupByKeepsAnExpression(): void
     {
         $this->assertSame('SELECT * FROM `a` GROUP BY YEAR(day)', (string) Select::create()->from('a')->groupBy(Expression::raw('YEAR(day)')));
+    }
+
+    /**
+     * Each protected step of the renderer is reachable from a subclass and renders its own fragment.
+     *
+     * A dialect extends a renderer by overriding these, so they stay protected; the fragment each
+     * one returns is what an override replaces.
+     *
+     * @param list<mixed> $arguments
+     */
+    #[DataProvider('fragmentProvider')]
+    public function testEachProtectedStepRendersItsFragment(string $method, array $arguments, string $fragment): void
+    {
+        $renderer = new class(new DefaultDialect()) extends SelectRenderer {
+            public function call(string $method, mixed ...$arguments): mixed
+            {
+                return $this->{$method}(...$arguments);
+            }
+        };
+
+        $this->assertSame($fragment, $renderer->call($method, ...$arguments));
+    }
+
+    /** @return array<string, array{string, list<mixed>, string}> */
+    public static function fragmentProvider(): array
+    {
+        $select = Select::create()
+            ->with('c', Select::create()->select('id')->from('t'))
+            ->select('id')
+            ->from('users', 'u')
+            ->join('roles', 'r', Expr::raw('TRUE'))
+            ->where(Expr::binary('a', Binary::Eq, 1))
+            ->groupBy('a')
+            ->having(Expr::raw('COUNT(*) > 1'))
+            ->orderBy('a', Direction::DESC)
+            ->limit(5)
+            ->offset(10)
+        ;
+
+        return [
+            'renderWith' => ['renderWith', [$select], 'WITH `c` AS (SELECT `id` FROM `t`) '],
+            'renderSelectClause' => ['renderSelectClause', [$select], 'SELECT `id`'],
+            'renderFrom' => ['renderFrom', [$select], ' FROM `users` AS `u`'],
+            'renderJoins' => ['renderJoins', [$select], ' INNER JOIN `roles` AS `r` ON TRUE'],
+            'renderWhere' => ['renderWhere', [$select], ' WHERE (`a` = 1)'],
+            'renderGroupBy' => ['renderGroupBy', [$select], ' GROUP BY `a`'],
+            'renderHaving' => ['renderHaving', [$select], ' HAVING COUNT(*) > 1'],
+            'renderOrderBy' => ['renderOrderBy', [$select], ' ORDER BY `a` DESC'],
+            'renderLimitOffset' => ['renderLimitOffset', [$select], ' LIMIT 5 OFFSET 10'],
+        ];
     }
 }

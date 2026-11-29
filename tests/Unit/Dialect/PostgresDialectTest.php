@@ -6,6 +6,7 @@ namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
@@ -16,7 +17,10 @@ use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\TableRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UniqueKeyRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
@@ -128,5 +132,86 @@ final class PostgresDialectTest extends TestCase
     public function testQuoteValueRendersNull(): void
     {
         $this->assertSame('NULL', new PostgresDialect()->quoteValue(null));
+    }
+
+    /**
+     * A subclass reaches the accessor, and gets the same renderer back the second time.
+     *
+     * That is the contract `docs/renderers.md` gives a dialect: the accessor is what a dialect
+     * overrides, so it stays protected, and it builds its renderer once.
+     *
+     * @param class-string $renderer
+     */
+    #[DataProvider('postgresAccessorProvider')]
+    public function testEachPostgresAccessorBuildsItsRendererOnce(string $accessor, string $renderer): void
+    {
+        $dialect = new class extends PostgresDialect {
+            /** @return array{mixed, mixed} */
+            public function twice(string $accessor): array
+            {
+                return [$this->{$accessor}(), $this->{$accessor}()];
+            }
+        };
+
+        [$first, $second] = $dialect->twice($accessor);
+
+        $this->assertInstanceOf($renderer, $first);
+        $this->assertSame($first, $second);
+    }
+
+    /** @return array<string, array{string, class-string}> */
+    public static function postgresAccessorProvider(): array
+    {
+        return [
+            'insertRenderer' => ['insertRenderer', InsertRenderer::class],
+            'uniqueKeyRenderer' => ['uniqueKeyRenderer', UniqueKeyRenderer::class],
+            'tableRenderer' => ['tableRenderer', TableRenderer::class],
+            'mergeRenderer' => ['mergeRenderer', MergeRenderer::class],
+            'uuidInputExpressionRenderer' => ['uuidInputExpressionRenderer', UuidInputExpressionRenderer::class],
+        ];
+    }
+
+    /**
+     * A subclass reaches the accessor, and gets the same renderer back the second time.
+     *
+     * That is the contract `docs/renderers.md` gives a dialect: the accessor is what a dialect
+     * overrides, so it stays protected, and it builds its renderer once.
+     *
+     * @param class-string $renderer
+     */
+    #[DataProvider('postgres15AccessorProvider')]
+    public function testEachPostgres15AccessorBuildsItsRendererOnce(string $accessor, string $renderer): void
+    {
+        $dialect = new class extends Postgres15Dialect {
+            /** @return array{mixed, mixed} */
+            public function twice(string $accessor): array
+            {
+                return [$this->{$accessor}(), $this->{$accessor}()];
+            }
+        };
+
+        [$first, $second] = $dialect->twice($accessor);
+
+        $this->assertInstanceOf($renderer, $first);
+        $this->assertSame($first, $second);
+    }
+
+    /** @return array<string, array{string, class-string}> */
+    public static function postgres15AccessorProvider(): array
+    {
+        return [
+            'uniqueKeyRenderer' => ['uniqueKeyRenderer', \Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer::class],
+            'mergeRenderer' => ['mergeRenderer', \Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer::class],
+        ];
+    }
+
+    public function testQuoteValueRendersScalars(): void
+    {
+        $dialect = new PostgresDialect();
+
+        $this->assertSame('7', $dialect->quoteValue(7));
+        $this->assertSame('1.5', $dialect->quoteValue(1.5));
+        $this->assertSame('TRUE', $dialect->quoteValue(true));
+        $this->assertSame('FALSE', $dialect->quoteValue(false));
     }
 }

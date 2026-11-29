@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Ddl\Index;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer;
 
@@ -46,5 +48,34 @@ final class IndexTest extends TestCase
     public function testToSqlRendersWithTheGivenDialect(): void
     {
         $this->assertSame('CREATE INDEX "i" ON "t" ("a")', Index::create('i')->table('t')->columns(['a'])->toSql(new PostgresDialect()));
+    }
+
+    /**
+     * Each protected step of the renderer is reachable from a subclass and renders its own fragment.
+     *
+     * A dialect extends a renderer by overriding these, so they stay protected; the fragment each
+     * one returns is what an override replaces.
+     *
+     * @param list<mixed> $arguments
+     */
+    #[DataProvider('fragmentProvider')]
+    public function testEachProtectedStepRendersItsFragment(string $method, array $arguments, string $fragment): void
+    {
+        $renderer = new class(new DefaultDialect()) extends IndexRenderer {
+            public function call(string $method, mixed ...$arguments): mixed
+            {
+                return $this->{$method}(...$arguments);
+            }
+        };
+
+        $this->assertSame($fragment, $renderer->call($method, ...$arguments));
+    }
+
+    /** @return array<string, array{string, list<mixed>, string}> */
+    public static function fragmentProvider(): array
+    {
+        return [
+            'renderCreate' => ['renderCreate', [Index::create('i')->table('t')->columns(['a'])->unique()], 'CREATE UNIQUE INDEX `i` ON `t` (`a`)'],
+        ];
     }
 }

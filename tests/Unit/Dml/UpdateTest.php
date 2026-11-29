@@ -6,10 +6,13 @@ namespace Rak200\SqlBuilder\Tests\Unit\Dml;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
+use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer;
 use Rak200\SqlBuilder\Dml\Update;
@@ -223,5 +226,48 @@ final class UpdateTest extends TestCase
     public function testToSqlRendersWithTheGivenDialect(): void
     {
         $this->assertSame('UPDATE "t" SET "a" = 1', Update::create()->table('t')->set('a', 1)->toSql(new PostgresDialect()));
+    }
+
+    /**
+     * Each protected step of the renderer is reachable from a subclass and renders its own fragment.
+     *
+     * A dialect extends a renderer by overriding these, so they stay protected; the fragment each
+     * one returns is what an override replaces.
+     *
+     * @param list<mixed> $arguments
+     */
+    #[DataProvider('fragmentProvider')]
+    public function testEachProtectedStepRendersItsFragment(string $method, array $arguments, string $fragment): void
+    {
+        $renderer = new class(new DefaultDialect()) extends UpdateRenderer {
+            public function call(string $method, mixed ...$arguments): mixed
+            {
+                return $this->{$method}(...$arguments);
+            }
+        };
+
+        $this->assertSame($fragment, $renderer->call($method, ...$arguments));
+    }
+
+    /** @return array<string, array{string, list<mixed>, string}> */
+    public static function fragmentProvider(): array
+    {
+        $update = Update::create()
+            ->table('t')
+            ->set('a', 1)
+            ->from('o')
+            ->where(Expr::raw('TRUE'))
+            ->orderBy('a')
+            ->limit(2)
+            ->returning('id')
+        ;
+
+        return [
+            'renderAssignments' => ['renderAssignments', [$update], '`a` = 1'],
+            'renderFrom' => ['renderFrom', [$update], ' FROM `o`'],
+            'renderWhere' => ['renderWhere', [$update], ' WHERE TRUE'],
+            'renderOrderBy' => ['renderOrderBy', [$update], ' ORDER BY `a` ASC'],
+            'renderReturning' => ['renderReturning', [$update], ' RETURNING `id`'],
+        ];
     }
 }

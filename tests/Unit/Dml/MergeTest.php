@@ -6,6 +6,7 @@ namespace Rak200\SqlBuilder\Tests\Unit\Dml;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Expr;
@@ -160,5 +161,46 @@ final class MergeTest extends TestCase
 
         $this->assertSame('MERGE INTO `t` USING `s` ON TRUE WHEN MATCHED THEN UPDATE SET `a` = ?', $prepared->sql);
         $this->assertSame([5], $prepared->parameters);
+    }
+
+    /**
+     * Each protected step of the renderer is reachable from a subclass and renders its own fragment.
+     *
+     * A dialect extends a renderer by overriding these, so they stay protected; the fragment each
+     * one returns is what an override replaces.
+     *
+     * @param list<mixed> $arguments
+     */
+    #[DataProvider('fragmentProvider')]
+    public function testEachProtectedStepRendersItsFragment(string $method, array $arguments, string $fragment): void
+    {
+        $renderer = new class(new DefaultDialect()) extends MergeRenderer {
+            public function call(string $method, mixed ...$arguments): mixed
+            {
+                return $this->{$method}(...$arguments);
+            }
+        };
+
+        $this->assertSame($fragment, $renderer->call($method, ...$arguments));
+    }
+
+    /** @return array<string, array{string, list<mixed>, string}> */
+    public static function fragmentProvider(): array
+    {
+        $merge = Merge::create()
+            ->into('t')
+            ->using('s')
+            ->on(Expr::raw('TRUE'))
+            ->whenMatchedUpdate(['a' => Expr::ref('s.a')])
+            ->whenNotMatchedInsert(['a'], [Expr::ref('s.a')])
+            ->returning('a')
+        ;
+
+        return [
+            'renderClause' => ['renderClause', [$merge->clauses[0]], 'WHEN MATCHED THEN UPDATE SET `a` = `s`.`a`'],
+            'renderUpdateAssignments' => ['renderUpdateAssignments', [$merge->clauses[0]], '`a` = `s`.`a`'],
+            'renderInsertAction' => ['renderInsertAction', [$merge->clauses[1]], 'INSERT (`a`) VALUES (`s`.`a`)'],
+            'renderReturning' => ['renderReturning', [$merge], ' RETURNING `a`'],
+        ];
     }
 }

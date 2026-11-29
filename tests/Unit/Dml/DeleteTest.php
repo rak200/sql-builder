@@ -6,10 +6,13 @@ namespace Rak200\SqlBuilder\Tests\Unit\Dml;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
+use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\DeleteRenderer;
 use Rak200\SqlBuilder\Dml\Delete;
@@ -162,5 +165,46 @@ final class DeleteTest extends TestCase
     public function testToSqlRendersWithTheGivenDialect(): void
     {
         $this->assertSame('DELETE FROM "t"', Delete::create()->from('t')->toSql(new PostgresDialect()));
+    }
+
+    /**
+     * Each protected step of the renderer is reachable from a subclass and renders its own fragment.
+     *
+     * A dialect extends a renderer by overriding these, so they stay protected; the fragment each
+     * one returns is what an override replaces.
+     *
+     * @param list<mixed> $arguments
+     */
+    #[DataProvider('fragmentProvider')]
+    public function testEachProtectedStepRendersItsFragment(string $method, array $arguments, string $fragment): void
+    {
+        $renderer = new class(new DefaultDialect()) extends DeleteRenderer {
+            public function call(string $method, mixed ...$arguments): mixed
+            {
+                return $this->{$method}(...$arguments);
+            }
+        };
+
+        $this->assertSame($fragment, $renderer->call($method, ...$arguments));
+    }
+
+    /** @return array<string, array{string, list<mixed>, string}> */
+    public static function fragmentProvider(): array
+    {
+        $delete = Delete::create()
+            ->from('t')
+            ->using('o')
+            ->where(Expr::raw('TRUE'))
+            ->orderBy('a')
+            ->limit(2)
+            ->returning('id')
+        ;
+
+        return [
+            'renderUsing' => ['renderUsing', [$delete], ' USING `o`'],
+            'renderWhere' => ['renderWhere', [$delete], ' WHERE TRUE'],
+            'renderOrderBy' => ['renderOrderBy', [$delete], ' ORDER BY `a` ASC'],
+            'renderReturning' => ['renderReturning', [$delete], ' RETURNING `id`'],
+        ];
     }
 }

@@ -6,9 +6,11 @@ namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\CheckOption;
 use Rak200\SqlBuilder\Ddl\View;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ViewRenderer;
 use Rak200\SqlBuilder\Dml\Select;
@@ -105,6 +107,44 @@ final class ViewTest extends TestCase
             'CREATE VIEW "v" AS SELECT "id" FROM "users"',
             View::create('v')->query(Select::create()->select('id')->from('users'))->toSql(new PostgresDialect())
         );
+    }
+
+    /**
+     * Each protected step of the renderer is reachable from a subclass and renders its own fragment.
+     *
+     * A dialect extends a renderer by overriding these, so they stay protected; the fragment each
+     * one returns is what an override replaces.
+     *
+     * @param list<mixed> $arguments
+     */
+    #[DataProvider('fragmentProvider')]
+    public function testEachProtectedStepRendersItsFragment(string $method, array $arguments, string $fragment): void
+    {
+        $renderer = new class(new DefaultDialect()) extends ViewRenderer {
+            public function call(string $method, mixed ...$arguments): mixed
+            {
+                return $this->{$method}(...$arguments);
+            }
+        };
+
+        $this->assertSame($fragment, $renderer->call($method, ...$arguments));
+    }
+
+    /** @return array<string, array{string, list<mixed>, string}> */
+    public static function fragmentProvider(): array
+    {
+        $view = View::create('v')
+            ->columns('a')
+            ->query(Select::create()->select('a')->from('t'))
+            ->withCheckOption(CheckOption::LOCAL)
+        ;
+
+        return [
+            'renderCreate' => ['renderCreate', [$view], 'CREATE VIEW `v` (`a`) AS SELECT `a` FROM `t` WITH LOCAL CHECK OPTION'],
+            'renderDrop' => ['renderDrop', [View::drop('v')->ifExists()], 'DROP VIEW IF EXISTS `v`'],
+            'renderColumnList' => ['renderColumnList', [$view], ' (`a`)'],
+            'renderCheckOption' => ['renderCheckOption', [$view], ' WITH LOCAL CHECK OPTION'],
+        ];
     }
 
     private function someSelect(): Select

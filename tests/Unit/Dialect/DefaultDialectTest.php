@@ -20,6 +20,7 @@ use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
 use Rak200\SqlBuilder\Common\Expression\Exists;
 use Rak200\SqlBuilder\Common\Expression\Func;
 use Rak200\SqlBuilder\Common\Expression\Grouping;
+use Rak200\SqlBuilder\Common\Expression\Param;
 use Rak200\SqlBuilder\Common\Expression\Raw;
 use Rak200\SqlBuilder\Common\Expression\Subquery;
 use Rak200\SqlBuilder\Common\Expression\Unary as UnaryExpression;
@@ -27,6 +28,7 @@ use Rak200\SqlBuilder\Common\Expression\UuidInput;
 use Rak200\SqlBuilder\Common\Expression\UuidOutput;
 use Rak200\SqlBuilder\Common\Expression\Value;
 use Rak200\SqlBuilder\Common\Expression\Window as WindowExpression;
+use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Join;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
@@ -46,6 +48,44 @@ use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\CaseExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ColumnExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ColumnReferenceRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ExistsExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\FunctionExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ParameterExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\RawExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\SimpleIdentifierRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\SubqueryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\TableReferenceRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\UnaryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidOutputExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ValueExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\WindowExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\WindowRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\CheckRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ForeignKeyRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\PrimaryKeyRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SchemaRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ViewRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\CteRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\DeleteRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer;
 use Rak200\SqlBuilder\Dml\Cte;
 use Rak200\SqlBuilder\Dml\Delete;
 use Rak200\SqlBuilder\Dml\Insert;
@@ -208,5 +248,166 @@ final class DefaultDialectTest extends TestCase
 
         $this->assertSame('SELECT * FROM `users` WHERE (`id` = :id)', $sql);
         $this->assertSame(['id' => 7], $binder->values());
+    }
+
+    /**
+     * A subclass reaches the accessor, and gets the same renderer back the second time.
+     *
+     * That is the contract `docs/renderers.md` gives a dialect: the accessor is what a dialect
+     * overrides, so it stays protected, and it builds its renderer once.
+     *
+     * @param class-string $renderer
+     */
+    #[DataProvider('accessorProvider')]
+    public function testEachAccessorIsOverridableAndBuildsItsRendererOnce(string $accessor, string $renderer): void
+    {
+        $dialect = new class extends DefaultDialect {
+            /** @return array{mixed, mixed} */
+            public function twice(string $accessor): array
+            {
+                return [$this->{$accessor}(), $this->{$accessor}()];
+            }
+        };
+
+        [$first, $second] = $dialect->twice($accessor);
+
+        $this->assertInstanceOf($renderer, $first);
+        $this->assertSame($first, $second);
+    }
+
+    /** @return array<string, array{string, class-string}> */
+    public static function accessorProvider(): array
+    {
+        return [
+            'selectRenderer' => ['selectRenderer', SelectRenderer::class],
+            'insertRenderer' => ['insertRenderer', InsertRenderer::class],
+            'updateRenderer' => ['updateRenderer', UpdateRenderer::class],
+            'deleteRenderer' => ['deleteRenderer', DeleteRenderer::class],
+            'setRenderer' => ['setRenderer', SetRenderer::class],
+            'cteRenderer' => ['cteRenderer', CteRenderer::class],
+            'mergeRenderer' => ['mergeRenderer', MergeRenderer::class],
+            'tableRenderer' => ['tableRenderer', TableRenderer::class],
+            'columnRenderer' => ['columnRenderer', ColumnRenderer::class],
+            'viewRenderer' => ['viewRenderer', ViewRenderer::class],
+            'sequenceRenderer' => ['sequenceRenderer', SequenceRenderer::class],
+            'indexRenderer' => ['indexRenderer', IndexRenderer::class],
+            'schemaRenderer' => ['schemaRenderer', SchemaRenderer::class],
+            'primaryKeyRenderer' => ['primaryKeyRenderer', PrimaryKeyRenderer::class],
+            'uniqueKeyRenderer' => ['uniqueKeyRenderer', UniqueKeyRenderer::class],
+            'foreignKeyRenderer' => ['foreignKeyRenderer', ForeignKeyRenderer::class],
+            'checkRenderer' => ['checkRenderer', CheckRenderer::class],
+            'binaryExpressionRenderer' => ['binaryExpressionRenderer', BinaryExpressionRenderer::class],
+            'unaryExpressionRenderer' => ['unaryExpressionRenderer', UnaryExpressionRenderer::class],
+            'caseExpressionRenderer' => ['caseExpressionRenderer', CaseExpressionRenderer::class],
+            'columnExpressionRenderer' => ['columnExpressionRenderer', ColumnExpressionRenderer::class],
+            'columnReferenceRenderer' => ['columnReferenceRenderer', ColumnReferenceRenderer::class],
+            'valueExpressionRenderer' => ['valueExpressionRenderer', ValueExpressionRenderer::class],
+            'parameterExpressionRenderer' => ['parameterExpressionRenderer', ParameterExpressionRenderer::class],
+            'uuidInputExpressionRenderer' => ['uuidInputExpressionRenderer', UuidInputExpressionRenderer::class],
+            'uuidOutputExpressionRenderer' => ['uuidOutputExpressionRenderer', UuidOutputExpressionRenderer::class],
+            'rawExpressionRenderer' => ['rawExpressionRenderer', RawExpressionRenderer::class],
+            'functionExpressionRenderer' => ['functionExpressionRenderer', FunctionExpressionRenderer::class],
+            'groupingExpressionRenderer' => ['groupingExpressionRenderer', GroupingExpressionRenderer::class],
+            'existsExpressionRenderer' => ['existsExpressionRenderer', ExistsExpressionRenderer::class],
+            'subqueryExpressionRenderer' => ['subqueryExpressionRenderer', SubqueryExpressionRenderer::class],
+            'simpleIdentifierRenderer' => ['simpleIdentifierRenderer', SimpleIdentifierRenderer::class],
+            'tableReferenceRenderer' => ['tableReferenceRenderer', TableReferenceRenderer::class],
+            'orderRenderer' => ['orderRenderer', OrderRenderer::class],
+            'joinRenderer' => ['joinRenderer', JoinRenderer::class],
+            'windowRenderer' => ['windowRenderer', WindowRenderer::class],
+            'windowExpressionRenderer' => ['windowExpressionRenderer', WindowExpressionRenderer::class],
+        ];
+    }
+
+    /**
+     * Rendered through a dialect other than the default, so a type that fell through to the
+     * `default` arm would come back in the default dialect's backticks and fail.
+     */
+    #[DataProvider('expressionProvider')]
+    public function testRenderExpressionDispatchesOnTheConcreteType(ExpressionInterface $expression, string $expected): void
+    {
+        $this->assertSame($expected, new Postgres15Dialect()->renderExpression($expression));
+    }
+
+    /** @return array<string, array{ExpressionInterface, string}> */
+    public static function expressionProvider(): array
+    {
+        $select = Select::create()->select('id')->from('users');
+
+        return [
+            'exists' => [new Exists(new Subquery($select)), 'EXISTS ((SELECT "id" FROM "users"))'],
+            'window expression' => [new WindowExpression(new Func('ROW_NUMBER'), Window::create()->orderBy('b')), 'ROW_NUMBER() OVER (ORDER BY "b" ASC)'],
+            'binary' => [new BinaryExpression(new ColumnReference('a'), BinaryOperator::Eq, new Value(1)), '("a" = 1)'],
+            'unary' => [new UnaryExpression(UnaryOperator::Not, new ColumnReference('active')), 'NOT ("active")'],
+            'case' => [Expression::case()->when(Expression::raw('a > 0'), 'pos')->else('neg'), 'CASE WHEN a > 0 THEN \'pos\' ELSE \'neg\' END'],
+            'column expression' => [new ColumnExpression('id', 'user_id'), '"id" AS "user_id"'],
+            'column reference' => [new ColumnReference('u.id'), '"u"."id"'],
+            'value' => [new Value(5), '5'],
+            'uuid input' => [new UuidInput(new Value('aaaa')), '\'aaaa\'::uuid'],
+            'uuid output' => [new UuidOutput(new ColumnExpression('id')), '"id"'],
+            'raw' => [new Raw('NOW()'), 'NOW()'],
+            'function' => [new Func('lower', 'email'), 'LOWER("email")'],
+            'grouping' => [new Grouping(GroupingMode::Cube, 'a'), 'CUBE ("a")'],
+            'subquery' => [new Subquery($select, 'sq'), '(SELECT "id" FROM "users") AS "sq"'],
+            'simple identifier' => [new Identifier('account_id'), '"account_id"'],
+            'table reference' => [new TableReference('users', 'u'), '"users" AS "u"'],
+            'select' => [$select, 'SELECT "id" FROM "users"'],
+            'set' => [Set::create($select)->union(Select::create()->select('id')->from('admins')), '(SELECT "id" FROM "users") UNION (SELECT "id" FROM "admins")'],
+            'cte' => [new Cte('active', $select), '"active" AS (SELECT "id" FROM "users")'],
+            'insert' => [Insert::create()->into('users')->columns('id')->values(1), 'INSERT INTO "users" ("id") VALUES (1)'],
+            'update' => [Update::create()->table('users')->set('active', 0), 'UPDATE "users" SET "active" = 0'],
+            'delete' => [Delete::create()->from('users'), 'DELETE FROM "users"'],
+            'merge' => [Merge::create()->into('users')->using('staging')->on(Expression::raw('TRUE'))->whenMatchedDelete(), 'MERGE INTO "users" USING "staging" ON TRUE WHEN MATCHED THEN DELETE'],
+            'table' => [Table::create('users')->column(Column::create('id', DataType::Int)), 'CREATE TABLE "users" ("id" INT NULL)'],
+            'column' => [Column::create('id', DataType::Int), '"id" INT NULL'],
+            'view' => [View::create('v')->query($select), 'CREATE VIEW "v" AS SELECT "id" FROM "users"'],
+            'sequence' => [Sequence::create('s'), 'CREATE SEQUENCE "s"'],
+            'index' => [Index::create('idx')->table('users')->columns(['id']), 'CREATE INDEX "idx" ON "users" ("id")'],
+            'schema' => [Schema::create('app'), 'CREATE SCHEMA "app"'],
+            'primary key' => [PrimaryKey::create()->columns(['id']), 'PRIMARY KEY ("id")'],
+            'unique key' => [UniqueKey::create('uq')->columns(['email']), 'CONSTRAINT "uq" UNIQUE ("email")'],
+            'foreign key' => [ForeignKey::create('fk')->columns(['role_id'])->references('roles', ['id']), 'CONSTRAINT "fk" FOREIGN KEY ("role_id") REFERENCES "roles" ("id")'],
+            'check' => [Check::create('chk')->condition('id > 0'), 'CONSTRAINT "chk" CHECK (id > 0)'],
+        ];
+    }
+
+    public function testRenderExpressionReachesAnOverrideOfTheExistsRenderer(): void
+    {
+        // Exists is a Unary, and the two renderers agree on its SQL. What tells the arms apart is
+        // that a dialect overriding renderExistsExpression() must still be reached from inside a
+        // larger expression.
+        $dialect = new class extends DefaultDialect {
+            public function renderExistsExpression(Exists $component): string
+            {
+                return 'EXISTS-OVERRIDE';
+            }
+        };
+
+        $this->assertSame('EXISTS-OVERRIDE', $dialect->renderExpression(new Exists(new Subquery(Select::create()->from('t')))));
+    }
+
+    public function testRenderExpressionDispatchesAParameterThroughTheBinder(): void
+    {
+        $binder = new Binder();
+
+        $this->assertSame(':id', new DefaultDialect()->withBinder($binder)->renderExpression(new Param('id', 3)));
+        $this->assertSame(['id' => 3], $binder->values());
+    }
+
+    public function testRenderExpressionCastsAnExpressionItDoesNotKnow(): void
+    {
+        $custom = new class implements ExpressionInterface {
+            public function __toString(): string
+            {
+                return 'CUSTOM';
+            }
+        };
+
+        $this->assertSame('CUSTOM', new DefaultDialect()->renderExpression($custom));
+    }
+
+    public function testQuoteValueRendersAFloat(): void
+    {
+        $this->assertSame('1.5', new DefaultDialect()->quoteValue(1.5));
     }
 }
