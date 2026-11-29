@@ -25,7 +25,12 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
 final class UuidInput extends Expr
 {
     /**
+     * Mark a value-side expression as destined for a UUID column.
+     *
      * @param ExpressionInterface $inner value-side expression to wrap (literal, parameter, column ref)
      */
-    public function __construct(public readonly ExpressionInterface $inner) {}
+    public function __construct(
+        /** The wrapped expression: a literal, a parameter or a column reference. */
+        public readonly ExpressionInterface $inner
+    ) {}
 }

@@ -15,9 +15,18 @@ namespace Rak200\SqlBuilder\Common\Enum\Operator;
  */
 enum Math: string
 {
+    /** Addition: `+`. */
     case Add = '+';
+
+    /** Subtraction: `-`. */
     case Sub = '-';
+
+    /** Multiplication: `*`. */
     case Mul = '*';
+
+    /** Division: `/`. */
     case Div = '/';
+
+    /** Remainder: `%`. */
     case Mod = '%';
 }

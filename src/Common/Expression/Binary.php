@@ -18,13 +18,18 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
 final class Binary extends Expr
 {
     /**
+     * Combine two operands with a comparison, logical or arithmetic operator.
+     *
      * @param ExpressionInterface $left     left-hand operand
      * @param BinaryOp|Math       $operator predicate (`=`, `<`, `AND`, …) or arithmetic (`+`, `*`, …) operator
      * @param ExpressionInterface $right    right-hand operand
      */
     public function __construct(
+        /** The left-hand operand. */
         public readonly ExpressionInterface $left,
+        /** The operator between the operands. */
         public readonly BinaryOp|Math $operator,
+        /** The right-hand operand. */
         public readonly ExpressionInterface $right
     ) {}
 }

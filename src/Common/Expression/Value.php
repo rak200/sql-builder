@@ -14,8 +14,13 @@ use Rak200\SqlBuilder\Common\Expr;
 final class Value extends Expr
 {
     /**
+     * Wrap a literal that the dialect quotes when it renders.
+     *
      * @param mixed $value literal value (string, int, float, bool, or null);
      *                     the dialect's `quoteValue()` decides how it is rendered
      */
-    public function __construct(public readonly mixed $value) {}
+    public function __construct(
+        /** The literal, quoted by the dialect. */
+        public readonly mixed $value
+    ) {}
 }

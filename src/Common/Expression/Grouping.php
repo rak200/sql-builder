@@ -25,18 +25,25 @@ use Rak200\SqlBuilder\Common\Reference\Column as ColumnRef;
 final class Grouping extends Expr
 {
     /**
-     * @var array<int, array<int, ExpressionInterface>|ExpressionInterface> Normalised items.
-     *                                                                      Arrays are sub-tuples (used by GROUPING SETS); scalar items are bare expressions.
+     * The normalised items: an array is a sub-tuple, as GROUPING SETS uses, and anything else a bare
+     * expression.
+     *
+     * @var array<int, array<int, ExpressionInterface>|ExpressionInterface>
      */
     public readonly array $items;
 
     /**
+     * Build a ROLLUP, CUBE or GROUPING SETS expression for GROUP BY.
+     *
      * @param GroupingMode                                                 $mode     the grouping extension keyword
      * @param array<ExpressionInterface|string>|ExpressionInterface|string ...$items Items to group by; strings become column refs,
      *                                                                               arrays become sub-tuples for GROUPING SETS.
      */
-    public function __construct(public readonly GroupingMode $mode, mixed ...$items)
-    {
+    public function __construct(
+        /** Which grouping extension this is. */
+        public readonly GroupingMode $mode,
+        mixed ...$items
+    ) {
         $normalised = [];
         foreach ($items as $item) {
             if (is_array($item)) {

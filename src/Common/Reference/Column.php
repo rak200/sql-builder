@@ -20,10 +20,15 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 final class Column implements ExpressionInterface
 {
     /**
+     * Reference a column by name.
+     *
      * @param string $name Column name, optionally qualified (`table.column`,
      *                     `schema.table.column`).
      */
-    public function __construct(public readonly string $name) {}
+    public function __construct(
+        /** The column name, possibly qualified as `table.column`. */
+        public readonly string $name
+    ) {}
 
     /** Render this reference with a specific dialect. */
     public function toSql(Dialect $dialect): string
@@ -31,6 +36,7 @@ final class Column implements ExpressionInterface
         return $dialect->renderColumnReference($this);
     }
 
+    /** Render this reference in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderColumnReference($this);

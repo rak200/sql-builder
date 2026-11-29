@@ -35,13 +35,23 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  */
 final class Window
 {
-    /** @var ExpressionInterface[] PARTITION BY expressions. */
+    /**
+     * PARTITION BY expressions.
+     *
+     * @var ExpressionInterface[]
+     */
     public private(set) array $partitionBy = [];
 
-    /** @var Order[] ORDER BY entries. */
+    /**
+     * ORDER BY entries.
+     *
+     * @var Order[]
+     */
     public private(set) array $orderBy = [];
 
-    /** @var null|string Raw frame clause (e.g. `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`). */
+    /**
+     * Raw frame clause (e.g. `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`).
+     */
     public private(set) ?string $frame = null;
 
     /** Create an empty window specification. */
@@ -127,6 +137,7 @@ final class Window
         return $dialect->renderWindow($this);
     }
 
+    /** Render this window specification in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderWindow($this);

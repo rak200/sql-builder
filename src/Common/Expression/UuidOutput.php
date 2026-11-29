@@ -26,8 +26,13 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
 final class UuidOutput extends Expr
 {
     /**
+     * Mark a projected expression as a UUID column to read back as text.
+     *
      * @param ExpressionInterface $inner column expression whose UUID-typed value
      *                                   should be decoded back to text on projection
      */
-    public function __construct(public readonly ExpressionInterface $inner) {}
+    public function __construct(
+        /** The wrapped expression, usually a column reference. */
+        public readonly ExpressionInterface $inner
+    ) {}
 }

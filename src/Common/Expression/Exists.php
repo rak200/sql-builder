@@ -14,6 +14,8 @@ use Rak200\SqlBuilder\Common\Enum\Operator\Unary as UnaryOp;
 final class Exists extends Unary
 {
     /**
+     * Test whether the subquery returns any row.
+     *
      * @param Subquery $operand subquery to test for the presence of rows
      */
     public function __construct(Subquery $operand)

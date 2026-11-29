@@ -14,11 +14,16 @@ use Rak200\SqlBuilder\Common\Expr;
 final class Column extends Expr
 {
     /**
+     * Reference a column by name, optionally under an alias.
+     *
      * @param string      $name  Column or qualified identifier (e.g. `table.column`).
      * @param null|string $alias optional column alias
      */
-    public function __construct(public readonly string $name, ?string $alias = null)
-    {
+    public function __construct(
+        /** The column name, possibly qualified as `table.column`. */
+        public readonly string $name,
+        ?string $alias = null
+    ) {
         $this->as($alias);
     }
 

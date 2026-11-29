@@ -17,13 +17,17 @@ use Rak200\SqlBuilder\Dml\Select;
 final class Table implements ExpressionInterface
 {
     /**
+     * Reference a table by name, or a subquery under the alias it must carry.
+     *
      * @param Select|string $source table name or SELECT subquery
      * @param null|string   $alias  optional alias; required when source is a subquery
      *
      * @throws InvalidArgumentException if a subquery is provided without an alias
      */
     public function __construct(
+        /** The table name, or the SELECT read as a table. */
         public readonly Select|string $source,
+        /** The alias, required when the source is a subquery. */
         public readonly ?string $alias = null
     ) {
         if ($source instanceof Select && $alias === null) {
@@ -37,6 +41,7 @@ final class Table implements ExpressionInterface
         return $dialect->renderTableReference($this);
     }
 
+    /** Render this reference in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderTableReference($this);

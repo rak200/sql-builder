@@ -26,16 +26,26 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
  */
 final class CaseWhen extends Expr
 {
-    /** @var null|ExpressionInterface Optional subject for simple-form CASE. */
+    /**
+     * Optional subject for simple-form CASE.
+     */
     public private(set) ?ExpressionInterface $subject;
 
-    /** @var array<int, array{when: ExpressionInterface, then: ExpressionInterface}> */
+    /**
+     * The WHEN/THEN pairs, in the order they were added.
+     *
+     * @var array<int, array{when: ExpressionInterface, then: ExpressionInterface}>
+     */
     public private(set) array $whens = [];
 
-    /** @var null|ExpressionInterface Optional ELSE result. */
+    /**
+     * Optional ELSE result.
+     */
     public private(set) ?ExpressionInterface $else = null;
 
     /**
+     * Start a CASE expression: with a subject the simple form, without it the searched form.
+     *
      * @param null|ExpressionInterface $subject subject for simple-form CASE; null selects the searched form
      */
     public function __construct(?ExpressionInterface $subject = null)

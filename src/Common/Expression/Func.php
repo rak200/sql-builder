@@ -17,13 +17,21 @@ use Rak200\SqlBuilder\Common\Reference\Column as ColumnRef;
  */
 final class Func extends Expr
 {
-    /** @var string Uppercased function name. */
+    /**
+     * Uppercased function name.
+     */
     public readonly string $name;
 
-    /** @var ExpressionInterface[] Normalised argument expressions. */
+    /**
+     * Normalised argument expressions.
+     *
+     * @var ExpressionInterface[]
+     */
     public readonly array $arguments;
 
     /**
+     * Call a SQL function by name, normalising each argument to an expression.
+     *
      * @param string $name         function name (will be uppercased)
      * @param mixed  ...$arguments Arguments — `ExpressionInterface` instances pass through,
      *                             strings become column references, other scalars become literal values.

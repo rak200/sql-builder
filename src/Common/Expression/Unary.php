@@ -18,11 +18,15 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
 class Unary extends Expr
 {
     /**
+     * Apply a prefix operator to one operand.
+     *
      * @param UnaryOp             $operator unary operator (`NOT`, `IS NULL`, `IS NOT NULL`, …)
      * @param ExpressionInterface $operand  expression the operator applies to
      */
     public function __construct(
+        /** The prefix operator. */
         public readonly UnaryOp $operator,
+        /** The expression the operator applies to. */
         public readonly ExpressionInterface $operand
     ) {}
 }

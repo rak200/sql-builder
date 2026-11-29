@@ -16,7 +16,12 @@ use Rak200\SqlBuilder\Common\Expression\Grouping;
  */
 enum GroupingMode: string
 {
+    /** One grouping per argument: `GROUPING SETS ((a, b), (a), ())`. */
     case Sets = 'GROUPING SETS';
+
+    /** Groupings that drop the trailing column one at a time, down to the grand total. */
     case Rollup = 'ROLLUP';
+
+    /** A grouping for every combination of the columns. */
     case Cube = 'CUBE';
 }

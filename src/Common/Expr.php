@@ -43,7 +43,9 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  */
 abstract class Expr implements ExpressionInterface
 {
-    /** @var null|string Read by renderers; written only via {@see as()}. */
+    /**
+     * The alias this expression renders with, if any; written only through {@see as()}.
+     */
     public private(set) ?string $alias = null;
 
     /**
@@ -353,6 +355,7 @@ abstract class Expr implements ExpressionInterface
         return $expression;
     }
 
+    /** Render this expression in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderExpression($this);

@@ -20,11 +20,15 @@ use Rak200\SqlBuilder\Common\Window as WindowSpec;
 final class Window extends Expr
 {
     /**
+     * Evaluate a function over a window: `fn(...) OVER (...)`.
+     *
      * @param ExpressionInterface $function inner function call (typically a {@see Func})
      * @param WindowSpec          $window   window specification (PARTITION BY, ORDER BY, frame)
      */
     public function __construct(
+        /** The function evaluated over the window. */
         public readonly ExpressionInterface $function,
+        /** The window it is evaluated over. */
         public readonly WindowSpec $window
     ) {}
 }

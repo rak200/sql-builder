@@ -16,17 +16,23 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  */
 final class Order
 {
-    /** @var ExpressionInterface The column or expression to order by. */
+    /**
+     * The column or expression to order by.
+     */
     public readonly ExpressionInterface $expression;
 
     /**
+     * Order by a column or an expression, in a direction, with an optional NULL placement.
+     *
      * @param ExpressionInterface|string $expression     column name or expression to sort by
      * @param SortDirection              $direction      sort direction; defaults to ASC
      * @param null|NullsPlacement        $nullsPlacement optional NULL placement
      */
     public function __construct(
         ExpressionInterface|string $expression,
+        /** The sort direction. */
         public readonly SortDirection $direction = SortDirection::ASC,
+        /** Where NULLs sort, or null to leave it to the database. */
         public private(set) ?NullsPlacement $nullsPlacement = null
     ) {
         $this->expression = $expression instanceof ExpressionInterface

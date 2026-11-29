@@ -18,22 +18,36 @@ use Rak200\SqlBuilder\Dml\Select;
  */
 final class Join implements ExpressionInterface
 {
-    /** @var TableReference The joined table or subquery. */
+    /**
+     * The joined table or subquery.
+     */
     public readonly TableReference $table;
 
-    /** @var bool Whether this is a NATURAL JOIN. */
+    /**
+     * Whether this is a NATURAL JOIN.
+     */
     public private(set) bool $natural;
 
-    /** @var bool Whether the joined relation is `LATERAL` (may reference earlier FROM items). */
+    /**
+     * Whether the joined relation is `LATERAL` (may reference earlier FROM items).
+     */
     public private(set) bool $lateral;
 
-    /** @var null|ExpressionInterface Optional ON condition. */
+    /**
+     * Optional ON condition.
+     */
     public private(set) ?ExpressionInterface $on;
 
-    /** @var null|array<int, ExpressionInterface> USING column list. */
+    /**
+     * The USING column list, or null when the join has none.
+     *
+     * @var null|array<int, ExpressionInterface>
+     */
     public private(set) ?array $using;
 
     /**
+     * Join a table or a subquery with one of the JOIN types.
+     *
      * @param JoinType                               $type    JOIN type
      * @param Select|string                          $table   table name or SELECT subquery to join
      * @param null|string                            $alias   optional alias for the joined table
@@ -43,6 +57,7 @@ final class Join implements ExpressionInterface
      * @param bool                                   $lateral whether the joined relation is LATERAL
      */
     public function __construct(
+        /** The JOIN type. */
         public readonly JoinType $type,
         Select|string $table,
         ?string $alias = null,
@@ -171,6 +186,7 @@ final class Join implements ExpressionInterface
         return $normalised;
     }
 
+    /** Render this join in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderJoin($this);

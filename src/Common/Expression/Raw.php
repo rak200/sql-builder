@@ -14,7 +14,12 @@ use Rak200\SqlBuilder\Common\Expr;
 final class Raw extends Expr
 {
     /**
+     * Embed SQL verbatim, without quoting or escaping.
+     *
      * @param string $sql raw SQL string to embed verbatim
      */
-    public function __construct(public readonly string $sql) {}
+    public function __construct(
+        /** The SQL, emitted as written. */
+        public readonly string $sql
+    ) {}
 }

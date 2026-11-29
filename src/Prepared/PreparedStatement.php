@@ -22,11 +22,15 @@ namespace Rak200\SqlBuilder\Prepared;
 final class PreparedStatement
 {
     /**
+     * Pair rendered SQL with the values to bind to its placeholders.
+     *
      * @param string                   $sql        the rendered SQL string with placeholders
      * @param array<int|string, mixed> $parameters bound parameter values
      */
     public function __construct(
+        /** The rendered SQL, placeholders included. */
         public readonly string $sql,
+        /** The values to bind, shaped by the dialect that rendered the SQL. */
         public array $parameters = []
     ) {}
 }

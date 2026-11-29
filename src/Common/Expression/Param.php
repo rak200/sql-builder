@@ -25,12 +25,16 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
 final class Param extends Expr
 {
     /**
+     * Declare a placeholder, positional or named, with the value it binds by default.
+     *
      * @param int|string $key   positional index (int) or named key (string)
      * @param mixed      $value initial bound value; can be overridden later via
      *                          {@see PreparedStatement::$parameters}
      */
     public function __construct(
+        /** The placeholder: an `int` is positional, a `string` is named. */
         public readonly int|string $key,
+        /** The value bound when the placeholder is first emitted. */
         public readonly mixed $value = null
     ) {}
 }
