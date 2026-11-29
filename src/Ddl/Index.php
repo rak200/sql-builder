@@ -15,6 +15,8 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * preserved on DROP-mode indexes too.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
+ *
+ * @phpstan-consistent-constructor
  */
 class Index implements ExpressionInterface
 {

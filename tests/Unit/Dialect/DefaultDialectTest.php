@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
@@ -11,12 +12,33 @@ use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
+use Stringable;
 
 /**
  * @internal
  */
 final class DefaultDialectTest extends TestCase
 {
+    public function testQuoteValueQuotesAStringable(): void
+    {
+        $value = new class implements Stringable {
+            public function __toString(): string
+            {
+                return "it's";
+            }
+        };
+
+        $this->assertSame("'it''s'", Dialect::default()->quoteValue($value));
+    }
+
+    public function testQuoteValueRefusesWhatItCannotQuote(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Cannot quote a value of type array.');
+
+        Dialect::default()->quoteValue(['a']);
+    }
+
     public function testDefaultReturnsSingleton(): void
     {
         $this->assertSame(Dialect::default(), Dialect::default());

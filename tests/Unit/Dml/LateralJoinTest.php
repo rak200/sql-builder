@@ -75,11 +75,14 @@ final class LateralJoinTest extends TestCase
         $sub = Select::create()->select('x')->from('t');
         $select = Select::create()->from('users', 'u');
 
-        $select->joins[] = new Join(
+        // The public API offers no NATURAL LATERAL join, which is what this test needs. The vector is
+        // an object, so appending through it reaches the select's own joins without assigning the
+        // protected(set) property.
+        $select->joins->offsetSet(null, new Join(
             JoinType::INNER,
             $sub,
             'r'
-        )->natural()->lateral();
+        )->natural()->lateral());
 
         $this->expectException(InvalidArgumentException::class);
         (string) $select;

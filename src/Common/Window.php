@@ -52,6 +52,8 @@ final class Window
 
     /**
      * Append PARTITION BY expressions. Strings become {@see ColumnReference}.
+     *
+     * @param ExpressionInterface|string ...$expressions
      */
     public function partitionBy(mixed ...$expressions): static
     {
@@ -66,6 +68,8 @@ final class Window
 
     /**
      * Append an ORDER BY entry to this window.
+     *
+     * @param ExpressionInterface|string $expression a column name or an expression
      */
     public function orderBy(
         mixed $expression,

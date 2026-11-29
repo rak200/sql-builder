@@ -277,7 +277,8 @@ final class UuidDialectTest extends TestCase
                 BinaryOperator::Eq,
                 Expression::uuid(Expression::ref('o.user_id'))
             ))
-            ->toSql(new PostgresDialect());
+            ->toSql(new PostgresDialect())
+        ;
 
         $this->assertSame(
             'SELECT * FROM "users" AS "u" INNER JOIN "orders" AS "o" ON ("u"."id" = "o"."user_id")',

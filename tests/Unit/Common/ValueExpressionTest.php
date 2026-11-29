@@ -19,6 +19,7 @@ final class ValueExpressionTest extends TestCase
         $this->assertSame($expected, (string) new ValueExpression($value));
     }
 
+    /** @return array<string, array{null|bool|float|int|string, string}> */
     public static function valueProvider(): array
     {
         return [

@@ -31,6 +31,7 @@ final class ExpressionTest extends TestCase
         $this->assertSame($expected, Expression::quoteIdentifier($input));
     }
 
+    /** @return array<string, array{string, string}> */
     public static function identifierProvider(): array
     {
         return [
@@ -47,6 +48,7 @@ final class ExpressionTest extends TestCase
         $this->assertSame($expected, Expression::quoteValue($input));
     }
 
+    /** @return array<string, array{null|bool|float|int|string, string}> */
     public static function valueProvider(): array
     {
         return [

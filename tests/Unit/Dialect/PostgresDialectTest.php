@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
@@ -11,12 +12,33 @@ use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
+use Stringable;
 
 /**
  * @internal
  */
 final class PostgresDialectTest extends TestCase
 {
+    public function testQuoteValueQuotesAStringable(): void
+    {
+        $value = new class implements Stringable {
+            public function __toString(): string
+            {
+                return "it's";
+            }
+        };
+
+        $this->assertSame("'it''s'", new PostgresDialect()->quoteValue($value));
+    }
+
+    public function testQuoteValueRefusesWhatItCannotQuote(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Cannot quote a value of type array.');
+
+        new PostgresDialect()->quoteValue(['a']);
+    }
+
     public function testIdentifierUsesDoubleQuotes(): void
     {
         $dialect = new PostgresDialect();

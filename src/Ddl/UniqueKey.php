@@ -10,6 +10,8 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * DDL Unique constraint builder.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
+ *
+ * @phpstan-consistent-constructor
  */
 class UniqueKey extends Constraint
 {

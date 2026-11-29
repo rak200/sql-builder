@@ -53,6 +53,13 @@ final class JoinTest extends TestCase
         $this->assertSame('INNER JOIN `b` USING (`id`, `tenant`)', (string) $join);
     }
 
+    public function testUsingClauseFromTheConstructor(): void
+    {
+        $join = new Join(JoinType::INNER, 'b', using: ['id', Expression::identifier('tenant')]);
+
+        $this->assertSame('INNER JOIN `b` USING (`id`, `tenant`)', (string) $join);
+    }
+
     public function testNaturalJoinForbidsOnCondition(): void
     {
         $on = Expression::binary('a.id', BinaryOperator::Eq, Expression::ref('b.id'));

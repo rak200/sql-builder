@@ -31,29 +31,26 @@ final class Grouping extends Expr
     public readonly array $items;
 
     /**
-     * @param GroupingMode $mode     the grouping extension keyword
-     * @param mixed        ...$items Items to group by; strings become column refs,
-     *                               arrays become sub-tuples for GROUPING SETS.
+     * @param GroupingMode                                                 $mode     the grouping extension keyword
+     * @param array<ExpressionInterface|string>|ExpressionInterface|string ...$items Items to group by; strings become column refs,
+     *                                                                               arrays become sub-tuples for GROUPING SETS.
      */
     public function __construct(public readonly GroupingMode $mode, mixed ...$items)
     {
-        $this->items = array_map(
-            static function (mixed $item): array|ExpressionInterface {
-                if (is_array($item)) {
-                    return array_map(
-                        static fn ($element): ExpressionInterface => $element instanceof ExpressionInterface
-                            ? $element
-                            : new ColumnRef((string) $element),
-                        $item
-                    );
+        $normalised = [];
+        foreach ($items as $item) {
+            if (is_array($item)) {
+                $tuple = [];
+                foreach ($item as $element) {
+                    $tuple[] = $element instanceof ExpressionInterface ? $element : new ColumnRef((string) $element);
                 }
-                if ($item instanceof ExpressionInterface) {
-                    return $item;
-                }
+                $normalised[] = $tuple;
 
-                return new ColumnRef((string) $item);
-            },
-            $items
-        );
+                continue;
+            }
+            $normalised[] = $item instanceof ExpressionInterface ? $item : new ColumnRef((string) $item);
+        }
+
+        $this->items = $normalised;
     }
 }

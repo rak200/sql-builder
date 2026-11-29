@@ -287,19 +287,29 @@ abstract class Expr implements ExpressionInterface
      *
      * Each item may be a string column name, an `ExpressionInterface`, or an
      * array (rendered as a tuple, including `[]` for the grand-total grouping).
+     *
+     * @param array<ExpressionInterface|string>|ExpressionInterface|string ...$sets
      */
     public static function groupingSets(mixed ...$sets): Grouping
     {
         return new Grouping(GroupingMode::Sets, ...$sets);
     }
 
-    /** Create a `ROLLUP (a, b, c)` expression for `GROUP BY`. */
+    /**
+     * Create a `ROLLUP (a, b, c)` expression for `GROUP BY`.
+     *
+     * @param array<ExpressionInterface|string>|ExpressionInterface|string ...$expressions
+     */
     public static function rollup(mixed ...$expressions): Grouping
     {
         return new Grouping(GroupingMode::Rollup, ...$expressions);
     }
 
-    /** Create a `CUBE (a, b, c)` expression for `GROUP BY`. */
+    /**
+     * Create a `CUBE (a, b, c)` expression for `GROUP BY`.
+     *
+     * @param array<ExpressionInterface|string>|ExpressionInterface|string ...$expressions
+     */
     public static function cube(mixed ...$expressions): Grouping
     {
         return new Grouping(GroupingMode::Cube, ...$expressions);

@@ -13,6 +13,8 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * Supports both raw strings and expression objects as conditions.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
+ *
+ * @phpstan-consistent-constructor
  */
 class Check extends Constraint
 {

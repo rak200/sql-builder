@@ -18,6 +18,8 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * column DEFAULT.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
+ *
+ * @phpstan-consistent-constructor
  */
 class Sequence implements ExpressionInterface
 {

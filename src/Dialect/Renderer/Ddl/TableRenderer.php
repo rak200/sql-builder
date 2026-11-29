@@ -15,6 +15,8 @@ use Rak200\Utils\Str;
  * or `TRUNCATE TABLE` based on the builder's mode.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
+ *
+ * @phpstan-import-type AlterOperation from Table
  */
 class TableRenderer implements ComponentRenderer
 {
@@ -78,12 +80,17 @@ class TableRenderer implements ComponentRenderer
         return $sql . ' ' . implode(', ', $operations);
     }
 
+    /**
+     * Render one queued ALTER TABLE operation.
+     *
+     * @param AlterOperation $operation
+     */
     protected function renderAlterOperation(array $operation): string
     {
         return match ($operation['type']) {
-            'ADD COLUMN' => sprintf('ADD COLUMN %s', $this->dialect->renderColumn($operation['definition'])),
+            'ADD COLUMN' => sprintf('ADD COLUMN %s', $this->dialect->renderColumn($operation['column'])),
             'DROP COLUMN' => sprintf('DROP COLUMN %s', $this->dialect->quoteIdentifier($operation['name'])),
-            'MODIFY COLUMN' => sprintf('MODIFY COLUMN %s', $this->dialect->renderColumn($operation['definition'])),
+            'MODIFY COLUMN' => sprintf('MODIFY COLUMN %s', $this->dialect->renderColumn($operation['column'])),
             'RENAME COLUMN' => sprintf(
                 'RENAME COLUMN %s TO %s',
                 $this->dialect->quoteIdentifier($operation['old']),
@@ -93,9 +100,9 @@ class TableRenderer implements ComponentRenderer
                 'RENAME TO %s',
                 $this->dialect->quoteIdentifier($this->dialect->resolveTableName($operation['name']))
             ),
-            'ADD CONSTRAINT' => sprintf('ADD %s', $this->dialect->renderExpression($operation['definition'])),
+            'ADD CONSTRAINT' => sprintf('ADD %s', $this->dialect->renderExpression($operation['constraint'])),
             'DROP CONSTRAINT' => sprintf('DROP CONSTRAINT %s', $this->dialect->quoteIdentifier($operation['name'])),
-            'ADD INDEX' => sprintf('ADD %s', $this->dialect->renderIndex($operation['definition'])),
+            'ADD INDEX' => sprintf('ADD %s', $this->dialect->renderIndex($operation['index'])),
             default => throw new InvalidArgumentException('Unsupported ALTER TABLE operation: ' . $operation['type']),
         };
     }

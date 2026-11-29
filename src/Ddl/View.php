@@ -18,6 +18,8 @@ use Rak200\SqlBuilder\Dml\Select;
  * `CASCADE`/`RESTRICT`.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
+ *
+ * @phpstan-consistent-constructor
  */
 class View implements ExpressionInterface
 {

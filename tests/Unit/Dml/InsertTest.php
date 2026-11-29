@@ -220,7 +220,8 @@ final class InsertTest extends TestCase
             ->columns('id', 'email')
             ->values(1, 'a@b.com')
             ->onDuplicateKeyUpdate('email', Expression::raw('VALUES(email)'))
-            ->returning('id');
+            ->returning('id')
+        ;
 
         $this->assertSame(
             "INSERT INTO `users` (`id`, `email`) VALUES (1, 'a@b.com') "

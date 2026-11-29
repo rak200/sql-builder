@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Integration;
 
 use PDO;
+use PDOStatement;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
@@ -95,7 +96,7 @@ final class PdoSmokeTest extends TestCase
             ->orderBy('id', Direction::ASC)
         ;
 
-        $rows = $this->pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $this->query($sql)->fetchAll(PDO::FETCH_ASSOC);
 
         $this->assertSame([
             ['id' => 1, 'name' => 'alice'],
@@ -112,11 +113,10 @@ final class PdoSmokeTest extends TestCase
             ->orderBy('o.id', Direction::ASC)
         ;
 
-        $rows = $this->pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $this->query($sql)->fetchAll(PDO::FETCH_ASSOC);
 
         $this->assertCount(3, $rows);
-        $this->assertSame('alice', $rows[0]['name']);
-        $this->assertSame(9.99, $rows[0]['amount']);
+        $this->assertSame(['name' => 'alice', 'amount' => 9.99], $rows[0] ?? null);
     }
 
     public function testSelectWithCteExecutes(): void
@@ -131,9 +131,7 @@ final class PdoSmokeTest extends TestCase
             ->from('active_users')
         ;
 
-        $row = $this->pdo->query($sql)->fetch(PDO::FETCH_NUM);
-
-        $this->assertSame(2, (int) $row[0]);
+        $this->assertSame(2, $this->query($sql)->fetchColumn());
     }
 
     public function testInsertExecutes(): void
@@ -147,7 +145,7 @@ final class PdoSmokeTest extends TestCase
         $affected = $this->pdo->exec($sql);
 
         $this->assertSame(1, $affected);
-        $this->assertSame(4, (int) $this->pdo->query('SELECT COUNT(*) FROM `users`')->fetchColumn());
+        $this->assertSame(4, $this->query('SELECT COUNT(*) FROM `users`')->fetchColumn());
     }
 
     public function testUpdateExecutes(): void
@@ -161,8 +159,7 @@ final class PdoSmokeTest extends TestCase
         $affected = $this->pdo->exec($sql);
 
         $this->assertSame(1, $affected);
-        $row = $this->pdo->query('SELECT `active` FROM `users` WHERE `id` = 1')->fetch(PDO::FETCH_NUM);
-        $this->assertSame(0, (int) $row[0]);
+        $this->assertSame(0, $this->query('SELECT `active` FROM `users` WHERE `id` = 1')->fetchColumn());
     }
 
     public function testDeleteExecutes(): void
@@ -212,8 +209,7 @@ final class PdoSmokeTest extends TestCase
         $stmt = $this->pdo->prepare($prepared->sql);
         $stmt->execute([5, 'eve', 'e@example.com', 1]);
 
-        $row = $this->pdo->query('SELECT `name` FROM `users` WHERE `id` = 5')->fetch(PDO::FETCH_NUM);
-        $this->assertSame('eve', $row[0]);
+        $this->assertSame('eve', $this->query('SELECT `name` FROM `users` WHERE `id` = 5')->fetchColumn());
     }
 
     public function testInsertOnConflictDoUpdateExecutes(): void
@@ -229,8 +225,7 @@ final class PdoSmokeTest extends TestCase
 
         $this->pdo->exec($sql);
 
-        $row = $this->pdo->query('SELECT `name` FROM `users` WHERE `id` = 1')->fetch(PDO::FETCH_NUM);
-        $this->assertSame('alice-v2', $row[0]);
+        $this->assertSame('alice-v2', $this->query('SELECT `name` FROM `users` WHERE `id` = 1')->fetchColumn());
     }
 
     public function testInsertReturningExecutes(): void
@@ -243,10 +238,7 @@ final class PdoSmokeTest extends TestCase
             ->returning('id', 'name')
         ;
 
-        $row = $this->pdo->query($sql)->fetch(PDO::FETCH_ASSOC);
-
-        $this->assertSame(99, (int) $row['id']);
-        $this->assertSame('returnee', $row['name']);
+        $this->assertSame(['id' => 99, 'name' => 'returnee'], $this->query($sql)->fetch(PDO::FETCH_ASSOC));
     }
 
     public function testCreateTableExecutes(): void
@@ -261,7 +253,7 @@ final class PdoSmokeTest extends TestCase
 
         // Inserting into the freshly-created table is the strongest proof it exists with the expected shape.
         $this->pdo->exec("INSERT INTO `audit` (`id`, `event`) VALUES (1, 'created')");
-        $this->assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM `audit`')->fetchColumn());
+        $this->assertSame(1, $this->query('SELECT COUNT(*) FROM `audit`')->fetchColumn());
     }
 
     public function testCreateIndexExecutes(): void
@@ -271,11 +263,11 @@ final class PdoSmokeTest extends TestCase
         $this->pdo->exec($sql);
 
         // sqlite_master is the SQLite-specific way to confirm the index landed.
-        $row = $this->pdo->query(
+        $name = $this->query(
             "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_users_email'"
-        )->fetch(PDO::FETCH_NUM);
+        )->fetchColumn();
 
-        $this->assertSame('idx_users_email', $row[0]);
+        $this->assertSame('idx_users_email', $name);
     }
 
     public function testCreateViewExecutes(): void
@@ -288,7 +280,20 @@ final class PdoSmokeTest extends TestCase
 
         $this->pdo->exec($sql);
 
-        $count = (int) $this->pdo->query('SELECT COUNT(*) FROM `active_users`')->fetchColumn();
-        $this->assertSame(2, $count);
+        $this->assertSame(2, $this->query('SELECT COUNT(*) FROM `active_users`')->fetchColumn());
+    }
+
+    /**
+     * Run a query, failing the test rather than erroring when PDO hands back no statement.
+     *
+     * The values are compared as fetched, without a cast: `testSelectExecutes` already holds this
+     * driver to native types, an `INTEGER` column arriving as an `int`.
+     */
+    private function query(string $sql): PDOStatement
+    {
+        $statement = $this->pdo->query($sql);
+        $this->assertInstanceOf(PDOStatement::class, $statement);
+
+        return $statement;
     }
 }

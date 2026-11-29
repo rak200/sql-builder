@@ -16,6 +16,8 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * and default values. Used in CREATE TABLE statements with a fluent interface.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
+ *
+ * @phpstan-consistent-constructor
  */
 class Column implements ExpressionInterface
 {

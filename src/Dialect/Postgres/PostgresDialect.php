@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\Postgres;
 
+use InvalidArgumentException;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
@@ -14,6 +15,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer as DefaultUniqueKey
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer as DefaultInsertRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer as DefaultMergeRenderer;
 use Rak200\SqlBuilder\Prepared\Binder;
+use Stringable;
 
 /**
  * PostgreSQL dialect.
@@ -45,11 +47,14 @@ class PostgresDialect extends DefaultDialect
             is_int($value) => (string) $value,
             is_float($value) => (string) $value,
             is_bool($value) => $value ? 'TRUE' : 'FALSE',
-            default => "'" . str_replace(
+            is_string($value), $value instanceof Stringable => "'" . str_replace(
                 "'",
                 "''",
                 mb_convert_encoding((string) $value, 'UTF-8', 'UTF-8')
             ) . "'",
+            default => throw new InvalidArgumentException(
+                'Cannot quote a value of type ' . get_debug_type($value) . '.'
+            ),
         };
     }
 

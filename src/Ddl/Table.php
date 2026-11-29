@@ -19,6 +19,19 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * (`IF EXISTS`, `CASCADE`/`RESTRICT`, `RESTART IDENTITY`).
  *
  * @author rak200 <rak.ricardo@windowslive.com>
+ *
+ * @phpstan-consistent-constructor
+ *
+ * @phpstan-type AlterOperation (
+ *     array{type: 'ADD COLUMN', column: Column}
+ *     | array{type: 'MODIFY COLUMN', column: Column}
+ *     | array{type: 'ADD INDEX', index: Index}
+ *     | array{type: 'ADD CONSTRAINT', constraint: ExpressionInterface}
+ *     | array{type: 'DROP COLUMN', name: string}
+ *     | array{type: 'DROP CONSTRAINT', name: string}
+ *     | array{type: 'RENAME TO', name: string}
+ *     | array{type: 'RENAME COLUMN', old: string, new: string}
+ * )
  */
 class Table implements ExpressionInterface
 {
@@ -30,7 +43,7 @@ class Table implements ExpressionInterface
     /** @var string The statement mode (CREATE/ALTER/DROP/TRUNCATE). */
     public private(set) string $mode = self::MODE_CREATE;
 
-    /** @var array<int, array<string, mixed>> ALTER TABLE operations. */
+    /** @var list<AlterOperation> ALTER TABLE operations, in the order they were queued. */
     public private(set) array $alterOperations = [];
 
     /** @var Vector<Column> Table columns (CREATE mode). */
@@ -119,7 +132,7 @@ class Table implements ExpressionInterface
     public function column(Column $column): static
     {
         if ($this->mode === self::MODE_ALTER) {
-            $this->alterOperations[] = ['type' => 'ADD COLUMN', 'definition' => $column];
+            $this->alterOperations[] = ['type' => 'ADD COLUMN', 'column' => $column];
 
             return $this;
         }
@@ -143,7 +156,7 @@ class Table implements ExpressionInterface
     public function index(Index $index): static
     {
         if ($this->mode === self::MODE_ALTER) {
-            $this->alterOperations[] = ['type' => 'ADD INDEX', 'definition' => $index];
+            $this->alterOperations[] = ['type' => 'ADD INDEX', 'index' => $index];
 
             return $this;
         }
@@ -167,7 +180,7 @@ class Table implements ExpressionInterface
     public function addColumn(Column $column): static
     {
         $this->ensureMode(self::MODE_ALTER, 'alter');
-        $this->alterOperations[] = ['type' => 'ADD COLUMN', 'definition' => $column];
+        $this->alterOperations[] = ['type' => 'ADD COLUMN', 'column' => $column];
 
         return $this;
     }
@@ -185,7 +198,7 @@ class Table implements ExpressionInterface
     public function modifyColumn(Column $column): static
     {
         $this->ensureMode(self::MODE_ALTER, 'alter');
-        $this->alterOperations[] = ['type' => 'MODIFY COLUMN', 'definition' => $column];
+        $this->alterOperations[] = ['type' => 'MODIFY COLUMN', 'column' => $column];
 
         return $this;
     }
@@ -212,7 +225,7 @@ class Table implements ExpressionInterface
     public function constraint(ExpressionInterface $constraint): static
     {
         if ($this->mode === self::MODE_ALTER) {
-            $this->alterOperations[] = ['type' => 'ADD CONSTRAINT', 'definition' => $constraint];
+            $this->alterOperations[] = ['type' => 'ADD CONSTRAINT', 'constraint' => $constraint];
 
             return $this;
         }

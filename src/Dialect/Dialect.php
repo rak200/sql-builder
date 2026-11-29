@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect;
 
+use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Expression\Binary as BinaryExpression;
 use Rak200\SqlBuilder\Common\Expression\CaseWhen as CaseExpression;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
@@ -124,9 +125,11 @@ abstract class Dialect
     /**
      * Quote a SQL value for safe inclusion in SQL queries.
      *
-     * @param mixed $value the value to quote
+     * @param mixed $value the value to quote: null, a bool, an int, a float, a string or a Stringable
      *
      * @return string the quoted value
+     *
+     * @throws InvalidArgumentException if the value is none of those
      */
     abstract public function quoteValue(mixed $value): string;
 

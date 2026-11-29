@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect;
 
+use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Expression\Binary as BinaryExpression;
 use Rak200\SqlBuilder\Common\Expression\CaseWhen as CaseExpression;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
@@ -78,6 +79,7 @@ use Rak200\SqlBuilder\Dml\Merge;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 use Rak200\SqlBuilder\Dml\Update;
+use Stringable;
 
 /**
  * Permissive baseline dialect.
@@ -148,11 +150,14 @@ class DefaultDialect extends Dialect
             is_int($value) => (string) $value,
             is_float($value) => (string) $value,
             is_bool($value) => $value ? 'TRUE' : 'FALSE',
-            default => "'" . str_replace(
+            is_string($value), $value instanceof Stringable => "'" . str_replace(
                 ['\\', "'"],
                 ['\\\\', "''"],
                 mb_convert_encoding((string) $value, 'UTF-8', 'UTF-8')
             ) . "'",
+            default => throw new InvalidArgumentException(
+                'Cannot quote a value of type ' . get_debug_type($value) . '.'
+            ),
         };
     }
 

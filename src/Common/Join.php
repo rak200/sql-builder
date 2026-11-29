@@ -34,13 +34,13 @@ final class Join implements ExpressionInterface
     public private(set) ?array $using;
 
     /**
-     * @param JoinType                 $type    JOIN type
-     * @param Select|string            $table   table name or SELECT subquery to join
-     * @param null|string              $alias   optional alias for the joined table
-     * @param null|ExpressionInterface $on      optional ON condition
-     * @param bool                     $natural whether this is a NATURAL JOIN
-     * @param null|array<string>       $using   column list for USING clause
-     * @param bool                     $lateral whether the joined relation is LATERAL
+     * @param JoinType                               $type    JOIN type
+     * @param Select|string                          $table   table name or SELECT subquery to join
+     * @param null|string                            $alias   optional alias for the joined table
+     * @param null|ExpressionInterface               $on      optional ON condition
+     * @param bool                                   $natural whether this is a NATURAL JOIN
+     * @param null|array<ExpressionInterface|string> $using   column list for USING clause; strings become identifiers
+     * @param bool                                   $lateral whether the joined relation is LATERAL
      */
     public function __construct(
         public readonly JoinType $type,
@@ -54,7 +54,7 @@ final class Join implements ExpressionInterface
         $this->table = new TableReference($table, $alias);
         $this->on = $on;
         $this->natural = $natural;
-        $this->using = $using;
+        $this->using = $using === null ? null : self::columns($using);
         $this->lateral = $lateral;
     }
 
@@ -91,15 +91,12 @@ final class Join implements ExpressionInterface
 
     /**
      * Set the USING column list for the join.
+     *
+     * @param ExpressionInterface|string ...$columns strings become identifiers
      */
     public function using(mixed ...$columns): static
     {
-        $this->using = array_map(
-            static fn ($column): ExpressionInterface => $column instanceof ExpressionInterface
-                ? $column
-                : Expression::identifier((string) $column),
-            $columns
-        );
+        $this->using = self::columns($columns);
 
         return $this;
     }
@@ -152,6 +149,26 @@ final class Join implements ExpressionInterface
         if ($this->lateral && $this->using !== null) {
             throw new InvalidArgumentException('LATERAL JOIN cannot use USING.');
         }
+    }
+
+    /**
+     * Normalise a USING column list: an expression is kept, a string becomes an identifier.
+     *
+     * Both the constructor and {@see using()} pass through here, because the renderer reads every
+     * entry as an expression.
+     *
+     * @param array<ExpressionInterface|string> $columns
+     *
+     * @return list<ExpressionInterface>
+     */
+    private static function columns(array $columns): array
+    {
+        $normalised = [];
+        foreach ($columns as $column) {
+            $normalised[] = $column instanceof ExpressionInterface ? $column : Expression::identifier((string) $column);
+        }
+
+        return $normalised;
     }
 
     public function __toString(): string

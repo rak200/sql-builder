@@ -21,6 +21,9 @@ class TableReferenceRenderer implements ComponentRenderer
     public function render(TableReference $component): string
     {
         if ($component->source instanceof Select) {
+            // The reference's constructor refuses a subquery without an alias, so one is always here.
+            assert($component->alias !== null);
+
             return sprintf(
                 '(%s) AS %s',
                 $this->dialect->renderSelect($component->source),

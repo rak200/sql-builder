@@ -85,7 +85,11 @@ final class Set implements ExpressionInterface
         return $this;
     }
 
-    /** Append an `ORDER BY` entry applied to the combined result. */
+    /**
+     * Append an `ORDER BY` entry applied to the combined result.
+     *
+     * @param ExpressionInterface|string $expression a column name or an expression
+     */
     public function orderBy(mixed $expression, SortDirection $direction = SortDirection::ASC, ?NullsPlacement $nulls = null): static
     {
         $this->orderBy[] = new Order($expression, $direction, $nulls);

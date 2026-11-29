@@ -130,6 +130,8 @@ final class Select implements ExpressionInterface
      * Strings become {@see Expression::col()} expressions; pre-built
      * `ExpressionInterface` instances (column expressions with aliases,
      * aggregates, raw SQL, …) pass through unchanged.
+     *
+     * @param ExpressionInterface|string ...$expressions
      */
     public function select(mixed ...$expressions): static
     {
@@ -226,7 +228,11 @@ final class Select implements ExpressionInterface
         return $this;
     }
 
-    /** Append an `INNER JOIN ... USING (cols)`. */
+    /**
+     * Append an `INNER JOIN ... USING (cols)`.
+     *
+     * @param array<ExpressionInterface|string> $columns strings become identifiers
+     */
     public function joinUsing(Select|string $table, array $columns, ?string $alias = null): static
     {
         $this->joins[] = new Join(JoinType::INNER, $table, $alias)->using(...$columns);
@@ -234,7 +240,11 @@ final class Select implements ExpressionInterface
         return $this;
     }
 
-    /** Append a `LEFT JOIN ... USING (cols)`. */
+    /**
+     * Append a `LEFT JOIN ... USING (cols)`.
+     *
+     * @param array<ExpressionInterface|string> $columns strings become identifiers
+     */
     public function leftJoinUsing(Select|string $table, array $columns, ?string $alias = null): static
     {
         $this->joins[] = new Join(JoinType::LEFT, $table, $alias)->using(...$columns);
@@ -242,7 +252,11 @@ final class Select implements ExpressionInterface
         return $this;
     }
 
-    /** Append a `RIGHT JOIN ... USING (cols)`. */
+    /**
+     * Append a `RIGHT JOIN ... USING (cols)`.
+     *
+     * @param array<ExpressionInterface|string> $columns strings become identifiers
+     */
     public function rightJoinUsing(Select|string $table, array $columns, ?string $alias = null): static
     {
         $this->joins[] = new Join(JoinType::RIGHT, $table, $alias)->using(...$columns);
@@ -250,7 +264,11 @@ final class Select implements ExpressionInterface
         return $this;
     }
 
-    /** Append a `FULL JOIN ... USING (cols)`. */
+    /**
+     * Append a `FULL JOIN ... USING (cols)`.
+     *
+     * @param array<ExpressionInterface|string> $columns strings become identifiers
+     */
     public function fullJoinUsing(Select|string $table, array $columns, ?string $alias = null): static
     {
         $this->joins[] = new Join(JoinType::FULL, $table, $alias)->using(...$columns);
@@ -316,6 +334,8 @@ final class Select implements ExpressionInterface
     /**
      * Append `GROUP BY` expressions. Strings become column references;
      * `Grouping` expressions (`Expr::rollup/cube/groupingSets`) pass through.
+     *
+     * @param ExpressionInterface|string ...$expressions
      */
     public function groupBy(mixed ...$expressions): static
     {
@@ -336,7 +356,11 @@ final class Select implements ExpressionInterface
         return $this;
     }
 
-    /** Append an `ORDER BY` entry with optional direction and NULL placement. */
+    /**
+     * Append an `ORDER BY` entry with optional direction and NULL placement.
+     *
+     * @param ExpressionInterface|string $expression a column name or an expression
+     */
     public function orderBy(mixed $expression, SortDirection $direction = SortDirection::ASC, ?NullsPlacement $nulls = null): static
     {
         $this->orderBy[] = new Order($expression, $direction, $nulls);
