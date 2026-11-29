@@ -15,8 +15,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  */
 class ExistsExpressionRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render an EXISTS test. */
     public function render(ExistsExpression $component): string
     {
         $sql = sprintf(

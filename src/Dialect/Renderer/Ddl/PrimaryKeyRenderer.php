@@ -16,8 +16,10 @@ use Rak200\Utils\Str;
  */
 class PrimaryKeyRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a PRIMARY KEY constraint. */
     public function render(PrimaryKey $component): string
     {
         $sql = 'PRIMARY KEY';

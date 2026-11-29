@@ -23,6 +23,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as Bas
  */
 class UuidInputExpressionRenderer extends BaseUuidInputExpressionRenderer
 {
+    /** Cast a literal or a placeholder with `::uuid`, and leave any other expression as it is. */
     public function render(UuidInputExpression $component): string
     {
         $inner = $component->inner;

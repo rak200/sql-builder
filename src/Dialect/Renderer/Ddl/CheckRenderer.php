@@ -16,8 +16,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  */
 class CheckRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a CHECK constraint. */
     public function render(Check $component): string
     {
         $sql = 'CHECK';

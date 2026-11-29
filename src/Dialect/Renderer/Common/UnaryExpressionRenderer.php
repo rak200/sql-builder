@@ -15,8 +15,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  */
 class UnaryExpressionRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a prefix operator and its operand. */
     public function render(UnaryExpression $component): string
     {
         $sql = sprintf(

@@ -17,8 +17,10 @@ use Rak200\SqlBuilder\Dml\Set;
  */
 class SetRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a set operation: UNION, INTERSECT or EXCEPT. */
     public function render(Set $component): string
     {
         if ($component->operations === []) {

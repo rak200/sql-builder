@@ -33,6 +33,7 @@ use Stringable;
  */
 class PostgresDialect extends DefaultDialect
 {
+    /** Quote an identifier in double quotes, each part of a qualified name on its own. */
     public function quoteIdentifier(string $identifier): string
     {
         $quoted = '"' . str_replace('.', '"."', $identifier) . '"';
@@ -40,6 +41,7 @@ class PostgresDialect extends DefaultDialect
         return str_replace(['"*"', '""'], ['*', '"'], $quoted);
     }
 
+    /** Quote a value, escaping only the single quote, as a standard Postgres string does. */
     public function quoteValue(mixed $value): string
     {
         return match (true) {
@@ -58,6 +60,7 @@ class PostgresDialect extends DefaultDialect
         };
     }
 
+    /** A binder that numbers positional placeholders `$1`, `$2`, and so on. */
     public function newBinder(): Binder
     {
         return new PostgresBinder();

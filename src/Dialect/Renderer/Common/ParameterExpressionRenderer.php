@@ -21,8 +21,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  */
 class ParameterExpressionRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a placeholder, binding its value when a binder is attached. */
     public function render(ParameterExpression $component): string
     {
         $binder = $this->dialect->binder;

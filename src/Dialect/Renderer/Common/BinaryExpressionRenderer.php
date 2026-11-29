@@ -15,8 +15,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  */
 class BinaryExpressionRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render two operands joined by an operator. */
     public function render(BinaryExpression $component): string
     {
         $sql = sprintf(

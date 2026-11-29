@@ -24,6 +24,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as Bas
  */
 class UuidInputExpressionRenderer extends BaseUuidInputExpressionRenderer
 {
+    /** Wrap the value in `UUID_TO_BIN()`, as UUIDs are stored as `BINARY(16)` here. */
     public function render(UuidInputExpression $component): string
     {
         $sql = 'UUID_TO_BIN(' . $this->dialect->renderExpression($component->inner) . ')';

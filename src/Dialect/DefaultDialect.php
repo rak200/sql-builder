@@ -136,6 +136,7 @@ class DefaultDialect extends Dialect
     protected ?ForeignKeyRenderer $foreignKeyRenderer = null;
     protected ?CheckRenderer $checkRenderer = null;
 
+    /** Quote an identifier in backticks, each part of a qualified name on its own. */
     public function quoteIdentifier(string $identifier): string
     {
         $quoted = '`' . str_replace('.', '`.`', $identifier) . '`';
@@ -143,6 +144,7 @@ class DefaultDialect extends Dialect
         return str_replace(['`*`', '``'], ['*', '`'], $quoted);
     }
 
+    /** Quote a value, escaping backslashes as well as single quotes. */
     public function quoteValue(mixed $value): string
     {
         return match (true) {
@@ -163,36 +165,43 @@ class DefaultDialect extends Dialect
 
     // --- DML --------------------------------------------------------------
 
+    /** Render a SELECT statement through {@see selectRenderer()}, which a dialect overrides to change it. */
     public function renderSelect(Select $component): string
     {
         return $this->selectRenderer()->render($component);
     }
 
+    /** Render an INSERT statement through {@see insertRenderer()}, which a dialect overrides to change it. */
     public function renderInsert(Insert $component): string
     {
         return $this->insertRenderer()->render($component);
     }
 
+    /** Render an UPDATE statement through {@see updateRenderer()}, which a dialect overrides to change it. */
     public function renderUpdate(Update $component): string
     {
         return $this->updateRenderer()->render($component);
     }
 
+    /** Render a DELETE statement through {@see deleteRenderer()}, which a dialect overrides to change it. */
     public function renderDelete(Delete $component): string
     {
         return $this->deleteRenderer()->render($component);
     }
 
+    /** Render a set operation: UNION, INTERSECT or EXCEPT through {@see setRenderer()}, which a dialect overrides to change it. */
     public function renderSet(Set $component): string
     {
         return $this->setRenderer()->render($component);
     }
 
+    /** Render one entry of a WITH clause through {@see cteRenderer()}, which a dialect overrides to change it. */
     public function renderCte(Cte $component): string
     {
         return $this->cteRenderer()->render($component);
     }
 
+    /** Render a MERGE statement through {@see mergeRenderer()}, which a dialect overrides to change it. */
     public function renderMerge(Merge $component): string
     {
         return $this->mergeRenderer()->render($component);
@@ -200,51 +209,61 @@ class DefaultDialect extends Dialect
 
     // --- DDL --------------------------------------------------------------
 
+    /** Render a CREATE, ALTER, DROP or TRUNCATE TABLE statement through {@see tableRenderer()}, which a dialect overrides to change it. */
     public function renderTable(Table $component): string
     {
         return $this->tableRenderer()->render($component);
     }
 
+    /** Render a column definition through {@see columnRenderer()}, which a dialect overrides to change it. */
     public function renderColumn(Column $component): string
     {
         return $this->columnRenderer()->render($component);
     }
 
+    /** Render a CREATE or DROP VIEW statement through {@see viewRenderer()}, which a dialect overrides to change it. */
     public function renderView(View $component): string
     {
         return $this->viewRenderer()->render($component);
     }
 
+    /** Render a CREATE, ALTER or DROP SEQUENCE statement through {@see sequenceRenderer()}, which a dialect overrides to change it. */
     public function renderSequence(Sequence $component): string
     {
         return $this->sequenceRenderer()->render($component);
     }
 
+    /** Render a CREATE or DROP INDEX statement through {@see indexRenderer()}, which a dialect overrides to change it. */
     public function renderIndex(Index $component): string
     {
         return $this->indexRenderer()->render($component);
     }
 
+    /** Render a CREATE, ALTER or DROP SCHEMA statement through {@see schemaRenderer()}, which a dialect overrides to change it. */
     public function renderSchema(Schema $component): string
     {
         return $this->schemaRenderer()->render($component);
     }
 
+    /** Render a PRIMARY KEY constraint through {@see primaryKeyRenderer()}, which a dialect overrides to change it. */
     public function renderPrimaryKey(PrimaryKey $component): string
     {
         return $this->primaryKeyRenderer()->render($component);
     }
 
+    /** Render a UNIQUE constraint through {@see uniqueKeyRenderer()}, which a dialect overrides to change it. */
     public function renderUniqueKey(UniqueKey $component): string
     {
         return $this->uniqueKeyRenderer()->render($component);
     }
 
+    /** Render a FOREIGN KEY constraint through {@see foreignKeyRenderer()}, which a dialect overrides to change it. */
     public function renderForeignKey(ForeignKey $component): string
     {
         return $this->foreignKeyRenderer()->render($component);
     }
 
+    /** Render a CHECK constraint through {@see checkRenderer()}, which a dialect overrides to change it. */
     public function renderCheck(Check $component): string
     {
         return $this->checkRenderer()->render($component);
@@ -252,101 +271,121 @@ class DefaultDialect extends Dialect
 
     // --- Common -----------------------------------------------------------
 
+    /** Render two operands joined by an operator through {@see binaryExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderBinaryExpression(BinaryExpression $component): string
     {
         return $this->binaryExpressionRenderer()->render($component);
     }
 
+    /** Render a prefix operator and its operand through {@see unaryExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderUnaryExpression(UnaryExpression $component): string
     {
         return $this->unaryExpressionRenderer()->render($component);
     }
 
+    /** Render a CASE expression through {@see caseExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderCaseExpression(CaseExpression $component): string
     {
         return $this->caseExpressionRenderer()->render($component);
     }
 
+    /** Render a projected column, with its alias through {@see columnExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderColumnExpression(ColumnExpression $component): string
     {
         return $this->columnExpressionRenderer()->render($component);
     }
 
+    /** Render a column reference through {@see columnReferenceRenderer()}, which a dialect overrides to change it. */
     public function renderColumnReference(ColumnReference $component): string
     {
         return $this->columnReferenceRenderer()->render($component);
     }
 
+    /** Render a literal, quoted through {@see valueExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderValueExpression(ValueExpression $component): string
     {
         return $this->valueExpressionRenderer()->render($component);
     }
 
+    /** Render a placeholder, binding its value when a binder is attached through {@see parameterExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderParameterExpression(ParameterExpression $component): string
     {
         return $this->parameterExpressionRenderer()->render($component);
     }
 
+    /** Render a value bound for a UUID column through {@see uuidInputExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderUuidInputExpression(UuidInputExpression $component): string
     {
         return $this->uuidInputExpressionRenderer()->render($component);
     }
 
+    /** Render a UUID column read back as text through {@see uuidOutputExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderUuidOutputExpression(UuidOutputExpression $component): string
     {
         return $this->uuidOutputExpressionRenderer()->render($component);
     }
 
+    /** Render raw SQL, verbatim through {@see rawExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderRawExpression(RawExpression $component): string
     {
         return $this->rawExpressionRenderer()->render($component);
     }
 
+    /** Render a function call through {@see functionExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderFunctionExpression(FunctionExpression $component): string
     {
         return $this->functionExpressionRenderer()->render($component);
     }
 
+    /** Render a ROLLUP, CUBE or GROUPING SETS expression through {@see groupingExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderGroupingExpression(GroupingExpression $component): string
     {
         return $this->groupingExpressionRenderer()->render($component);
     }
 
+    /** Render an EXISTS test through {@see existsExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderExistsExpression(ExistsExpression $component): string
     {
         return $this->existsExpressionRenderer()->render($component);
     }
 
+    /** Render a subquery used as an expression through {@see subqueryExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderSubqueryExpression(SubqueryExpression $component): string
     {
         return $this->subqueryExpressionRenderer()->render($component);
     }
 
+    /** Render an unqualified identifier, the only kind a USING list takes through {@see simpleIdentifierRenderer()}, which a dialect overrides to change it. */
     public function renderSimpleIdentifier(SimpleIdentifier $component): string
     {
         return $this->simpleIdentifierRenderer()->render($component);
     }
 
+    /** Render a table reference, or a subquery under its alias through {@see tableReferenceRenderer()}, which a dialect overrides to change it. */
     public function renderTableReference(TableReference $component): string
     {
         return $this->tableReferenceRenderer()->render($component);
     }
 
+    /** Render an ORDER BY entry through {@see orderRenderer()}, which a dialect overrides to change it. */
     public function renderOrder(Order $component): string
     {
         return $this->orderRenderer()->render($component);
     }
 
+    /** Render a JOIN clause through {@see joinRenderer()}, which a dialect overrides to change it. */
     public function renderJoin(Join $component): string
     {
         return $this->joinRenderer()->render($component);
     }
 
+    /** Render a window specification through {@see windowRenderer()}, which a dialect overrides to change it. */
     public function renderWindow(Window $component): string
     {
         return $this->windowRenderer()->render($component);
     }
 
+    /** Render a function evaluated over a window through {@see windowExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderWindowExpression(WindowExpression $component): string
     {
         return $this->windowExpressionRenderer()->render($component);

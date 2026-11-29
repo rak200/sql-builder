@@ -15,8 +15,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  */
 class SubqueryExpressionRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a subquery used as an expression. */
     public function render(SubqueryExpression $component): string
     {
         $sql = '(' . $this->dialect->renderSelect($component->query) . ')';

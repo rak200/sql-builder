@@ -18,8 +18,10 @@ use Rak200\Utils\Str;
  */
 class MergeRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a MERGE statement. */
     public function render(Merge $component): string
     {
         if ($component->target === null) {

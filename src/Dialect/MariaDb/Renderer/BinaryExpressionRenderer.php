@@ -22,6 +22,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as BaseBi
  */
 class BinaryExpressionRenderer extends BaseBinaryExpressionRenderer
 {
+    /** Render a binary expression, spelling the null-safe comparisons with MariaDB's `<=>`. */
     public function render(BinaryExpression $component): string
     {
         if ($component->operator === BinaryOperator::NullSafeEq) {

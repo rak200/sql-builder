@@ -17,8 +17,10 @@ use Rak200\Utils\Str;
  */
 class UniqueKeyRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a UNIQUE constraint. */
     public function render(UniqueKey $component): string
     {
         $sql = 'UNIQUE';

@@ -17,8 +17,10 @@ use Rak200\Utils\Str;
  */
 class SequenceRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a CREATE, ALTER or DROP SEQUENCE statement. */
     public function render(Sequence $component): string
     {
         return match ($component->mode) {

@@ -20,6 +20,7 @@ use Rak200\SqlBuilder\Dml\Merge;
  */
 class MergeRenderer extends BaseMergeRenderer
 {
+    /** Refuse the statement, which PostgreSQL implements only from version 15. */
     public function render(Merge $component): string
     {
         throw new UnsupportedFeatureException(

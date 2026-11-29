@@ -17,8 +17,10 @@ use Rak200\Utils\Str;
  */
 class ViewRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a CREATE or DROP VIEW statement. */
     public function render(View $component): string
     {
         return match ($component->mode) {

@@ -15,8 +15,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  */
 class ColumnReferenceRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a column reference. */
     public function render(ColumnReference $component): string
     {
         return $this->dialect->quoteIdentifier($this->dialect->resolveColumnReference($component->name));

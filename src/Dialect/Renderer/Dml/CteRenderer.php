@@ -16,8 +16,10 @@ use Rak200\SqlBuilder\Dml\Set;
  */
 class CteRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render one entry of a WITH clause. */
     public function render(Cte $component): string
     {
         $sql = $this->dialect->quoteIdentifier($component->name);

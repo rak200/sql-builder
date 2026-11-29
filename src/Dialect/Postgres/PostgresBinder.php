@@ -25,6 +25,7 @@ final class PostgresBinder extends Binder
     /** Running count of distinct positional values bound. */
     private int $positional = 0;
 
+    /** Bind a value and return its placeholder: `:name` for a named key, `$N` otherwise, reused when an integer key repeats. */
     public function bind(mixed $value, int|string|null $key = null): string
     {
         if (is_string($key)) {

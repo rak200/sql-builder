@@ -16,8 +16,10 @@ use Rak200\Utils\Str;
  */
 class JoinRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a JOIN clause. */
     public function render(Join $component): string
     {
         $component->validate();

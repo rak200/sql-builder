@@ -17,8 +17,10 @@ use Rak200\Utils\Str;
  */
 class ForeignKeyRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a FOREIGN KEY constraint. */
     public function render(ForeignKey $component): string
     {
         $sql = 'FOREIGN KEY';

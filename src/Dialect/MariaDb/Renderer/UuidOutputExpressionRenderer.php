@@ -24,6 +24,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidOutputExpressionRenderer as Ba
  */
 class UuidOutputExpressionRenderer extends BaseUuidOutputExpressionRenderer
 {
+    /** Wrap the column in `BIN_TO_UUID()`, keeping its alias on the outer expression. */
     public function render(UuidOutputExpression $component): string
     {
         $inner = $component->inner;

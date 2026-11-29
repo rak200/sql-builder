@@ -19,8 +19,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  */
 class UuidInputExpressionRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a value bound for a UUID column. */
     public function render(UuidInputExpression $component): string
     {
         $sql = $this->dialect->renderExpression($component->inner);

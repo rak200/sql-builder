@@ -16,8 +16,10 @@ use Rak200\SqlBuilder\Dml\Select;
  */
 class TableReferenceRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a table reference, or a subquery under its alias. */
     public function render(TableReference $component): string
     {
         if ($component->source instanceof Select) {

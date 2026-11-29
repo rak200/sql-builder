@@ -18,8 +18,10 @@ use Rak200\Utils\Str;
  */
 class SelectRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a SELECT statement. */
     public function render(Select $component): string
     {
         $sql = $this->renderWith($component);

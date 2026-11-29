@@ -20,8 +20,10 @@ use Rak200\Utils\Str;
  */
 class TableRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a CREATE, ALTER, DROP or TRUNCATE TABLE statement. */
     public function render(Table $component): string
     {
         return match ($component->mode) {

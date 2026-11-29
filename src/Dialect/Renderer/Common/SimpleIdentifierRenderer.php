@@ -15,8 +15,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  */
 class SimpleIdentifierRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render an unqualified identifier, the only kind a USING list takes. */
     public function render(SimpleIdentifier $component): string
     {
         return $this->dialect->quoteIdentifier($component->name);

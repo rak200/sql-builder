@@ -18,8 +18,10 @@ use Rak200\Utils\Str;
  */
 class DeleteRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a DELETE statement. */
     public function render(Delete $component): string
     {
         if ($component->table === null) {

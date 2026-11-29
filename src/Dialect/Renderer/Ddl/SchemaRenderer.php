@@ -21,8 +21,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  */
 class SchemaRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a CREATE, ALTER or DROP SCHEMA statement. */
     public function render(Schema $component): string
     {
         return match ($component->mode) {

@@ -17,8 +17,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  */
 class GroupingExpressionRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a ROLLUP, CUBE or GROUPING SETS expression. */
     public function render(Grouping $component): string
     {
         $parts = array_map(

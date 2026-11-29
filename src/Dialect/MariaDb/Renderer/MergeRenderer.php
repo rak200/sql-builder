@@ -20,6 +20,7 @@ use Rak200\SqlBuilder\Dml\Merge;
  */
 class MergeRenderer extends BaseMergeRenderer
 {
+    /** Refuse the statement: neither MariaDB nor MySQL implements MERGE. */
     public function render(Merge $component): string
     {
         throw new UnsupportedFeatureException(

@@ -17,8 +17,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  */
 class CaseExpressionRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a CASE expression. */
     public function render(CaseExpression $component): string
     {
         if ($component->whens === []) {

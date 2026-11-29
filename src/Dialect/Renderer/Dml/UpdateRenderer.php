@@ -18,8 +18,10 @@ use Rak200\Utils\Str;
  */
 class UpdateRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render an UPDATE statement. */
     public function render(Update $component): string
     {
         if ($component->table === null) {

@@ -21,8 +21,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  */
 class IndexRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a CREATE or DROP INDEX statement. */
     public function render(Index $component): string
     {
         return match ($component->mode) {

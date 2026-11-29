@@ -174,82 +174,119 @@ abstract class Dialect
 
     // --- DML ----------------------------------------------------------------
 
+    /** Render a SELECT statement. */
     abstract public function renderSelect(Select $component): string;
 
+    /** Render an INSERT statement. */
     abstract public function renderInsert(Insert $component): string;
 
+    /** Render an UPDATE statement. */
     abstract public function renderUpdate(Update $component): string;
 
+    /** Render a DELETE statement. */
     abstract public function renderDelete(Delete $component): string;
 
+    /** Render a set operation: UNION, INTERSECT or EXCEPT. */
     abstract public function renderSet(Set $component): string;
 
+    /** Render one entry of a WITH clause. */
     abstract public function renderCte(Cte $component): string;
 
+    /** Render a MERGE statement. */
     abstract public function renderMerge(Merge $component): string;
 
     // --- DDL ----------------------------------------------------------------
 
+    /** Render a CREATE, ALTER, DROP or TRUNCATE TABLE statement. */
     abstract public function renderTable(Table $component): string;
 
+    /** Render a column definition. */
     abstract public function renderColumn(Column $component): string;
 
+    /** Render a CREATE or DROP VIEW statement. */
     abstract public function renderView(View $component): string;
 
+    /** Render a CREATE, ALTER or DROP SEQUENCE statement. */
     abstract public function renderSequence(Sequence $component): string;
 
+    /** Render a CREATE or DROP INDEX statement. */
     abstract public function renderIndex(Index $component): string;
 
+    /** Render a CREATE, ALTER or DROP SCHEMA statement. */
     abstract public function renderSchema(Schema $component): string;
 
+    /** Render a PRIMARY KEY constraint. */
     abstract public function renderPrimaryKey(PrimaryKey $component): string;
 
+    /** Render a UNIQUE constraint. */
     abstract public function renderUniqueKey(UniqueKey $component): string;
 
+    /** Render a FOREIGN KEY constraint. */
     abstract public function renderForeignKey(ForeignKey $component): string;
 
+    /** Render a CHECK constraint. */
     abstract public function renderCheck(Check $component): string;
 
     // --- Common -------------------------------------------------------------
 
+    /** Render two operands joined by an operator. */
     abstract public function renderBinaryExpression(BinaryExpression $component): string;
 
+    /** Render a prefix operator and its operand. */
     abstract public function renderUnaryExpression(UnaryExpression $component): string;
 
+    /** Render a CASE expression. */
     abstract public function renderCaseExpression(CaseExpression $component): string;
 
+    /** Render a projected column, with its alias. */
     abstract public function renderColumnExpression(ColumnExpression $component): string;
 
+    /** Render a column reference. */
     abstract public function renderColumnReference(ColumnReference $component): string;
 
+    /** Render a literal, quoted. */
     abstract public function renderValueExpression(ValueExpression $component): string;
 
+    /** Render a placeholder, binding its value when a binder is attached. */
     abstract public function renderParameterExpression(ParameterExpression $component): string;
 
+    /** Render a value bound for a UUID column. */
     abstract public function renderUuidInputExpression(UuidInputExpression $component): string;
 
+    /** Render a UUID column read back as text. */
     abstract public function renderUuidOutputExpression(UuidOutputExpression $component): string;
 
+    /** Render raw SQL, verbatim. */
     abstract public function renderRawExpression(RawExpression $component): string;
 
+    /** Render a function call. */
     abstract public function renderFunctionExpression(FunctionExpression $component): string;
 
+    /** Render a ROLLUP, CUBE or GROUPING SETS expression. */
     abstract public function renderGroupingExpression(GroupingExpression $component): string;
 
+    /** Render an EXISTS test. */
     abstract public function renderExistsExpression(ExistsExpression $component): string;
 
+    /** Render a subquery used as an expression. */
     abstract public function renderSubqueryExpression(SubqueryExpression $component): string;
 
+    /** Render an unqualified identifier, the only kind a USING list takes. */
     abstract public function renderSimpleIdentifier(SimpleIdentifier $component): string;
 
+    /** Render a table reference, or a subquery under its alias. */
     abstract public function renderTableReference(TableReference $component): string;
 
+    /** Render an ORDER BY entry. */
     abstract public function renderOrder(Order $component): string;
 
+    /** Render a JOIN clause. */
     abstract public function renderJoin(Join $component): string;
 
+    /** Render a window specification. */
     abstract public function renderWindow(Window $component): string;
 
+    /** Render a function evaluated over a window. */
     abstract public function renderWindowExpression(WindowExpression $component): string;
 
     /**

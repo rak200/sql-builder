@@ -17,8 +17,10 @@ use Rak200\Utils\Str;
  */
 class ColumnRenderer implements ComponentRenderer
 {
+    /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
 
+    /** Render a column definition. */
     public function render(Column $component): string
     {
         $name = $this->dialect->quoteIdentifier($component->name);
