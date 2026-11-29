@@ -106,6 +106,8 @@ Select::create()->from('users', 'u')->joinUsing('accounts', ['account_id'], 'a')
 
 Variants: `leftJoinUsing`, `rightJoinUsing`, `fullJoinUsing`.
 
+**Each of these methods appends a `Join`** (`Rak200\SqlBuilder\Common\Join`) of a `JoinType`: `INNER`, `LEFT`, `RIGHT`, `FULL` or `CROSS`. A `Join` can also be built directly and configured with `on()`, `natural()`, `using()` and `lateral()`, so `naturalLeftJoin()` is a `LEFT` join with `natural()` set. Before it renders, `validate()` refuses what SQL does not allow: a NATURAL join with ON or USING, ON together with USING, a CROSS join with either, an empty USING list, and LATERAL with NATURAL or USING.
+
 [↑ Back to top](#)
 
 ## LATERAL joins
@@ -205,6 +207,13 @@ Select::create()
 
 `Direction` cases: `ASC`, `DESC`. `Nulls` cases: `FIRST`, `LAST` (optional).
 
+Each call appends an `Order` (`Rak200\SqlBuilder\Common\Order`). Built directly, it takes the same three arguments, and `nullsFirst()` and `nullsLast()` set the NULL placement afterwards:
+
+```php
+new Order('created_at', Direction::DESC)->nullsLast();
+// `created_at` DESC NULLS LAST
+```
+
 [↑ Back to top](#)
 
 ## LIMIT and OFFSET
@@ -234,7 +243,7 @@ Select::create()
 // WITH `order_totals` AS (SELECT ...) SELECT `user_id` FROM `order_totals` WHERE ...
 ```
 
-Multiple `with()` calls produce a comma-separated `WITH` list. Pass an explicit column-name list as the third argument when you want to override the body's projection names: `->with('t', $query, ['a', 'b'])`.
+Multiple `with()` calls produce a comma-separated `WITH` list. Pass an explicit column-name list as the third argument when you want to override the body's projection names: `->with('t', $query, ['a', 'b'])`. Each call stores a `Cte` (`Rak200\SqlBuilder\Dml\Cte`): the name, the optional column list and the body.
 
 **Recursive** CTEs use `withRecursive()` and typically a `Set::union()` body combining base case + recursive step:
 

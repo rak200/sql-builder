@@ -16,7 +16,8 @@ For a package overview, see the [top-level README](../README.md).
 8. [DML — Set operations](set-operations.md) — `Set` builder: UNION / UNION ALL / EXCEPT / INTERSECT
 9. [DDL](ddl.md) — `Table`, `Column`, `View`, `Sequence`, `Index`, `Schema`, and constraints (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`); CREATE / ALTER / DROP / TRUNCATE
 10. [Dialects](dialects.md) — `Dialect` abstraction, `DefaultDialect`, MariaDB / PostgreSQL variants, `Dialect::fromDsn()`, vendor-specific feature gates, writing your own dialect
-11. [Prepared statements](prepared-statements.md) — `prepare(Dialect)`, `Expr::param()`, named vs positional placeholders, binder semantics per dialect
+11. [Renderers](renderers.md) — the extension API: the `Dialect` contract, every renderer and the accessor that wires it in, the MariaDB and PostgreSQL overrides, writing a renderer
+12. [Prepared statements](prepared-statements.md) — `prepare(Dialect)`, `Expr::param()`, named vs positional placeholders, binder semantics per dialect
 
 [↑ Back to top](#)
 

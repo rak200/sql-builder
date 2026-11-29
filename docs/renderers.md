@@ -1,0 +1,168 @@
+[← Docs index](README.md)
+
+# Renderers
+
+```php
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
+use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
+```
+
+The extension API a dialect is written against. [Dialects](dialects.md) covers choosing one; this
+page covers changing how one renders, down to a single component.
+
+## Contents
+
+- [How a dialect renders](#how-a-dialect-renders)
+- [The `Dialect` contract](#the-dialect-contract)
+- [The engine renderers](#the-engine-renderers)
+- [Writing a renderer](#writing-a-renderer)
+
+## How a dialect renders
+
+Every renderable component — a statement, a clause, an expression, a DDL object — has one
+`render*()` method on `Dialect` and one renderer class that does the work.
+
+- **`DefaultDialect` composes the renderers.** Each `render*()` delegates to a protected accessor
+  that builds its renderer once and keeps it: `renderSelect()` calls `selectRenderer()`, which
+  returns a `SelectRenderer` bound to the dialect. A dialect changes one rendering by overriding one
+  accessor.
+- **A renderer holds the dialect it was built for**, and renders nested components through it:
+  `$this->dialect->renderExpression()` for any expression, `quoteIdentifier()` and `quoteValue()`
+  for names and literals. However deep a statement nests, it renders with one dialect.
+- **`renderExpression()` dispatches by type.** It takes any `ExpressionInterface` and calls the
+  `render*()` method for its concrete class, which is what lets a renderer render an operand without
+  knowing what it is.
+- **`ComponentRenderer` is the interface every renderer implements, and it declares no method.**
+  Each renderer's `render()` takes its own component type, which one PHP signature cannot express.
+- **`DefaultDialect::__clone()` drops the cached renderers.** `withBinder()` returns a clone with a
+  binder attached, and the clone then builds renderers bound to itself instead of sharing the
+  original's.
+- **`newBinder()` returns the binder `prepare()` fills**: a `Binder` by default, a `PostgresBinder`
+  on PostgreSQL. [Prepared statements](prepared-statements.md) describes the placeholders each emits.
+
+[↑ Back to top](#)
+
+## The `Dialect` contract
+
+Thirty-seven methods, one per component. The renderer classes live under
+`Rak200\SqlBuilder\Dialect\Renderer\`, and the components under `Rak200\SqlBuilder\`.
+
+| Method | Renders | Default renderer | Accessor |
+|--------|---------|------------------|----------|
+| `renderSelect()` | `Dml\Select` | `Dml\SelectRenderer` | `selectRenderer()` |
+| `renderInsert()` | `Dml\Insert` | `Dml\InsertRenderer` | `insertRenderer()` |
+| `renderUpdate()` | `Dml\Update` | `Dml\UpdateRenderer` | `updateRenderer()` |
+| `renderDelete()` | `Dml\Delete` | `Dml\DeleteRenderer` | `deleteRenderer()` |
+| `renderSet()` | `Dml\Set` | `Dml\SetRenderer` | `setRenderer()` |
+| `renderCte()` | `Dml\Cte` | `Dml\CteRenderer` | `cteRenderer()` |
+| `renderMerge()` | `Dml\Merge` | `Dml\MergeRenderer` | `mergeRenderer()` |
+| `renderTable()` | `Ddl\Table` | `Ddl\TableRenderer` | `tableRenderer()` |
+| `renderColumn()` | `Ddl\Column` | `Ddl\ColumnRenderer` | `columnRenderer()` |
+| `renderView()` | `Ddl\View` | `Ddl\ViewRenderer` | `viewRenderer()` |
+| `renderSequence()` | `Ddl\Sequence` | `Ddl\SequenceRenderer` | `sequenceRenderer()` |
+| `renderIndex()` | `Ddl\Index` | `Ddl\IndexRenderer` | `indexRenderer()` |
+| `renderSchema()` | `Ddl\Schema` | `Ddl\SchemaRenderer` | `schemaRenderer()` |
+| `renderPrimaryKey()` | `Ddl\PrimaryKey` | `Ddl\PrimaryKeyRenderer` | `primaryKeyRenderer()` |
+| `renderUniqueKey()` | `Ddl\UniqueKey` | `Ddl\UniqueKeyRenderer` | `uniqueKeyRenderer()` |
+| `renderForeignKey()` | `Ddl\ForeignKey` | `Ddl\ForeignKeyRenderer` | `foreignKeyRenderer()` |
+| `renderCheck()` | `Ddl\Check` | `Ddl\CheckRenderer` | `checkRenderer()` |
+| `renderBinaryExpression()` | `Common\Expression\Binary` | `Common\BinaryExpressionRenderer` | `binaryExpressionRenderer()` |
+| `renderUnaryExpression()` | `Common\Expression\Unary` | `Common\UnaryExpressionRenderer` | `unaryExpressionRenderer()` |
+| `renderCaseExpression()` | `Common\Expression\CaseWhen` | `Common\CaseExpressionRenderer` | `caseExpressionRenderer()` |
+| `renderColumnExpression()` | `Common\Expression\Column` | `Common\ColumnExpressionRenderer` | `columnExpressionRenderer()` |
+| `renderColumnReference()` | `Common\Reference\Column` | `Common\ColumnReferenceRenderer` | `columnReferenceRenderer()` |
+| `renderValueExpression()` | `Common\Expression\Value` | `Common\ValueExpressionRenderer` | `valueExpressionRenderer()` |
+| `renderParameterExpression()` | `Common\Expression\Param` | `Common\ParameterExpressionRenderer` | `parameterExpressionRenderer()` |
+| `renderUuidInputExpression()` | `Common\Expression\UuidInput` | `Common\UuidInputExpressionRenderer` | `uuidInputExpressionRenderer()` |
+| `renderUuidOutputExpression()` | `Common\Expression\UuidOutput` | `Common\UuidOutputExpressionRenderer` | `uuidOutputExpressionRenderer()` |
+| `renderRawExpression()` | `Common\Expression\Raw` | `Common\RawExpressionRenderer` | `rawExpressionRenderer()` |
+| `renderFunctionExpression()` | `Common\Expression\Func` | `Common\FunctionExpressionRenderer` | `functionExpressionRenderer()` |
+| `renderGroupingExpression()` | `Common\Expression\Grouping` | `Common\GroupingExpressionRenderer` | `groupingExpressionRenderer()` |
+| `renderExistsExpression()` | `Common\Expression\Exists` | `Common\ExistsExpressionRenderer` | `existsExpressionRenderer()` |
+| `renderSubqueryExpression()` | `Common\Expression\Subquery` | `Common\SubqueryExpressionRenderer` | `subqueryExpressionRenderer()` |
+| `renderSimpleIdentifier()` | `Common\Reference\Identifier` | `Common\SimpleIdentifierRenderer` | `simpleIdentifierRenderer()` |
+| `renderTableReference()` | `Common\Reference\Table` | `Common\TableReferenceRenderer` | `tableReferenceRenderer()` |
+| `renderOrder()` | `Common\Order` | `Common\OrderRenderer` | `orderRenderer()` |
+| `renderJoin()` | `Common\Join` | `Common\JoinRenderer` | `joinRenderer()` |
+| `renderWindow()` | `Common\Window` | `Common\WindowRenderer` | `windowRenderer()` |
+| `renderWindowExpression()` | `Common\Expression\Window` | `Common\WindowExpressionRenderer` | `windowExpressionRenderer()` |
+
+Two methods sit beside them and reach every renderer at once, because every renderer calls them:
+`quoteIdentifier()` and `quoteValue()`. The schema-simulation hooks, `resolveTableName()` and
+`resolveColumnReference()`, are overrides of the same kind, described in
+[Dialects](dialects.md#schema-simulation-mariadb).
+
+[↑ Back to top](#)
+
+## The engine renderers
+
+Each extends the default renderer of the same name and changes only what its engine needs.
+
+### MariaDB
+
+`MariaDbDialect` wires these in, from `Rak200\SqlBuilder\Dialect\MariaDb\Renderer\`:
+
+| Renderer | What it changes |
+|----------|-----------------|
+| `BinaryExpressionRenderer` | spells `IS NOT DISTINCT FROM` as `a <=> b`, and `IS DISTINCT FROM` as `NOT (a <=> b)` |
+| `ColumnRenderer` | stores `DataType::Uuid` as `BINARY(16)` |
+| `DeleteRenderer` | refuses `USING` and `RETURNING` |
+| `IndexRenderer` | renders `DROP INDEX name ON table`, and refuses `CASCADE` |
+| `InsertRenderer` | renders `onConflict()->doUpdate()` as `ON DUPLICATE KEY UPDATE`; refuses `doNothing()`, a conflict `WHERE` and `RETURNING` |
+| `MergeRenderer` | refuses MERGE, which neither MariaDB nor MySQL implements |
+| `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is a database |
+| `TableRenderer` | refuses TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
+| `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
+| `UpdateRenderer` | refuses `FROM` and `RETURNING` |
+| `UuidInputExpressionRenderer` | wraps the value in `UUID_TO_BIN()` |
+| `UuidOutputExpressionRenderer` | wraps the column in `BIN_TO_UUID()`, keeping its alias outside the call |
+
+`MariaDb105Dialect` swaps three of them for versions that accept `RETURNING`, which MariaDB has had
+since 10.5: `DeleteRenderer105`, `InsertRenderer105` and `UpdateRenderer105`. Each still refuses
+everything else its parent does.
+
+### PostgreSQL
+
+`PostgresDialect` wires these in, from `Rak200\SqlBuilder\Dialect\Postgres\Renderer\`:
+
+| Renderer | What it changes |
+|----------|-----------------|
+| `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form |
+| `MergeRenderer` | refuses MERGE, which PostgreSQL implements from version 15 |
+| `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT`, also new in 15 |
+| `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
+
+`PostgresDialect` also overrides `quoteIdentifier()`, `quoteValue()` and `newBinder()`, which hands
+out a `PostgresBinder`. `Postgres15Dialect` puts the default `MergeRenderer` and `UniqueKeyRenderer`
+back.
+
+[↑ Back to top](#)
+
+## Writing a renderer
+
+1. Extend the default renderer for the component, under `src/Dialect/<Vendor>/Renderer/`.
+2. Override only what differs. Where a default renderer splits its work into protected methods —
+   `InsertRenderer` has one per clause — an override is usually one method. To refuse a feature,
+   throw `UnsupportedFeatureException` from it.
+3. Override the accessor on your dialect to return the new renderer, keeping the cache the default
+   uses:
+
+   ```php
+   final class MyDialect extends DefaultDialect
+   {
+       protected function insertRenderer(): InsertRenderer
+       {
+           return $this->insertRenderer ??= new My\Renderer\InsertRenderer($this);
+       }
+   }
+   ```
+
+4. Render nested parts through `$this->dialect`, never through a renderer of your own: that keeps a
+   subclass of your dialect in charge of them.
+
+[Dialects](dialects.md#writing-a-new-dialect) lists the rest of a new dialect: quoting, tests and
+DSN registration.
+
+[↑ Back to top](#)

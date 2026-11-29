@@ -221,7 +221,7 @@ View::drop('active_users')->ifExists();
 // DROP VIEW IF EXISTS `active_users`
 ```
 
-`orReplace()` and `ifNotExists()` are mutually exclusive.
+`orReplace()` and `ifNotExists()` are mutually exclusive. `temporary()` emits `CREATE TEMPORARY VIEW`.
 
 [↑ Back to top](#)
 
@@ -249,6 +249,13 @@ Sequence::alter('order_id_seq')->restart();  // restart with original START WITH
 
 Sequence::drop('order_id_seq')->ifExists()->cascade();
 // DROP SEQUENCE IF EXISTS `order_id_seq` CASCADE
+```
+
+Each bound has its opposite, and setting one clears the other: `minValue()` and `noMinValue()`, `maxValue()` and `noMaxValue()`, `cache()` and `noCache()`, `cycle()` and `noCycle()`.
+
+```php
+Sequence::create('ticket_seq')->noMinValue()->maxValue(9999)->noCache()->noCycle();
+// CREATE SEQUENCE `ticket_seq` NO MINVALUE MAXVALUE 9999 NO CACHE NO CYCLE
 ```
 
 `nextVal()` returns a `Raw` expression suitable as a DEFAULT or in any other expression context: `$seq->nextVal()` → `NEXTVAL('order_id_seq')`.

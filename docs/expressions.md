@@ -44,6 +44,15 @@ Expr::identifier('account_id');        // `account_id`                   (USING)
 
 The split is intentional: SELECT projections may have aliases (`AS`), but a column reference inside `WHERE a = b` cannot — using `col()` everywhere would emit alias syntax in places where the SQL parser would reject it.
 
+`Expression\Column::fromArray()` turns a map into projections for `select()`. An integer key gives a bare column, and a string key pairs a column with its alias: the key is the column, or the alias when you pass `aliasIsKey: true`.
+
+```php
+use Rak200\SqlBuilder\Common\Expression\Column;
+
+Select::create()->select(...Column::fromArray(['id', 'u.name' => 'user_name']))->from('users', 'u');
+// SELECT `id`, `u`.`name` AS `user_name` FROM `users` AS `u`
+```
+
 [↑ Back to top](#)
 
 ## Literals and raw SQL
@@ -97,6 +106,12 @@ Expr::not($a);           // NOT (a)
 
 `and()` / `or()` are left-associative and accept any number of operands. Anything implementing `ExpressionInterface` works.
 
+`not()` is one case of `Expr::unary()`, which applies any `Unary` operator (`Rak200\SqlBuilder\Common\Enum\Operator\Unary`) to one operand and returns an `Expression\Unary`. The cases are `Not`, `Exists`, `All`, `Any`, `Some`, `Minus`, `Plus`, `BitwiseNot` and `Distinct`.
+
+```php
+Expr::unary(Unary::Minus, Expr::ref('balance'));   // - (`balance`)
+```
+
 [↑ Back to top](#)
 
 ## Arithmetic chains
@@ -131,13 +146,13 @@ Expr::max('price');                        // MAX(`price`) AS `MAX`
 Expr::min('price');                        // MIN(`price`) AS `MIN`
 ```
 
-Function arguments follow the standard normalisation: `ExpressionInterface` passes through, strings become column references, other scalars become literal values.
+Function arguments follow the standard normalisation: `ExpressionInterface` passes through, strings become column references, other scalars become literal values. Each call returns an `Expression\Func`, whose name is uppercased.
 
 [↑ Back to top](#)
 
 ## CASE WHEN
 
-Both standard forms are supported.
+Both standard forms are supported, and `Expr::case()` returns an `Expression\CaseWhen` for either.
 
 **Searched** form (each `when()` is a predicate):
 
@@ -175,7 +190,7 @@ Expr::subquery($subquery, 'orders_sq');
 // (SELECT `id` FROM `orders` WHERE (`user_id` = `u`.`id`)) AS `orders_sq`
 ```
 
-`exists()` is shorthand for wrapping the subquery in `EXISTS (...)`; `subquery()` is for using a SELECT as a scalar or table reference.
+`exists()` is shorthand for wrapping the subquery in `EXISTS (...)`; `subquery()` is for using a SELECT as a scalar or table reference. `exists()` returns an `Expression\Exists`: the `Exists` case of `Expression\Unary`, applied to an `Expression\Subquery`.
 
 [↑ Back to top](#)
 
@@ -217,7 +232,7 @@ Expr::groupingSets(['region', 'product'], ['region'], []);
 // GROUPING SETS ((`region`, `product`), (`region`), ())
 ```
 
-The `[]` in `groupingSets()` emits the grand-total grouping `()`. Use them inside `Select::groupBy()`:
+All three return an `Expression\Grouping`, whose `GroupingMode` (`Rollup`, `Cube` or `Sets`) names the extension. The `[]` in `groupingSets()` emits the grand-total grouping `()`. Use them inside `Select::groupBy()`:
 
 ```php
 Select::create()
@@ -245,7 +260,7 @@ Expr::uuidColumn('id');
 Expr::uuidColumn('id', 'user_id');
 ```
 
-See [Dialects](dialects.md) for the exact per-vendor transformation.
+`uuid()` returns an `Expression\UuidInput`, and `uuidColumn()` an `Expression\UuidOutput`. See [Dialects](dialects.md) for the exact per-vendor transformation, and [Renderers](renderers.md#the-engine-renderers) for the renderers that apply it.
 
 [↑ Back to top](#)
 
@@ -258,7 +273,7 @@ Expr::param('user_id');          // named placeholder :user_id
 Expr::param('user_id', 1);       // named placeholder with default value 1
 ```
 
-Used inside a builder, these become real placeholders only when you call `prepare(Dialect)` — outside that context they throw. See [Prepared statements](prepared-statements.md).
+Each is an `Expression\Param`, carrying its key and its default value. Used inside a builder, these become real placeholders only when you call `prepare(Dialect)` — outside that context they throw. See [Prepared statements](prepared-statements.md).
 
 [↑ Back to top](#)
 

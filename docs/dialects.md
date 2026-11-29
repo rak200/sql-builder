@@ -162,7 +162,7 @@ Adding support for a new vendor is additive — no need to touch any builder.
 4. Add unit tests under `tests/Unit/Dialect/` — both vendor-specific assertions and a dialect-propagation case to make sure nested expressions inherit the dialect.
 5. Register the scheme in `src/Dialect/Dsn/DsnParser.php` if you want DSN-based selection.
 
-The internal `CLAUDE.md` (project root) has more detail on the renderer composition model.
+[Renderers](renderers.md) has the composition model: every renderer, the accessor that wires it in, and what each engine overrides.
 
 [↑ Back to top](#)
 

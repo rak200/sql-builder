@@ -83,6 +83,8 @@ The placeholder key drives reuse semantics in the binder (see below).
 | `DefaultDialect`, `MariaDbDialect`, `MariaDb105Dialect` | `?` | `?` (fresh per occurrence; value duplicated) | `:name` (reused; single entry) |
 | `PostgresDialect`, `Postgres15Dialect` | `$1`, `$2`, … | `$N` (reused across occurrences of the same key) | `:name` (reused; single entry) |
 
+The shapes come from the binder that a dialect's `newBinder()` hands to `prepare()`: `Rak200\SqlBuilder\Prepared\Binder` on the default and MariaDB dialects, and `Rak200\SqlBuilder\Dialect\Postgres\PostgresBinder` on PostgreSQL. A dialect for another engine overrides `newBinder()` to return its own.
+
 [↑ Back to top](#)
 
 ## Reuse semantics

@@ -35,7 +35,7 @@ WHEN NOT MATCHED [AND pred] THEN INSERT (cols) VALUES (vals)
 [RETURNING ...]
 ```
 
-Branches are emitted in the order you add them.
+Branches are emitted in the order you add them. Each branch helper appends a `MergeClause` (`Rak200\SqlBuilder\Dml\MergeClause`): its kind, whether it is a MATCHED or a NOT MATCHED branch, its optional predicate, and the assignments or the insert columns and values it carries.
 
 [↑ Back to top](#)
 
