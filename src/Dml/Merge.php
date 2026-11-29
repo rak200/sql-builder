@@ -33,26 +33,42 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  */
 final class Merge implements ExpressionInterface
 {
-    /** @var null|TableReference Target table. */
+    /**
+     * Target table.
+     */
     public private(set) ?TableReference $target = null;
 
-    /** @var null|TableReference Source table or subquery. */
+    /**
+     * Source table or subquery.
+     */
     public private(set) ?TableReference $source = null;
 
-    /** @var null|ExpressionInterface Join predicate. */
+    /**
+     * Join predicate.
+     */
     public private(set) ?ExpressionInterface $on = null;
 
-    /** @var MergeClause[] Ordered WHEN clauses. */
+    /**
+     * Ordered WHEN clauses.
+     *
+     * @var MergeClause[]
+     */
     public private(set) array $clauses = [];
 
-    /** @var ExpressionInterface[] RETURNING expressions (Postgres 15+ / Snowflake). */
+    /**
+     * RETURNING expressions (Postgres 15+ / Snowflake).
+     *
+     * @var ExpressionInterface[]
+     */
     public private(set) array $returning = [];
 
+    /** Start a MERGE statement. */
     public static function create(): self
     {
         return new self();
     }
 
+    /** Set the target table, optionally under an alias: `MERGE INTO t`. */
     public function into(string $table, ?string $alias = null): static
     {
         $this->target = new TableReference($table, $alias);
@@ -60,6 +76,7 @@ final class Merge implements ExpressionInterface
         return $this;
     }
 
+    /** Set the source, a table or a subquery, optionally under an alias: `USING s`. */
     public function using(Select|string $source, ?string $alias = null): static
     {
         $this->source = new TableReference($source, $alias);
@@ -67,6 +84,7 @@ final class Merge implements ExpressionInterface
         return $this;
     }
 
+    /** Set the predicate that pairs source rows with target rows: `ON ...`. */
     public function on(ExpressionInterface $condition): static
     {
         $this->on = $condition;
@@ -137,6 +155,7 @@ final class Merge implements ExpressionInterface
         return $this;
     }
 
+    /** Append RETURNING expressions; strings become column expressions. */
     public function returning(ExpressionInterface|string ...$expressions): static
     {
         foreach ($expressions as $expression) {
@@ -148,11 +167,13 @@ final class Merge implements ExpressionInterface
         return $this;
     }
 
+    /** Render this statement with a specific dialect. */
     public function toSql(Dialect $dialect): string
     {
         return $dialect->renderMerge($this);
     }
 
+    /** Render this statement in bind mode for the given dialect. */
     public function prepare(Dialect $dialect): PreparedStatement
     {
         $binder = $dialect->newBinder();
@@ -178,6 +199,7 @@ final class Merge implements ExpressionInterface
         return $normalized;
     }
 
+    /** Render this statement in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderMerge($this);

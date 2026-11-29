@@ -22,13 +22,18 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 final class Cte implements ExpressionInterface
 {
     /**
+     * Name a query for a WITH clause, optionally with its column list.
+     *
      * @param string                  $name    CTE name (referenceable like a table inside the body)
      * @param Select|Set              $query   CTE body
      * @param null|array<int, string> $columns optional explicit column-name list
      */
     public function __construct(
+        /** The CTE name, which the statement references like a table. */
         public readonly string $name,
+        /** The CTE body: a SELECT, or a set operation for a recursive CTE. */
         public readonly Select|Set $query,
+        /** The explicit column names, or null to take them from the body. */
         public readonly ?array $columns = null
     ) {}
 
@@ -40,6 +45,7 @@ final class Cte implements ExpressionInterface
         return $dialect->renderCte($this);
     }
 
+    /** Render this CTE entry in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderCte($this);

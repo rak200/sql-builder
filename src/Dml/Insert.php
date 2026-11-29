@@ -25,19 +25,35 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  */
 final class Insert implements ExpressionInterface
 {
-    /** @var string Target table name. */
+    /**
+     * Target table name.
+     */
     public private(set) string $table = '';
 
-    /** @var string[] Optional explicit column list. */
+    /**
+     * Optional explicit column list.
+     *
+     * @var string[]
+     */
     public private(set) array $columns = [];
 
-    /** @var array<int, ExpressionInterface[]> VALUES rows; each row is a list of normalised expressions. */
+    /**
+     * VALUES rows; each row is a list of normalised expressions.
+     *
+     * @var array<int, ExpressionInterface[]>
+     */
     public private(set) array $rows = [];
 
-    /** @var null|Select Source SELECT for INSERT ... SELECT (mutually exclusive with). */
+    /**
+     * Source SELECT for INSERT ... SELECT (mutually exclusive with).
+     */
     public private(set) ?Select $select = null;
 
-    /** @var array<string, ExpressionInterface> ON DUPLICATE KEY UPDATE assignments. */
+    /**
+     * ON DUPLICATE KEY UPDATE assignments.
+     *
+     * @var array<string, ExpressionInterface>
+     */
     public private(set) array $onDuplicateKey = [];
 
     /**
@@ -50,16 +66,28 @@ final class Insert implements ExpressionInterface
      */
     public private(set) ?array $conflictColumns = null;
 
-    /** @var null|array<string, ExpressionInterface> DO UPDATE SET assignments, or null for DO NOTHING. */
+    /**
+     * DO UPDATE SET assignments, or null for DO NOTHING.
+     *
+     * @var null|array<string, ExpressionInterface>
+     */
     public private(set) ?array $conflictUpdates = null;
 
-    /** @var bool Whether onConflict() resolved to DO NOTHING. */
+    /**
+     * Whether onConflict() resolved to DO NOTHING.
+     */
     public private(set) bool $conflictDoNothing = false;
 
-    /** @var null|ExpressionInterface Optional WHERE predicate on the DO UPDATE action (Postgres-only). */
+    /**
+     * Optional WHERE predicate on the DO UPDATE action (Postgres-only).
+     */
     public private(set) ?ExpressionInterface $conflictWhere = null;
 
-    /** @var ExpressionInterface[] RETURNING expressions. */
+    /**
+     * RETURNING expressions.
+     *
+     * @var ExpressionInterface[]
+     */
     public private(set) array $returning = [];
 
     /** Create a new empty INSERT builder. */
@@ -276,6 +304,8 @@ final class Insert implements ExpressionInterface
     }
 
     /**
+     * Render this statement in the default dialect.
+     *
      * @throws InvalidArgumentException when the target table or value source is missing
      */
     public function __toString(): string

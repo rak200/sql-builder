@@ -26,17 +26,25 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
 final class MergeClause
 {
     /**
+     * Describe one `WHEN [NOT] MATCHED` branch of a MERGE.
+     *
      * @param 'delete'|'insert'|'nothing'|'update' $kind
      * @param array<string, ExpressionInterface>   $updates
      * @param string[]                             $insertColumns
      * @param ExpressionInterface[]                $insertValues
      */
     public function __construct(
+        /** The action: `update`, `delete`, `insert` or `nothing`. */
         public readonly string $kind,
+        /** True for `WHEN MATCHED`, false for `WHEN NOT MATCHED`. */
         public readonly bool $matched,
+        /** An extra `AND` condition on the branch, or null for none. */
         public readonly ?ExpressionInterface $predicate = null,
+        /** The column-to-expression assignments of an `update` branch. */
         public readonly array $updates = [],
+        /** The column list of an `insert` branch, which may be empty. */
         public readonly array $insertColumns = [],
+        /** The values of an `insert` branch, in the order of its columns. */
         public readonly array $insertValues = [],
     ) {}
 }

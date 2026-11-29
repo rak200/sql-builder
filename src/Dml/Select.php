@@ -30,42 +30,77 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  */
 final class Select implements ExpressionInterface
 {
-    /** @var Vector<Cte> Common Table Expressions declared via with()/withRecursive(). */
+    /**
+     * Common Table Expressions declared via with()/withRecursive().
+     *
+     * @var Vector<Cte>
+     */
     public readonly Vector $ctes;
 
-    /** @var bool Whether any CTE was added via withRecursive(); promotes the WITH clause to WITH RECURSIVE. */
+    /**
+     * Whether any CTE was added via withRecursive(); promotes the WITH clause to WITH RECURSIVE.
+     */
     public private(set) bool $recursive = false;
 
-    /** @var bool Whether to apply the DISTINCT modifier. */
+    /**
+     * Whether to apply the DISTINCT modifier.
+     */
     public private(set) bool $distinct = false;
 
-    /** @var Vector<ExpressionInterface> Selected columns or expressions. */
+    /**
+     * Selected columns or expressions.
+     *
+     * @var Vector<ExpressionInterface>
+     */
     public readonly Vector $columns;
 
-    /** @var null|TableReference The FROM table or subquery. */
+    /**
+     * The FROM table or subquery.
+     */
     public private(set) ?TableReference $from = null;
 
-    /** @var Vector<Join> Registered JOIN clauses. */
+    /**
+     * Registered JOIN clauses.
+     *
+     * @var Vector<Join>
+     */
     public readonly Vector $joins;
 
-    /** @var null|ExpressionInterface The WHERE condition. */
+    /**
+     * The WHERE condition.
+     */
     public private(set) ?ExpressionInterface $where = null;
 
-    /** @var Vector<ExpressionInterface> GROUP BY expressions. */
+    /**
+     * GROUP BY expressions.
+     *
+     * @var Vector<ExpressionInterface>
+     */
     public readonly Vector $groupBy;
 
-    /** @var null|ExpressionInterface The HAVING condition. */
+    /**
+     * The HAVING condition.
+     */
     public private(set) ?ExpressionInterface $having = null;
 
-    /** @var Vector<Order> ORDER BY entries. */
+    /**
+     * ORDER BY entries.
+     *
+     * @var Vector<Order>
+     */
     public readonly Vector $orderBy;
 
-    /** @var null|int Row limit. */
+    /**
+     * Row limit.
+     */
     public private(set) ?int $limit = null;
 
-    /** @var null|int Row offset. */
+    /**
+     * Row offset.
+     */
     public private(set) ?int $offset = null;
 
+    /** Start an empty SELECT; {@see create()} is the fluent way in. */
     public function __construct()
     {
         $this->ctes = Vector::of(Cte::class);
@@ -419,6 +454,7 @@ final class Select implements ExpressionInterface
         return new PreparedStatement($sql, $binder->values());
     }
 
+    /** Render this statement in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderSelect($this);

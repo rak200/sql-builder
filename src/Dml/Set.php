@@ -32,16 +32,28 @@ final class Set implements ExpressionInterface
     /** INTERSECT set operator. */
     public const string INTERSECT = 'INTERSECT';
 
-    /** @var array<int, array{type: null|string, query: Select}> Registered set operations. */
+    /**
+     * Registered set operations.
+     *
+     * @var array<int, array{type: null|string, query: Select}>
+     */
     public private(set) array $operations = [];
 
-    /** @var Vector<Order> ORDER BY entries applied to the full result. */
+    /**
+     * ORDER BY entries applied to the full result.
+     *
+     * @var Vector<Order>
+     */
     public readonly Vector $orderBy;
 
-    /** @var null|int Row limit for the combined result. */
+    /**
+     * Row limit for the combined result.
+     */
     public private(set) ?int $limit = null;
 
-    /** @var null|int Row offset for the combined result. */
+    /**
+     * Row offset for the combined result.
+     */
     public private(set) ?int $offset = null;
 
     private function __construct()
@@ -148,6 +160,7 @@ final class Set implements ExpressionInterface
         return new PreparedStatement($sql, $binder->values());
     }
 
+    /** Render this statement in the default dialect. */
     public function __toString(): string
     {
         return Dialect::default()->renderSet($this);

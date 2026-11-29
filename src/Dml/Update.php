@@ -27,25 +27,47 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  */
 final class Update implements ExpressionInterface
 {
-    /** @var null|TableReference Target table reference. */
+    /**
+     * Target table reference.
+     */
     public private(set) ?TableReference $table = null;
 
-    /** @var array<string, ExpressionInterface> Column-to-value assignments in insertion order. */
+    /**
+     * Column-to-value assignments in insertion order.
+     *
+     * @var array<string, ExpressionInterface>
+     */
     public private(set) array $assignments = [];
 
-    /** @var TableReference[] Additional tables referenced via FROM. */
+    /**
+     * Additional tables referenced via FROM.
+     *
+     * @var TableReference[]
+     */
     public private(set) array $from = [];
 
-    /** @var null|ExpressionInterface Optional WHERE condition. */
+    /**
+     * Optional WHERE condition.
+     */
     public private(set) ?ExpressionInterface $where = null;
 
-    /** @var Order[] ORDER BY entries. */
+    /**
+     * ORDER BY entries.
+     *
+     * @var Order[]
+     */
     public private(set) array $orderBy = [];
 
-    /** @var null|int Row limit. */
+    /**
+     * Row limit.
+     */
     public private(set) ?int $limit = null;
 
-    /** @var ExpressionInterface[] RETURNING expressions. */
+    /**
+     * RETURNING expressions.
+     *
+     * @var ExpressionInterface[]
+     */
     public private(set) array $returning = [];
 
     /** Create a new empty UPDATE builder. */
@@ -167,6 +189,8 @@ final class Update implements ExpressionInterface
     }
 
     /**
+     * Render this statement in the default dialect.
+     *
      * @throws InvalidArgumentException when the target table or assignments are missing
      */
     public function __toString(): string
