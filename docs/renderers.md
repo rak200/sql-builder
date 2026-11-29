@@ -131,6 +131,7 @@ everything else its parent does.
 |----------|-----------------|
 | `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form |
 | `MergeRenderer` | refuses MERGE, which PostgreSQL implements from version 15 |
+| `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT`, also new in 15 |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
 

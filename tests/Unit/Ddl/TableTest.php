@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Table;
 
@@ -128,5 +129,70 @@ final class TableTest extends TestCase
         ;
 
         $this->assertStringContainsString('ADD COLUMN `a` INT NULL, ADD COLUMN `b` INT NULL', $sql);
+    }
+
+    public function testCreateRendersItsIndexesInsideTheDefinition(): void
+    {
+        $sql = (string) Table::create('orders')
+            ->column(Column::create('user_id', DataType::Int))
+            ->index(Index::create('idx_user')->columns(['user_id']))
+            ->index(Index::create('uq_ref')->columns(['ref', 'day'])->unique())
+        ;
+
+        $this->assertSame(
+            'CREATE TABLE `orders` (`user_id` INT NULL, INDEX `idx_user` (`user_id`), UNIQUE INDEX `uq_ref` (`ref`, `day`))',
+            $sql
+        );
+    }
+
+    public function testIndexesAddsEachOneAsIndexDoes(): void
+    {
+        $first = Index::create('idx_user')->columns(['user_id']);
+        $second = Index::create('idx_day')->columns(['day']);
+
+        $this->assertSame(
+            (string) Table::create('orders')->index($first)->index($second),
+            (string) Table::create('orders')->indexes($first, $second)
+        );
+    }
+
+    public function testAnIndexNamingItsOwnTableIsAccepted(): void
+    {
+        $sql = (string) Table::create('orders')->index(Index::create('idx_user')->table('orders')->columns(['user_id']));
+
+        $this->assertSame('CREATE TABLE `orders` (INDEX `idx_user` (`user_id`))', $sql);
+    }
+
+    public function testAnIndexOfAnotherTableIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Index idx_user belongs to table users, not to orders.');
+
+        (string) Table::create('orders')->index(Index::create('idx_user')->table('users')->columns(['user_id']));
+    }
+
+    public function testAnIndexThatDropsIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Index idx_user drops an index, which a table definition cannot hold.');
+
+        (string) Table::create('orders')->index(Index::drop('idx_user'));
+    }
+
+    public function testAlterAddsAnIndexInsideTheStatement(): void
+    {
+        $sql = (string) Table::alter('orders')
+            ->index(Index::create('idx_user')->columns(['user_id']))
+            ->index(Index::create('uq_ref')->columns(['ref'])->unique())
+        ;
+
+        $this->assertSame('ALTER TABLE `orders` ADD INDEX `idx_user` (`user_id`), ADD UNIQUE INDEX `uq_ref` (`ref`)', $sql);
+    }
+
+    public function testAlterRefusesAnIndexOfAnotherTable(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (string) Table::alter('orders')->index(Index::create('idx_user')->table('users')->columns(['user_id']));
     }
 }

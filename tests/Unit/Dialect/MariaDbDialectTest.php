@@ -6,6 +6,10 @@ namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\Index;
+use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
@@ -101,5 +105,23 @@ final class MariaDbDialectTest extends TestCase
         ;
 
         $this->assertStringContainsString('ON DUPLICATE KEY UPDATE', $sql);
+    }
+
+    public function testCreateTableKeepsItsIndexesInsideTheDefinition(): void
+    {
+        $sql = Table::create('orders')
+            ->column(Column::create('user_id', DataType::Int))
+            ->index(Index::create('idx_user')->columns(['user_id']))
+            ->toSql(new MariaDbDialect())
+        ;
+
+        $this->assertSame('CREATE TABLE `orders` (`user_id` INT NULL, INDEX `idx_user` (`user_id`))', $sql);
+    }
+
+    public function testAlterTableAddsAnIndex(): void
+    {
+        $sql = Table::alter('orders')->index(Index::create('idx_user')->columns(['user_id']))->toSql(new MariaDbDialect());
+
+        $this->assertSame('ALTER TABLE `orders` ADD INDEX `idx_user` (`user_id`)', $sql);
     }
 }

@@ -8,6 +8,11 @@ use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\Index;
+use Rak200\SqlBuilder\Ddl\Table;
+use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Insert;
@@ -77,5 +82,39 @@ final class PostgresDialectTest extends TestCase
 
         $this->expectException(UnsupportedFeatureException::class);
         $insert->toSql(new PostgresDialect());
+    }
+
+    public function testCreateTableRefusesAnIndex(): void
+    {
+        $table = Table::create('orders')
+            ->column(Column::create('user_id', DataType::Int))
+            ->index(Index::create('idx_user')->columns(['user_id']))
+        ;
+
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('PostgreSQL has no index inside CREATE or ALTER TABLE; create idx_user with Index::create() instead.');
+
+        $table->toSql(new PostgresDialect());
+    }
+
+    public function testAlterTableRefusesAnIndexOnEveryVersion(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+
+        Table::alter('orders')->index(Index::create('idx_user')->columns(['user_id']))->toSql(new Postgres15Dialect());
+    }
+
+    public function testCreateTableWithoutAnIndexStillRenders(): void
+    {
+        $sql = Table::create('orders')->column(Column::create('user_id', DataType::Int))->toSql(new PostgresDialect());
+
+        $this->assertSame('CREATE TABLE "orders" ("user_id" INT NULL)', $sql);
+    }
+
+    public function testTheIndexRendersOnItsOwn(): void
+    {
+        $sql = Index::create('idx_user')->table('orders')->columns(['user_id'])->toSql(new PostgresDialect());
+
+        $this->assertSame('CREATE INDEX "idx_user" ON "orders" ("user_id")', $sql);
     }
 }

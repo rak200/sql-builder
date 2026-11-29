@@ -82,7 +82,16 @@ echo $table;
 // )
 ```
 
-Use `columns(...)` / `constraints(...)` to pass multiple at once.
+Use `columns(...)`, `constraints(...)` and `indexes(...)` to pass several at once.
+
+An index added with `index()` or `indexes()` renders inside the definition, as `[UNIQUE] INDEX name (columns)`, so the table stays one statement and the index needs no `table()` of its own. One that names another table, or that drops, is refused. PostgreSQL has no index inside `CREATE TABLE`, and its dialect refuses one: create it with [`Index::create()`](#index) after the table instead.
+
+```php
+Table::create('orders')
+    ->column(Column::create('user_id', DataType::Int))
+    ->index(Index::create('idx_user')->columns(['user_id']));
+// CREATE TABLE `orders` (`user_id` INT NULL, INDEX `idx_user` (`user_id`))
+```
 
 ### Column options
 
@@ -121,7 +130,7 @@ Table::alter('users')
 //   RENAME TO `app_users`
 ```
 
-In ALTER mode, `column()` and `constraint()` are aliases for the `addColumn()` / `addConstraint()` variants. Calling ALTER-only methods (`dropColumn`, `renameColumn`, `renameTo`, `modifyColumn`, `dropConstraint`) on a `Table::create()` builder throws.
+In ALTER mode, `column()` and `constraint()` are aliases for the `addColumn()` / `addConstraint()` variants, and `index()` adds `ADD INDEX name (columns)`, which PostgreSQL refuses for the same reason as in CREATE. Calling ALTER-only methods (`dropColumn`, `renameColumn`, `renameTo`, `modifyColumn`, `dropConstraint`) on a `Table::create()` builder throws.
 
 [↑ Back to top](#)
 

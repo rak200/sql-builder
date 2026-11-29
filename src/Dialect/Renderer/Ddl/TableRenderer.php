@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Dialect\Renderer\Ddl;
 
 use InvalidArgumentException;
+use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
-use Rak200\Utils\Str;
 
 /**
  * Renders a {@see Table} as `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`
@@ -49,19 +49,45 @@ class TableRenderer implements ComponentRenderer
             $parts[] = $this->dialect->renderExpression($constraint);
         }
 
-        $sql = sprintf(
+        foreach ($component->indexes as $index) {
+            $parts[] = $this->renderIndexDefinition($component, $index);
+        }
+
+        return sprintf(
             'CREATE TABLE %s (%s)',
             $this->dialect->quoteIdentifier($this->dialect->resolveTableName($component->name)),
             implode(', ', $parts)
         );
+    }
 
-        $indexes = [];
-        foreach ($component->indexes as $index) {
-            $indexes[] = $this->dialect->renderIndex($index);
+    /**
+     * Render an index as part of a table definition: `[UNIQUE] INDEX name (columns)`.
+     *
+     * `CREATE TABLE` and `ALTER TABLE ... ADD` share this form, so a table renders as one statement
+     * and its indexes need no `table()` of their own. An index that is not a CREATE, or that names
+     * another table, cannot be part of this one.
+     *
+     * @throws InvalidArgumentException if the index drops, or belongs to another table
+     */
+    protected function renderIndexDefinition(Table $table, Index $index): string
+    {
+        if ($index->mode !== Index::MODE_CREATE) {
+            throw new InvalidArgumentException(
+                "Index {$index->name} drops an index, which a table definition cannot hold."
+            );
         }
-        $sql .= Str::joinNatural($indexes, ' ', ' ');
+        if ($index->table !== '' && $index->table !== $table->name) {
+            throw new InvalidArgumentException(
+                "Index {$index->name} belongs to table {$index->table}, not to {$table->name}."
+            );
+        }
 
-        return $sql;
+        return sprintf(
+            '%sINDEX %s (%s)',
+            $index->unique ? 'UNIQUE ' : '',
+            $this->dialect->quoteIdentifier($index->name),
+            implode(', ', array_map(fn (string $column) => $this->dialect->quoteIdentifier($column), $index->columns))
+        );
     }
 
     protected function renderAlter(Table $component): string
@@ -75,7 +101,7 @@ class TableRenderer implements ComponentRenderer
             $this->dialect->quoteIdentifier($this->dialect->resolveTableName($component->name))
         );
         $operations = array_map(
-            fn (array $operation) => $this->renderAlterOperation($operation),
+            fn (array $operation) => $this->renderAlterOperation($component, $operation),
             $component->alterOperations
         );
 
@@ -87,7 +113,7 @@ class TableRenderer implements ComponentRenderer
      *
      * @param AlterOperation $operation
      */
-    protected function renderAlterOperation(array $operation): string
+    protected function renderAlterOperation(Table $table, array $operation): string
     {
         return match ($operation['type']) {
             'ADD COLUMN' => sprintf('ADD COLUMN %s', $this->dialect->renderColumn($operation['column'])),
@@ -104,7 +130,7 @@ class TableRenderer implements ComponentRenderer
             ),
             'ADD CONSTRAINT' => sprintf('ADD %s', $this->dialect->renderExpression($operation['constraint'])),
             'DROP CONSTRAINT' => sprintf('DROP CONSTRAINT %s', $this->dialect->quoteIdentifier($operation['name'])),
-            'ADD INDEX' => sprintf('ADD %s', $this->dialect->renderIndex($operation['index'])),
+            'ADD INDEX' => sprintf('ADD %s', $this->renderIndexDefinition($table, $operation['index'])),
             default => throw new InvalidArgumentException('Unsupported ALTER TABLE operation: ' . $operation['type']),
         };
     }

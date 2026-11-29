@@ -81,6 +81,7 @@ Selected gates:
 | `INSERT ... ON CONFLICT (...) DO NOTHING` | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `onConflictWhere()` | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `RETURNING` on INSERT/UPDATE/DELETE | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Index inside `CREATE TABLE` / `ALTER TABLE` | ✅ | ❌ | ❌ | ✅ | ✅ |
 | `UPDATE ... FROM` (multi-table) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `DELETE ... USING` (multi-table) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `MERGE` (SQL:2003) | ✅ | ❌ | ✅ | ❌ | ❌ |
