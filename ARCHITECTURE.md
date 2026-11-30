@@ -1,0 +1,82 @@
+# Architecture
+
+Why `rak200/sql-builder` is shaped the way it is. The reference for *what* each class does is
+[`docs/`](docs/README.md); this is the half a consumer needs in order to judge whether the library
+fits, and to understand the choices that are visible from outside it.
+
+## Builders hold state, dialects render
+
+**A builder never writes SQL.** `Select`, `Table`, `Expr` and the rest carry state, validate it,
+and offer the fluent methods that change it. A `Dialect` turns that state into SQL. That split is
+what keeps one builder portable across engines: a difference between MariaDB and PostgreSQL is a
+change in a dialect, never a branch in a builder.
+
+**State is public to read and private to write.** Builder properties use PHP 8.4's asymmetric
+visibility: `public private(set)` for state the fluent methods change, and `public readonly` for
+value objects fixed at construction. A renderer, in this library or in a consumer's dialect, reads
+`$component->columns` directly, while a caller still goes through the methods that validate.
+
+**`__toString()` renders in the default dialect, and `toSql(Dialect)` renders in any.** The default
+is a process-wide singleton, `Dialect::default()`, so casting a builder to a string needs no setup.
+Targeting an engine is opt-in and per call, and `Dialect::fromDsn()` picks the dialect from the
+same DSN that PDO connects with.
+
+## One renderer per component, composed by the dialect
+
+**Every renderable component has a renderer class of its own.** `DefaultDialect` composes them
+through one protected accessor each, and a dialect for another engine overrides only the accessors
+whose component renders differently there. MariaDB swaps twelve of the thirty-seven, and PostgreSQL
+swaps five. [`docs/renderers.md`](docs/renderers.md) lists them.
+
+**A renderer renders nested parts through its dialect, never through another renderer**, and
+`renderExpression()` sends any expression to its renderer by type. A statement therefore renders in
+one dialect however deep it nests, and a subclass of a dialect keeps control of every part it
+overrides. The default dialect's `__clone()` drops its cached renderers for the same reason:
+`withBinder()` returns a clone, and the clone's renderers must belong to it.
+
+## Three ways a dialect deviates
+
+- **It refuses.** A feature the engine lacks raises `UnsupportedFeatureException` at render time,
+  not when the builder method is called, because a builder does not know which dialect will render
+  it. PostgreSQL refuses `ON DUPLICATE KEY UPDATE`, and MariaDB refuses MERGE.
+- **It changes a primitive.** Quoting belongs to the dialect, not to a renderer: `quoteIdentifier()`
+  and `quoteValue()` are overridden on the dialect, and every renderer that calls them follows.
+- **It simulates.** MariaDB has no schema namespace inside a database, because `SCHEMA` there is a
+  `DATABASE`. Its dialect flattens `schema.table` to `schema_table` through `resolveTableName()` and
+  `resolveColumnReference()`, and refuses the schema DDL that would create, drop or rename a
+  database. UUIDs are simulated too: stored as `BINARY(16)`, and converted at the value and
+  projection boundaries.
+
+**A version is a dialect too.** `MariaDb105Dialect` accepts `RETURNING` through renderers of its
+own, and `Postgres15Dialect` accepts MERGE and `NULLS [NOT] DISTINCT` by putting back the default
+renderers its parent swapped out. `fromDsn()` reads the version from the DSN's query string, and it
+falls back to the closest dialect rather than refusing a DSN it does not recognise.
+
+## Prepared statements bind through a clone
+
+**`prepare()` renders through a clone of the dialect with a binder attached**, so the default
+singleton is never mutated, and values become placeholders instead of inlined literals. How a
+placeholder is reused follows what each engine accepts. A named placeholder is reused on every
+dialect, and a repeated positional key is one `$N` on PostgreSQL, while on MariaDB and the default
+dialect every occurrence is a fresh `?` with its value repeated. [`docs/prepared-statements.md`](docs/prepared-statements.md)
+has the table.
+
+## A builder renders one statement
+
+**A table renders as a single statement, its indexes included.** Inside `CREATE TABLE` and
+`ALTER TABLE ... ADD`, an index is `[UNIQUE] INDEX name (columns)`, which MariaDB accepts.
+PostgreSQL has no such syntax, so its dialect refuses an index there and points at
+`Index::create()`, which renders the index as a statement of its own.
+
+## A value is quoted or refused
+
+**An inlined value is quoted only if the dialect knows what it is**: null, a bool, an int, a float,
+a string or a `Stringable`. Anything else raises `InvalidArgumentException` naming its type, because
+casting it to a string either fails or produces a literal that means something else, such as
+`'Array'`.
+
+## Dependencies
+
+**`rak200/collections`** provides the typed `Vector` the builders keep their lists in, and
+**`rak200/utils`** the string helpers the renderers assemble SQL with. `ExpressionInterface` extends
+PHP's own `Stringable`, which is the whole of what an expression has to be.

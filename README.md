@@ -1,5 +1,16 @@
 # sql-builder
 
+[![CI](https://github.com/rak200/sql-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/rak200/sql-builder/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/rak200/sql-builder/graph/badge.svg)](https://codecov.io/gh/rak200/sql-builder)
+[![Mutation testing](https://img.shields.io/badge/Infection-min%20covered%20MSI%20100%25-brightgreen?logo=php&logoColor=white)](infection.json5.dist)
+[![Latest tag](https://img.shields.io/github/v/tag/rak200/sql-builder?sort=semver)](https://github.com/rak200/sql-builder/tags)
+[![PHP](https://img.shields.io/badge/php-8.4%2B-777bb4?logo=php&logoColor=white)](https://www.php.net/)
+[![PHPStan](https://img.shields.io/badge/PHPStan-level%20max-brightgreen?logo=php&logoColor=white)](https://phpstan.org/)
+[![Code style](https://img.shields.io/badge/code%20style-PHP--CS--Fixer-blue?logo=php&logoColor=white)](.php-cs-fixer.dist.php)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![SemVer](https://img.shields.io/badge/semver-2.0.0-blue)](https://semver.org/spec/v2.0.0.html)
+[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange)](CHANGELOG.md)
+
 Fluent SQL query and schema builder for PHP 8.4+. No ORM — generates SQL strings via a type-safe, chainable API.
 
 ## Contents
@@ -458,7 +469,7 @@ Use `Expr::col()` for SELECT projections (supports an alias), `Expr::ref()` for 
 
 ## Status & Roadmap
 
-Current version: **0.13.0** — early development, **unstable**. The API may still break between `0.x` releases and the library is not yet recommended for production use.
+Early development, **unstable**. The API may still break between `0.x` releases, and the library is not yet recommended for production use. The current version is the *Latest tag* badge above, and [CHANGELOG.md](CHANGELOG.md) records what each release changed.
 
 ### What works today
 
@@ -469,20 +480,13 @@ Current version: **0.13.0** — early development, **unstable**. The API may sti
 - **Parameter binding:** opt-in `prepare(Dialect): PreparedStatement` on every DML builder. `Expr::param(int|string, mixed)` declares positional (`?` / `$N`) or named (`:name`) placeholders; existing `Expression\Value` instances auto-convert in bind mode. Postgres reuses `$N` natively for repeated keys; MariaDB/MySQL duplicates values per `?` occurrence; named placeholders are reusable on both via PDO emulation.
 - **UUID columns:** `DataType::Uuid` for DDL plus `Expr::uuid(value)` / `Expr::uuidColumn(name)` for DML. PostgreSQL gets the native `UUID` type with `::uuid` casts on literals/parameters where the type can't be inferred; MariaDB stores as `BINARY(16)` with transparent `UUID_TO_BIN(...)` / `BIN_TO_UUID(...)` wrapping at value and projection boundaries — same pattern as the schema simulation.
 - **Dialects:** abstract `Dialect` base with a permissive `DefaultDialect`, vendor dialects (`MariaDbDialect` / `MariaDb105Dialect`, `PostgresDialect` / `Postgres15Dialect`), one renderer class per component, runtime selection via `Dialect::fromDsn()`, opt-in per-call rendering via `toSql(Dialect)`. Vendor-specific feature gates (e.g. PostgreSQL rejects `ON DUPLICATE KEY UPDATE`, MariaDB <10.5 rejects `RETURNING`) raise `UnsupportedFeatureException`.
-- **Tests:** PHPUnit 13 unit suite under `tests/Unit/`; run with `composer test`.
+- **Tests:** PHPUnit 13, with every test class naming what it covers. `composer test` runs the suite, and `composer coverage` and `composer mutation` hold its two floors.
 
 [↑ Back to top](#)
 
 ## Versioning
 
-Follows [Semantic Versioning](https://semver.org).
-
-When releasing a new version:
-1. Update `"version"` in `composer.json`
-2. Update `CHANGELOG.md`: add a new `## [x.y.z] - YYYY-MM-DD` section with `### Added / Changed / Fixed / Removed` entries and a comparison link at the bottom
-3. Update the version reference in this README
-4. Commit and push
-5. Create and push a git tag matching the version: `git tag x.y.z && git push origin x.y.z`
+Follows [Semantic Versioning](https://semver.org). A version is never typed: `release-please` derives it from the Conventional Commit titles merged since the last tag and opens a Release PR, and merging that pull request tags the release and writes [CHANGELOG.md](CHANGELOG.md).
 
 [↑ Back to top](#)
 

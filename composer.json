@@ -1,7 +1,6 @@
 {
   "name": "rak200/sql-builder",
   "description": "Fluent SQL query and schema builder for PHP 8.4+",
-  "version": "0.13.0",
   "type": "library",
   "license": "MIT",
   "authors": [
@@ -28,6 +27,10 @@
     {
       "type": "vcs",
       "url": "https://github.com/rak200/caster"
+    },
+    {
+      "type": "vcs",
+      "url": "https://github.com/rak200/coding-standard-php"
     }
   ],
   "autoload": {
@@ -41,9 +44,33 @@
     }
   },
   "require-dev": {
-    "phpunit/phpunit": "^13.1"
+    "rak200/coding-standard-php": "^0.8.0"
   },
   "scripts": {
-    "test": "phpunit"
+    "lint": "php-cs-fixer fix --dry-run --diff",
+    "fix": "php-cs-fixer fix",
+    "analyse": "phpstan analyse --memory-limit=512M",
+    "test": "phpunit",
+    "coverage": "coverage-floor",
+    "scan": "rak200-scan",
+    "mutation": [
+      "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=coverage",
+      "infection --threads=max"
+    ]
+  },
+  "scripts-descriptions": {
+    "lint": "Formatting, check-only",
+    "fix": "Formatting, applied — the only local-only verb",
+    "analyse": "Static analysis",
+    "test": "The suite",
+    "coverage": "The coverage floor, from .coverage-floor",
+    "scan": "The security scanner, from Layer 2 (semgrep itself is installed outside Composer)",
+    "mutation": "The mutation floor; CI narrows it to the changed lines on a pull request"
+  },
+  "config": {
+    "allow-plugins": {
+      "infection/extension-installer": true
+    }
   }
 }
