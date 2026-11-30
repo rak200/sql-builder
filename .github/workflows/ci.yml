@@ -30,6 +30,6 @@ jobs:
   # The job MUST be named `ci` and the reusable workflow's last job `gate`: together
   # they publish the required check `ci / gate`. Pin an exact tag, never a moving alias.
   ci:
-    uses: rak200/.github/.github/workflows/php.yml@2.20.0
+    uses: rak200/.github/.github/workflows/php.yml@d9be74af7d9e4d5ca44467a80182251272079d7f
     with:
       php-versions: '["8.4", "8.5"]'
