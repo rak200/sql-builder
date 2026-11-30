@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
+use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\CaseWhen;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\CaseExpressionRenderer;
@@ -84,5 +85,13 @@ final class CaseExpressionTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         Expression::case()->when('not an expression', 1);
+    }
+
+    public function testASearchedCaseRefusesAConditionThatIsNotAnExpression(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Searched CASE WHEN requires an ExpressionInterface condition; got string.');
+
+        Expr::case()->when('a', 1);
     }
 }

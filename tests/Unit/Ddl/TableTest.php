@@ -8,6 +8,8 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Rak200\Collections\Vector;
+use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Index;
@@ -17,6 +19,7 @@ use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
+use ReflectionProperty;
 
 /**
  * @internal
@@ -275,5 +278,108 @@ final class TableTest extends TestCase
             'renderAlterOperation' => ['renderAlterOperation', [$table, ['type' => 'DROP COLUMN', 'name' => 'a']], 'DROP COLUMN `a`'],
             'renderDrop' => ['renderDrop', [Table::drop('t')->ifExists()], 'DROP TABLE IF EXISTS `t`'],
         ];
+    }
+
+    public function testCascadeClearsAnEarlierRestrict(): void
+    {
+        $component = Table::drop('t')->restrict()->cascade();
+
+        $this->assertSame('DROP TABLE `t` CASCADE', (string) $component);
+        $this->assertFalse($component->restrict);
+    }
+
+    public function testRestartIdentityClearsAnEarlierContinueIdentity(): void
+    {
+        $component = Table::truncate('t')->continueIdentity()->restartIdentity();
+
+        $this->assertSame('TRUNCATE TABLE `t` RESTART IDENTITY', (string) $component);
+        $this->assertFalse($component->continueIdentity);
+    }
+
+    public function testModifyColumnRefusesCreateMode(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('This method is only available in ALTER mode. Use Table::alter().');
+
+        Table::create('t')->modifyColumn(Column::create('a', DataType::Int));
+    }
+
+    public function testRenameColumnRefusesCreateMode(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('This method is only available in ALTER mode. Use Table::alter().');
+
+        Table::create('t')->renameColumn('a', 'b');
+    }
+
+    public function testRenameToRefusesCreateMode(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('This method is only available in ALTER mode. Use Table::alter().');
+
+        Table::create('t')->renameTo('u');
+    }
+
+    public function testDropConstraintRefusesCreateMode(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('This method is only available in ALTER mode. Use Table::alter().');
+
+        Table::create('t')->dropConstraint('c');
+    }
+
+    public function testAlterModeQueuesOperationsWithoutTouchingTheDefinition(): void
+    {
+        $table = Table::alter('t')
+            ->column(Column::create('a', DataType::Int))
+            ->index(Index::create('i')->columns(['a']))
+            ->constraint(UniqueKey::create('uq')->columns(['a']))
+        ;
+
+        $this->assertCount(0, $table->columns);
+        $this->assertCount(0, $table->indexes);
+        $this->assertCount(0, $table->constraints);
+        $this->assertCount(3, $table->alterOperations);
+    }
+
+    public function testTheConstructorKeepsTheVectorsItIsGiven(): void
+    {
+        $columns = Vector::of(Column::class);
+        $indexes = Vector::of(Index::class);
+        $constraints = Vector::of(ExpressionInterface::class);
+
+        $table = new Table('t', $columns, $indexes, $constraints);
+
+        $this->assertSame($columns, $table->columns);
+        $this->assertSame($indexes, $table->indexes);
+        $this->assertSame($constraints, $table->constraints);
+    }
+
+    public function testAnUnknownAlterOperationIsRefusedByName(): void
+    {
+        $renderer = new class(new DefaultDialect()) extends TableRenderer {
+            public function call(string $method, mixed ...$arguments): mixed
+            {
+                return $this->{$method}(...$arguments);
+            }
+        };
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unsupported ALTER TABLE operation: BOGUS');
+
+        $renderer->call('renderAlterOperation', Table::alter('t'), ['type' => 'BOGUS']);
+    }
+
+    public function testAnUnknownModeIsRefused(): void
+    {
+        // The mode is set only by the builder's own static constructors, so an unknown one is
+        // forced in through reflection: the renderer must still refuse it by name.
+        $component = Table::create('t');
+        new ReflectionProperty($component, 'mode')->setValue($component, 'BOGUS');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unsupported table mode: BOGUS');
+
+        (string) $component;
     }
 }

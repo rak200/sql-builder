@@ -270,4 +270,14 @@ final class UpdateTest extends TestCase
             'renderReturning' => ['renderReturning', [$update], ' RETURNING `id`'],
         ];
     }
+
+    public function testALimitOfZeroIsAccepted(): void
+    {
+        $this->assertSame('UPDATE `t` SET `a` = 1 LIMIT 0', (string) Update::create()->table('t')->set('a', 1)->limit(0));
+    }
+
+    public function testEveryListRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('UPDATE "t" SET "a" = 1 FROM "o" ORDER BY "a" ASC RETURNING "id"', Update::create()->table('t')->set('a', 1)->from('o')->orderBy('a')->returning('id')->toSql(new PostgresDialect()));
+    }
 }

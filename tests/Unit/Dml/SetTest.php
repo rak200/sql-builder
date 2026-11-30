@@ -162,6 +162,23 @@ final class SetTest extends TestCase
         ];
     }
 
+    public function testALimitAndAnOffsetOfZeroAreAccepted(): void
+    {
+        $this->assertSame('(SELECT * FROM `a`) LIMIT 0 OFFSET 0', (string) Set::create(Select::create()->from('a'))->limit(0)->offset(0));
+    }
+
+    public function testAnOffsetRendersWithoutALimit(): void
+    {
+        $this->assertSame('(SELECT * FROM `a`) OFFSET 2', (string) Set::create(Select::create()->from('a'))->offset(2));
+    }
+
+    public function testTheFirstQueryIsRecordedWithoutAnOperator(): void
+    {
+        $query = Select::create()->from('a');
+
+        $this->assertSame([['type' => null, 'query' => $query]], Set::create($query)->operations);
+    }
+
     private function selectFrom(string $table): Select
     {
         return Select::create()->select('id')->from($table);

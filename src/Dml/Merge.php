@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dml;
 
-use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Reference\Table as TableReference;
@@ -127,10 +126,6 @@ final class Merge implements ExpressionInterface
      */
     public function whenNotMatchedInsert(array $columns, array $values, ?ExpressionInterface $predicate = null): static
     {
-        if (count($columns) !== count($values)) {
-            throw new InvalidArgumentException('MERGE INSERT: column and value lists must have equal length.');
-        }
-
         $this->clauses[] = new MergeClause(
             kind: 'insert',
             matched: false,

@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SchemaRenderer;
+use ReflectionProperty;
 
 /**
  * @internal
@@ -106,5 +107,26 @@ final class SchemaTest extends TestCase
     public function testToSqlRendersWithTheGivenDialect(): void
     {
         $this->assertSame('CREATE SCHEMA "app"', Schema::create('app')->toSql(new PostgresDialect()));
+    }
+
+    public function testCascadeClearsAnEarlierRestrict(): void
+    {
+        $component = Schema::drop('app')->restrict()->cascade();
+
+        $this->assertSame('DROP SCHEMA `app` CASCADE', (string) $component);
+        $this->assertFalse($component->restrict);
+    }
+
+    public function testAnUnknownModeIsRefused(): void
+    {
+        // The mode is set only by the builder's own static constructors, so an unknown one is
+        // forced in through reflection: the renderer must still refuse it by name.
+        $component = Schema::create('app');
+        new ReflectionProperty($component, 'mode')->setValue($component, 'BOGUS');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unsupported schema operation: BOGUS');
+
+        (string) $component;
     }
 }

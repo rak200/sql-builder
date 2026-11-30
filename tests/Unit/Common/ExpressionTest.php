@@ -295,4 +295,12 @@ final class ExpressionTest extends TestCase
         $this->assertSame('5', (string) $expr::normalized(5));
         $this->assertSame('((`a` + 1) + `b`)', (string) $expr::combined('a', 1, 'b'));
     }
+
+    public function testEachAggregateTakesTheAliasItIsGiven(): void
+    {
+        $this->assertSame('SUM(`amount`) AS `total`', (string) Expression::sum('amount', 'total'));
+        $this->assertSame('AVG(`rating`) AS `mean`', (string) Expression::avg('rating', 'mean'));
+        $this->assertSame('MAX(`price`) AS `top`', (string) Expression::max('price', 'top'));
+        $this->assertSame('MIN(`price`) AS `floor`', (string) Expression::min('price', 'floor'));
+    }
 }

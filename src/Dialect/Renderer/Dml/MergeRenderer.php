@@ -84,7 +84,8 @@ class MergeRenderer implements ComponentRenderer
 
     protected function renderInsertAction(MergeClause $clause): string
     {
-        if ($clause->insertColumns === [] && $clause->insertValues === []) {
+        // A clause holds its insert columns and values at equal length, so no values means no columns.
+        if ($clause->insertValues === []) {
             return 'INSERT DEFAULT VALUES';
         }
 

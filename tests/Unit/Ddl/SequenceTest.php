@@ -13,6 +13,7 @@ use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer;
+use ReflectionProperty;
 
 /**
  * @internal
@@ -154,5 +155,76 @@ final class SequenceTest extends TestCase
             'renderOptions' => ['renderOptions', [Sequence::create('s')->startWith(5)->incrementBy(2)->cache(10)], ' START WITH 5 INCREMENT BY 2 CACHE 10'],
             'renderRestart' => ['renderRestart', [Sequence::alter('s')->restart(9)], ' RESTART WITH 9'],
         ];
+    }
+
+    public function testMinValueClearsAnEarlierNoMinValue(): void
+    {
+        $component = Sequence::create('s')->noMinValue()->minValue(1);
+
+        $this->assertSame('CREATE SEQUENCE `s` MINVALUE 1', (string) $component);
+        $this->assertFalse($component->noMinValue);
+    }
+
+    public function testMaxValueClearsAnEarlierNoMaxValue(): void
+    {
+        $component = Sequence::create('s')->noMaxValue()->maxValue(9);
+
+        $this->assertSame('CREATE SEQUENCE `s` MAXVALUE 9', (string) $component);
+        $this->assertFalse($component->noMaxValue);
+    }
+
+    public function testCacheClearsAnEarlierNoCache(): void
+    {
+        $component = Sequence::create('s')->noCache()->cache(5);
+
+        $this->assertSame('CREATE SEQUENCE `s` CACHE 5', (string) $component);
+        $this->assertFalse($component->noCache);
+    }
+
+    public function testCycleRendersCycle(): void
+    {
+        $this->assertSame('CREATE SEQUENCE `s` CYCLE', (string) Sequence::create('s')->cycle());
+    }
+
+    public function testACacheOfOneIsAccepted(): void
+    {
+        $this->assertSame('CREATE SEQUENCE `s` CACHE 1', (string) Sequence::create('s')->cache(1));
+    }
+
+    public function testACacheBelowOneIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Sequence cache must be at least 1.');
+
+        Sequence::create('s')->cache(0);
+    }
+
+    public function testRestartWithAValueClearsAnEarlierBareRestart(): void
+    {
+        $component = Sequence::alter('s')->restart()->restart(5);
+
+        $this->assertSame('ALTER SEQUENCE `s` RESTART WITH 5', (string) $component);
+        $this->assertFalse($component->restartDefault);
+    }
+
+    public function testCascadeClearsAnEarlierRestrict(): void
+    {
+        $component = Sequence::drop('s')->restrict()->cascade();
+
+        $this->assertSame('DROP SEQUENCE `s` CASCADE', (string) $component);
+        $this->assertFalse($component->restrict);
+    }
+
+    public function testAnUnknownModeIsRefused(): void
+    {
+        // The mode is set only by the builder's own static constructors, so an unknown one is
+        // forced in through reflection: the renderer must still refuse it by name.
+        $component = Sequence::create('s');
+        new ReflectionProperty($component, 'mode')->setValue($component, 'BOGUS');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unsupported sequence mode: BOGUS');
+
+        (string) $component;
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dml;
 
+use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 
 /**
@@ -32,6 +33,8 @@ final class MergeClause
      * @param array<string, ExpressionInterface>   $updates
      * @param string[]                             $insertColumns
      * @param ExpressionInterface[]                $insertValues
+     *
+     * @throws InvalidArgumentException if the insert columns and values differ in count
      */
     public function __construct(
         /** The action: `update`, `delete`, `insert` or `nothing`. */
@@ -46,5 +49,9 @@ final class MergeClause
         public readonly array $insertColumns = [],
         /** The values of an `insert` branch, in the order of its columns. */
         public readonly array $insertValues = [],
-    ) {}
+    ) {
+        if (count($insertColumns) !== count($insertValues)) {
+            throw new InvalidArgumentException('MERGE INSERT: column and value lists must have equal length.');
+        }
+    }
 }

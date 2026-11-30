@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Common\Expression\Value;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer;
@@ -202,5 +203,60 @@ final class MergeTest extends TestCase
             'renderInsertAction' => ['renderInsertAction', [$merge->clauses[1]], 'INSERT (`a`) VALUES (`s`.`a`)'],
             'renderReturning' => ['renderReturning', [$merge], ' RETURNING `a`'],
         ];
+    }
+
+    public function testAnInsertBranchKeepsItsColumnsAndValuesAsLists(): void
+    {
+        $merge = Merge::create()->into('t')->using('s')->on(Expr::raw('TRUE'))
+            ->whenNotMatchedInsert(['k' => 'a', 'l' => 'b'], ['x' => Expr::ref('s.a'), 'y' => 2])
+        ;
+
+        $this->assertSame(['a', 'b'], $merge->clauses[0]->insertColumns);
+        $this->assertSame([0, 1], array_keys($merge->clauses[0]->insertValues));
+        $this->assertInstanceOf(Value::class, $merge->clauses[0]->insertValues[1]);
+        $this->assertSame('2', (string) $merge->clauses[0]->insertValues[1]);
+    }
+
+    public function testEveryAssignmentOfAnUpdateBranchRenders(): void
+    {
+        $sql = (string) Merge::create()->into('t')->using('s')->on(Expr::raw('TRUE'))->whenMatchedUpdate(['a' => 1, 'b' => 2]);
+
+        $this->assertSame('MERGE INTO `t` USING `s` ON TRUE WHEN MATCHED THEN UPDATE SET `a` = 1, `b` = 2', $sql);
+    }
+
+    public function testInsertValuesAndReturningRenderWithTheGivenDialect(): void
+    {
+        $sql = Merge::create()->into('t')->using('s')->on(Expr::raw('TRUE'))
+            ->whenNotMatchedInsert(['a'], [Expr::ref('s.a')])
+            ->returning('a')
+            ->toSql(new Postgres15Dialect())
+        ;
+
+        $this->assertSame('MERGE INTO "t" USING "s" ON TRUE WHEN NOT MATCHED THEN INSERT ("a") VALUES ("s"."a") RETURNING "a"', $sql);
+    }
+
+    public function testAClauseRefusesInsertListsOfDifferentLengths(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('MERGE INSERT: column and value lists must have equal length.');
+
+        new MergeClause('insert', false, insertColumns: ['a', 'b'], insertValues: [Expr::ref('s.a')]);
+    }
+
+    public function testAnUnknownClauseKindIsRefusedByName(): void
+    {
+        $renderer = new class(new DefaultDialect()) extends MergeRenderer {
+            public function call(string $method, mixed ...$arguments): mixed
+            {
+                return $this->{$method}(...$arguments);
+            }
+        };
+        $kind = 'bogus';
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown MERGE clause kind: bogus');
+
+        // @phpstan-ignore argument.type (an unknown kind is exactly what the arm refuses)
+        $renderer->call('renderClause', new MergeClause($kind, true));
     }
 }

@@ -207,4 +207,14 @@ final class DeleteTest extends TestCase
             'renderReturning' => ['renderReturning', [$delete], ' RETURNING `id`'],
         ];
     }
+
+    public function testALimitOfZeroIsAccepted(): void
+    {
+        $this->assertSame('DELETE FROM `t` LIMIT 0', (string) Delete::create()->from('t')->limit(0));
+    }
+
+    public function testEveryListRendersWithTheGivenDialect(): void
+    {
+        $this->assertSame('DELETE FROM "t" USING "o" ORDER BY "a" ASC RETURNING "id"', Delete::create()->from('t')->using('o')->orderBy('a')->returning('id')->toSql(new PostgresDialect()));
+    }
 }

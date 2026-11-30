@@ -77,4 +77,9 @@ final class ForeignKeyTest extends TestCase
         $this->assertStringContainsString('(`a_id`, `b_id`)', $sql);
         $this->assertStringContainsString('REFERENCES `parents` (`a`, `b`)', $sql);
     }
+
+    public function testOnDeleteFollowsTheReference(): void
+    {
+        $this->assertSame('CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `r` (`id`) ON DELETE CASCADE', (string) ForeignKey::create('fk')->columns(['a'])->references('r', ['id'])->onDelete(ForeignKeyAction::CASCADE));
+    }
 }

@@ -129,4 +129,25 @@ final class JoinTest extends TestCase
 
         (string) new Join(JoinType::INNER, Select::create()->from('x'), 'r')->lateral()->using('id');
     }
+
+    public function testANaturalJoinWithAnEmptyUsingListIsRefusedForTheEmptyList(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('USING must have at least one column.');
+
+        (string) new Join(JoinType::INNER, 'b')->natural()->using();
+    }
+
+    public function testACrossJoinWithAnEmptyUsingListIsRefusedForTheEmptyList(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('USING must have at least one column.');
+
+        (string) new Join(JoinType::CROSS, 'b')->using();
+    }
+
+    public function testUsingRendersEachColumnWithTheGivenDialect(): void
+    {
+        $this->assertSame('INNER JOIN "b" USING ("id")', new Join(JoinType::INNER, 'b')->using('id')->toSql(new PostgresDialect()));
+    }
 }

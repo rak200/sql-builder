@@ -155,4 +155,12 @@ final class DropTruncateDialectTest extends TestCase
         $sql = Table::truncate('reporting.events')->toSql(new MariaDbDialect());
         $this->assertSame('TRUNCATE TABLE `reporting_events`', $sql);
     }
+
+    public function testMariaDbTruncateRefusesIdentityOptionsAndSaysWhy(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('MariaDB TRUNCATE TABLE does not support RESTART IDENTITY / CONTINUE IDENTITY; AUTO_INCREMENT is always reset by TRUNCATE.');
+
+        Table::truncate('t')->restartIdentity()->toSql(new MariaDbDialect());
+    }
 }

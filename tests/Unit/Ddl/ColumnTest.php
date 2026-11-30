@@ -79,4 +79,9 @@ final class ColumnTest extends TestCase
     {
         $this->assertSame('`b` BIGINT NULL', (string) Column::create('a', DataType::Int)->name('b')->type(DataType::BigInt));
     }
+
+    public function testNullableWithoutAnArgumentMakesTheColumnNullableAgain(): void
+    {
+        $this->assertSame('`a` INT NULL', (string) Column::create('a', DataType::Int)->nullable(false)->nullable());
+    }
 }

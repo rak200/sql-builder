@@ -31,7 +31,7 @@ class SetRenderer implements ComponentRenderer
         $sql .= $this->renderOrderBy($component);
         $sql .= $this->renderLimitOffset($component);
 
-        return trim($sql);
+        return $sql;
     }
 
     protected function renderOperations(Set $component): string
@@ -62,11 +62,7 @@ class SetRenderer implements ComponentRenderer
 
     protected function renderLimitOffset(Set $component): string
     {
-        $sql = '';
-
-        if ($component->limit !== null) {
-            $sql .= ' LIMIT ' . $component->limit;
-        }
+        $sql = $component->limit !== null ? ' LIMIT ' . $component->limit : '';
 
         if ($component->offset !== null) {
             $sql .= ' OFFSET ' . $component->offset;

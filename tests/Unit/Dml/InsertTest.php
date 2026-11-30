@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
@@ -275,5 +276,28 @@ final class InsertTest extends TestCase
             'renderOnDuplicateKeyUpdate' => ['renderOnDuplicateKeyUpdate', [$insert], ' ON DUPLICATE KEY UPDATE `a` = VALUES(a)'],
             'renderReturning' => ['renderReturning', [$insert], ' RETURNING `id`'],
         ];
+    }
+
+    public function testRowsAndReturningRenderWithTheGivenDialect(): void
+    {
+        $this->assertSame('INSERT INTO "t" ("a") VALUES ("x"."y") RETURNING "id"', Insert::create()->into('t')->columns('a')->values(Expression::ref('x.y'))->returning('id')->toSql(new PostgresDialect()));
+    }
+
+    public function testOnConflictWhereFiltersTheUpdate(): void
+    {
+        $this->assertSame('INSERT INTO `t` (`a`) VALUES (1) ON CONFLICT (`a`) DO UPDATE SET `a` = 1 WHERE TRUE', (string) Insert::create()->into('t')->columns('a')->values(1)->onConflict('a')->doUpdate(['a' => Expression::raw('1')])->onConflictWhere(Expression::raw('TRUE')));
+    }
+
+    public function testConflictColumnsAreKeptAsAList(): void
+    {
+        $this->assertSame(['a', 'b'], Insert::create()->into('t')->onConflict(['k' => 'a', 'l' => 'b'])->conflictColumns);
+    }
+
+    public function testOnConflictWhereBeforeAResolutionIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('onConflictWhere() applies only to doUpdate() resolutions.');
+
+        Insert::create()->into('t')->onConflict('a')->onConflictWhere(Expression::raw('TRUE'));
     }
 }

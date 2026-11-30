@@ -61,4 +61,24 @@ final class DsnParserTest extends TestCase
         $this->assertInstanceOf(DefaultDialect::class, Dialect::fromDsn('sqlite://file.db'));
         $this->assertInstanceOf(DefaultDialect::class, Dialect::fromDsn('not-a-dsn'));
     }
+
+    public function testPostgresqlIsAPostgresScheme(): void
+    {
+        $this->assertInstanceOf(PostgresDialect::class, Dialect::fromDsn('postgresql://h/db'));
+    }
+
+    public function testTheSchemeIsReadWithoutRegardToCase(): void
+    {
+        $this->assertInstanceOf(PostgresDialect::class, Dialect::fromDsn('PGSQL://h/db'));
+    }
+
+    public function testOnlyALeadingSchemeCounts(): void
+    {
+        $this->assertSame(DefaultDialect::class, Dialect::fromDsn('x.mysql://h')::class);
+    }
+
+    public function testTheVersionIsReadFromTheQueryStringOnly(): void
+    {
+        $this->assertSame(MariaDbDialect::class, Dialect::fromDsn('mariadb://h/db&version=10.5')::class);
+    }
 }

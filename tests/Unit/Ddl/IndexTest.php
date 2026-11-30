@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -11,6 +12,7 @@ use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer;
+use ReflectionProperty;
 
 /**
  * @internal
@@ -77,5 +79,18 @@ final class IndexTest extends TestCase
         return [
             'renderCreate' => ['renderCreate', [Index::create('i')->table('t')->columns(['a'])->unique()], 'CREATE UNIQUE INDEX `i` ON `t` (`a`)'],
         ];
+    }
+
+    public function testAnUnknownModeIsRefused(): void
+    {
+        // The mode is set only by the builder's own static constructors, so an unknown one is
+        // forced in through reflection: the renderer must still refuse it by name.
+        $component = Index::create('i');
+        new ReflectionProperty($component, 'mode')->setValue($component, 'BOGUS');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unsupported index mode: BOGUS');
+
+        (string) $component;
     }
 }

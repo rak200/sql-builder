@@ -14,6 +14,7 @@ use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ViewRenderer;
 use Rak200\SqlBuilder\Dml\Select;
+use ReflectionProperty;
 
 /**
  * @internal
@@ -145,6 +146,27 @@ final class ViewTest extends TestCase
             'renderColumnList' => ['renderColumnList', [$view], ' (`a`)'],
             'renderCheckOption' => ['renderCheckOption', [$view], ' WITH LOCAL CHECK OPTION'],
         ];
+    }
+
+    public function testCascadeClearsAnEarlierRestrict(): void
+    {
+        $component = View::drop('v')->restrict()->cascade();
+
+        $this->assertSame('DROP VIEW `v` CASCADE', (string) $component);
+        $this->assertFalse($component->restrict);
+    }
+
+    public function testAnUnknownModeIsRefused(): void
+    {
+        // The mode is set only by the builder's own static constructors, so an unknown one is
+        // forced in through reflection: the renderer must still refuse it by name.
+        $component = View::create('v');
+        new ReflectionProperty($component, 'mode')->setValue($component, 'BOGUS');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unsupported view mode: BOGUS');
+
+        (string) $component;
     }
 
     private function someSelect(): Select

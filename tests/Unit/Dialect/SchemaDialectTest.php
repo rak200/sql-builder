@@ -252,4 +252,28 @@ final class SchemaDialectTest extends TestCase
         $sql = Sequence::create('reporting.id_seq')->toSql(new MariaDbDialect());
         $this->assertSame('CREATE SEQUENCE `reporting_id_seq`', $sql);
     }
+
+    public function testMariaDbRefusesCreateSchemaAndSaysWhy(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('MariaDB has no first-class schemas; this dialect simulates them as table-name prefixes. CREATE SCHEMA would either be a no-op or modify the database — neither is desired. Create tables with a `schema.table` name and the prefix will be applied automatically.');
+
+        Schema::create('app')->toSql(new MariaDbDialect());
+    }
+
+    public function testMariaDbRefusesDropSchemaAndSaysWhy(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('MariaDB has no first-class schemas; this dialect simulates them as table-name prefixes. DROP SCHEMA cannot be expressed without dropping the database itself. Drop the individual `schema_table` tables instead.');
+
+        Schema::drop('app')->toSql(new MariaDbDialect());
+    }
+
+    public function testMariaDbRefusesAlterSchemaAndSaysWhy(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('MariaDB has no first-class schemas; this dialect simulates them as table-name prefixes. ALTER SCHEMA ... RENAME TO is not expressible — rename each `oldschema_table` to `newschema_table` individually via ALTER TABLE.');
+
+        Schema::alter('app')->renameTo('b')->toSql(new MariaDbDialect());
+    }
 }

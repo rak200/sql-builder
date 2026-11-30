@@ -303,4 +303,14 @@ final class SelectTest extends TestCase
             'renderLimitOffset' => ['renderLimitOffset', [$select], ' LIMIT 5 OFFSET 10'],
         ];
     }
+
+    public function testALimitAndAnOffsetOfZeroAreAccepted(): void
+    {
+        $this->assertSame('SELECT * FROM `t` LIMIT 0 OFFSET 0', (string) Select::create()->from('t')->limit(0)->offset(0));
+    }
+
+    public function testTheStatementIsTrimmed(): void
+    {
+        $this->assertSame('SELECT 1', (string) Select::create()->select(Expression::raw('1 ')));
+    }
 }

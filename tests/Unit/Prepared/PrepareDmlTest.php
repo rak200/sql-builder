@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Enum\Operator\Math as ArithmeticOperator;
+use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\Param;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
@@ -306,5 +307,13 @@ final class PrepareDmlTest extends TestCase
 
         $this->assertSame('SELECT * FROM `t` WHERE (`id` = :id)', $stmt->sql);
         $this->assertSame(['id' => 99], $stmt->parameters);
+    }
+
+    public function testAParameterOutsidePrepareIsRefusedWithTheWayOut(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('ParameterExpression can only be rendered through prepare(); use Expression::val() or inline scalars for __toString().');
+
+        (string) Expr::param('id');
     }
 }

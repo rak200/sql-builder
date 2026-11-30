@@ -264,4 +264,18 @@ final class MariaDbDialectTest extends TestCase
         $this->assertSame('users', $dialect->resolveTableName('users'));
         $this->assertSame('reporting_events', $dialect->resolveTableName('reporting.events'));
     }
+
+    public function testAPlainInsertRendersOnTheBaseDialect(): void
+    {
+        $this->assertSame('INSERT INTO `t` (`a`) VALUES (1)', Insert::create()->into('t')->columns('a')->values(1)->toSql(new MariaDbDialect()));
+    }
+
+    public function testReturningFlattensSchemaPrefixesOnMariaDb105(): void
+    {
+        $dialect = new MariaDb105Dialect();
+
+        $this->assertSame('DELETE FROM `t` RETURNING `rep_ev`.`id`', Delete::create()->from('t')->returning('rep.ev.id')->toSql($dialect));
+        $this->assertSame('INSERT INTO `t` (`a`) VALUES (1) RETURNING `rep_ev`.`id`', Insert::create()->into('t')->columns('a')->values(1)->returning('rep.ev.id')->toSql($dialect));
+        $this->assertSame('UPDATE `t` SET `a` = 1 RETURNING `rep_ev`.`id`', Update::create()->table('t')->set('a', 1)->returning('rep.ev.id')->toSql($dialect));
+    }
 }
