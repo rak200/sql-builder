@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0](https://github.com/rak200/sql-builder/compare/0.13.0...0.14.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* a table's indexes render inside its statement, and PostgreSQL refuses them ([#12](https://github.com/rak200/sql-builder/issues/12))
+* clear the analyser's 76 type errors and the two bugs they pointed at ([#6](https://github.com/rak200/sql-builder/issues/6))
+* **deps:** move to rak200/utils 4 and collections 0.8, with each join still dropping blanks
+
+### Bug Fixes
+
+* a table's indexes render inside its statement, and PostgreSQL refuses them ([#12](https://github.com/rak200/sql-builder/issues/12)) ([07cce87](https://github.com/rak200/sql-builder/commit/07cce87a65b5ec3b4d7809a2246949b3edcdec5b))
+* build vectors with Vector::of, the only way collections has allowed since 0.5.0 ([03d0a6b](https://github.com/rak200/sql-builder/commit/03d0a6b4f8620947e8876029d93e7afe5f7f7e06))
+* build vectors with Vector::of, the only way collections has allowed since 0.5.0 ([4485623](https://github.com/rak200/sql-builder/commit/4485623bd9f286bf1a259d36f2c174ee657d351f))
+* clear the analyser's 76 type errors and the two bugs they pointed at ([#6](https://github.com/rak200/sql-builder/issues/6)) ([4f73d4f](https://github.com/rak200/sql-builder/commit/4f73d4f4977108a06c83cadd880e0b852bc4a873))
+* **deps:** move to rak200/utils 4 and collections 0.8, with each join still dropping blanks ([2c11961](https://github.com/rak200/sql-builder/commit/2c1196113842dcdaaa5e4a2f2d4d0745622579cc))
+
 ## [0.13.0] - 2026-05-24
 
 ### Added
