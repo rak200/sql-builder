@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0](https://github.com/rak200/sql-builder/compare/0.14.1...0.15.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* PostgreSQL emits the placeholders PDO binds, and PostgresBinder is removed ([#32](https://github.com/rak200/sql-builder/issues/32))
+
+### Bug Fixes
+
+* identifier quoting doubles the quote character instead of collapsing it ([#26](https://github.com/rak200/sql-builder/issues/26)) ([f8d0b49](https://github.com/rak200/sql-builder/commit/f8d0b49cd4b7ffa28fcc3219f6d40e9cd67f235e))
+* PostgreSQL emits the placeholders PDO binds, and PostgresBinder is removed ([#32](https://github.com/rak200/sql-builder/issues/32)) ([6c9fbe7](https://github.com/rak200/sql-builder/commit/6c9fbe7d92a920bde9b8902223e965ddd57bcee9))
+
 ## [0.14.1](https://github.com/rak200/sql-builder/compare/0.14.0...0.14.1) (2026-11-30)
 
 
