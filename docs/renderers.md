@@ -110,19 +110,24 @@ Each extends the default renderer of the same name and changes only what its eng
 | `BinaryExpressionRenderer` | spells `IS NOT DISTINCT FROM` as `a <=> b`, and `IS DISTINCT FROM` as `NOT (a <=> b)` |
 | `ColumnRenderer` | stores `DataType::Uuid` as `BINARY(16)` |
 | `DeleteRenderer` | refuses `USING` and `RETURNING` |
+| `GroupingExpressionRenderer` | refuses `CUBE`, `GROUPING SETS`, and a `ROLLUP` that `WITH ROLLUP` cannot express |
 | `IndexRenderer` | renders `DROP INDEX name ON table`, and refuses `CASCADE` |
 | `InsertRenderer` | renders `onConflict()->doUpdate()` as `ON DUPLICATE KEY UPDATE`; refuses `doNothing()`, a conflict `WHERE` and `RETURNING` |
+| `JoinRenderer` | refuses a `LATERAL` join |
 | `MergeRenderer` | refuses MERGE, which neither MariaDB nor MySQL implements |
+| `OrderRenderer` | emulates `NULLS FIRST` / `NULLS LAST` with `expr IS NULL DESC` / `ASC` |
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is a database |
+| `SelectRenderer` | renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and refuses it beside `ORDER BY` |
 | `TableRenderer` | refuses TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | refuses `FROM` and `RETURNING` |
 | `UuidInputExpressionRenderer` | wraps the value in `UUID_TO_BIN()` |
 | `UuidOutputExpressionRenderer` | wraps the column in `BIN_TO_UUID()`, keeping its alias outside the call |
 
-`MariaDb105Dialect` swaps three of them for versions that accept `RETURNING`, which MariaDB has had
-since 10.5: `DeleteRenderer105`, `InsertRenderer105` and `UpdateRenderer105`. Each still refuses
-everything else its parent does.
+`MariaDb105Dialect` swaps three of them for 10.5 and later. `DeleteRenderer105` and
+`InsertRenderer105` accept `RETURNING`, which MariaDB has taken on those statements since 10.5.
+`UpdateRenderer105` still refuses it, because MariaDB rejects `RETURNING` on UPDATE through 11.8.
+Each refuses everything else its parent does.
 
 ### PostgreSQL
 

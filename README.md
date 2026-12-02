@@ -169,7 +169,7 @@ Select::create()
     ->groupBy(Expr::groupingSets(['region', 'product'], ['region'], []));
 ```
 
-Pass arrays to `groupingSets()` to declare tuples; `[]` emits the SQL grand-total grouping `()`.
+Pass arrays to `groupingSets()` to declare tuples; `[]` emits the SQL grand-total grouping `()`. MariaDB has only `WITH ROLLUP`: its dialects render a `GROUP BY` that is one `ROLLUP` that way and refuse `CUBE` and `GROUPING SETS`.
 
 ### `LATERAL` joins
 
@@ -190,7 +190,7 @@ Select::create()
 // SELECT ... FROM `users` AS `u` INNER JOIN LATERAL (SELECT ...) AS `recent` ON TRUE
 ```
 
-`Select` also exposes `leftLateralJoin()` and `crossLateralJoin()`. The subquery on the right of a `LATERAL` join may reference columns from earlier `FROM` items.
+`Select` also exposes `leftLateralJoin()` and `crossLateralJoin()`. The subquery on the right of a `LATERAL` join may reference columns from earlier `FROM` items. MariaDB has no lateral join, and its dialects refuse one.
 
 ### Set operations (UNION, EXCEPT, INTERSECT)
 

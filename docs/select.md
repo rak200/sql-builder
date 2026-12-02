@@ -128,7 +128,7 @@ Select::create()
 // FROM `users` AS `u` INNER JOIN LATERAL (SELECT ...) AS `recent` ON TRUE
 ```
 
-Variants: `leftLateralJoin()`, `crossLateralJoin()` (no `ON` needed). Supported on PostgreSQL and MariaDB 10.2+.
+Variants: `leftLateralJoin()`, `crossLateralJoin()` (no `ON` needed). Supported on PostgreSQL. MariaDB has no lateral join, so the MariaDB dialects refuse it with `UnsupportedFeatureException`.
 
 [↑ Back to top](#)
 
@@ -178,6 +178,8 @@ Select::create()
 
 You can mix plain columns and grouping extensions in one call: `->groupBy('region', Expr::rollup('product'))`.
 
+On MariaDB only `ROLLUP` has a form, `WITH ROLLUP`, which covers the whole clause. The MariaDB dialects render a `GROUP BY` that is one `ROLLUP` over plain expressions that way, and refuse everything else: a `ROLLUP` mixed with other items or beside `ORDER BY`, `CUBE`, and `GROUPING SETS`.
+
 [↑ Back to top](#)
 
 ## HAVING
@@ -205,7 +207,7 @@ Select::create()
 // ORDER BY `name` ASC, `created_at` DESC NULLS LAST
 ```
 
-`Direction` cases: `ASC`, `DESC`. `Nulls` cases: `FIRST`, `LAST` (optional).
+`Direction` cases: `ASC`, `DESC`. `Nulls` cases: `FIRST`, `LAST` (optional). MariaDB has no `NULLS` clause, so its dialects emulate it: `NULLS LAST` on `created_at` renders `` `created_at` IS NULL ASC, `created_at` DESC ``.
 
 Each call appends an `Order` (`Rak200\SqlBuilder\Common\Order`). Built directly, it takes the same three arguments, and `nullsFirst()` and `nullsLast()` set the NULL placement afterwards:
 

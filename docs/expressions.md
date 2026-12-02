@@ -232,7 +232,7 @@ Expr::groupingSets(['region', 'product'], ['region'], []);
 // GROUPING SETS ((`region`, `product`), (`region`), ())
 ```
 
-All three return an `Expression\Grouping`, whose `GroupingMode` (`Rollup`, `Cube` or `Sets`) names the extension. The `[]` in `groupingSets()` emits the grand-total grouping `()`. Use them inside `Select::groupBy()`:
+All three return an `Expression\Grouping`, whose `GroupingMode` (`Rollup`, `Cube` or `Sets`) names the extension. The MariaDB dialects render only a `ROLLUP` that is the whole `GROUP BY`, as `WITH ROLLUP`, and refuse the rest ([Dialects](dialects.md#vendor-specific-feature-gates)). The `[]` in `groupingSets()` emits the grand-total grouping `()`. Use them inside `Select::groupBy()`:
 
 ```php
 Select::create()

@@ -41,8 +41,8 @@ $query->toSql(Dialect::fromDsn('pgsql://h/db'));
 | `DefaultDialect` | backticks (`` ` ``) | Permissive baseline; accepts every feature the builders expose |
 | `PostgresDialect` | double quotes (`"`) | Postgres < 15; rejects `ON DUPLICATE KEY UPDATE`, `NULLS NOT DISTINCT`, `MERGE` |
 | `Postgres15Dialect` | double quotes (`"`) | Postgres 15+; re-enables `NULLS [NOT] DISTINCT` and `MERGE` |
-| `MariaDbDialect` | backticks (`` ` ``) | MariaDB / MySQL base; rejects `UPDATE ... FROM`, `DELETE ... USING`, `RETURNING`, `NULLS [NOT] DISTINCT`, `MERGE`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`; rewrites null-safe operators to `<=>`; simulates schemas via name-prefix flattening |
-| `MariaDb105Dialect` | backticks (`` ` ``) | MariaDB 10.5+; re-enables `RETURNING` on INSERT/UPDATE/DELETE, otherwise inherits MariaDB behaviour |
+| `MariaDbDialect` | backticks (`` ` ``) | MariaDB / MySQL base; rejects `UPDATE ... FROM`, `DELETE ... USING`, `RETURNING`, `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `CUBE`, `GROUPING SETS`; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`; rewrites null-safe operators to `<=>`; simulates schemas via name-prefix flattening |
+| `MariaDb105Dialect` | backticks (`` ` ``) | MariaDB 10.5+; re-enables `RETURNING` on INSERT and DELETE, and keeps refusing it on UPDATE, which MariaDB rejects through 11.8; otherwise inherits MariaDB behaviour |
 
 Every dialect quotes each part of a qualified name on its own and doubles its quote character inside
 a part, so ``quoteIdentifier('a`b')`` is ``` `a``b` ``` and `quoteIdentifier('t.*')` is `` `t`.* ``. A name
@@ -84,15 +84,20 @@ Selected gates:
 | `INSERT ... ON CONFLICT (...) DO UPDATE` | ✅ | ✅ | ✅ | ✅ *(translated)* | ✅ *(translated)* |
 | `INSERT ... ON CONFLICT (...) DO NOTHING` | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `onConflictWhere()` | ✅ | ✅ | ✅ | ❌ | ❌ |
-| `RETURNING` on INSERT/UPDATE/DELETE | ✅ | ✅ | ✅ | ❌ | ✅ |
+| `RETURNING` on INSERT / DELETE | ✅ | ✅ | ✅ | ❌ | ✅ |
+| `RETURNING` on UPDATE | ✅ | ✅ | ✅ | ❌ | ❌ |
 | Index inside `CREATE TABLE` / `ALTER TABLE` | ✅ | ❌ | ❌ | ✅ | ✅ |
 | `UPDATE ... FROM` (multi-table) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `DELETE ... USING` (multi-table) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `MERGE` (SQL:2003) | ✅ | ❌ | ✅ | ❌ | ❌ |
 | `NULLS [NOT] DISTINCT` on UNIQUE | ✅ | ❌ | ✅ | ❌ | ❌ |
 | `SCHEMA` DDL (CREATE/DROP/ALTER) | ✅ | ✅ | ✅ | ❌ *(table-prefix sim)* | ❌ |
-| `LATERAL` joins | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `GROUPING SETS` / `ROLLUP` / `CUBE` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `LATERAL` joins | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `ROLLUP` | ✅ | ✅ | ✅ | ✅ *(as `WITH ROLLUP`)* | ✅ *(as `WITH ROLLUP`)* |
+| `CUBE` / `GROUPING SETS` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `NULLS FIRST` / `NULLS LAST` in `ORDER BY` | ✅ | ✅ | ✅ | ✅ *(emulated)* | ✅ *(emulated)* |
+
+**MariaDB's `WITH ROLLUP` covers the whole `GROUP BY`**, so a `ROLLUP` renders that way only when it is the entire clause and its items are plain expressions, and never beside `ORDER BY`, which MariaDB refuses (*Incorrect usage of CUBE/ROLLUP and ORDER BY*). **`NULLS FIRST` and `NULLS LAST` are emulated** by sorting on `expr IS NULL` first, `DESC` or `ASC`, so under `prepare()` a value in the expression binds twice. The MariaDB columns were measured by executing each feature against MariaDB 11.8 and 13.1. 13.1 also accepts `RETURNING` on UPDATE, which no dialect here renders yet.
 
 [↑ Back to top](#)
 
