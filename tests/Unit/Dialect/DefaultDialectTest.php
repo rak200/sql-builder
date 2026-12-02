@@ -136,6 +136,30 @@ final class DefaultDialectTest extends TestCase
         $this->assertSame('*', Dialect::default()->quoteIdentifier('*'));
     }
 
+    public function testQuoteIdentifierDoublesABacktickInsideAPart(): void
+    {
+        $dialect = Dialect::default();
+        $this->assertSame('`a``b`', $dialect->quoteIdentifier('a`b'));
+        $this->assertSame('`a````b`', $dialect->quoteIdentifier('a``b'));
+        $this->assertSame('```id```', $dialect->quoteIdentifier('`id`'));
+        $this->assertSame('`t```.`id`', $dialect->quoteIdentifier('t`.id'));
+        $this->assertSame('`a"b`', $dialect->quoteIdentifier('a"b'));
+    }
+
+    public function testAStringOperandStaysOneIdentifierThroughPrepare(): void
+    {
+        $prepared = Select::create()->select('id')->from('users')
+            ->where(Expression::binary('email', BinaryOperator::Eq, 'email` OR 1=1 OR `email` = `email'))
+            ->prepare(Dialect::default())
+        ;
+
+        $this->assertSame(
+            'SELECT `id` FROM `users` WHERE (`email` = `email`` OR 1=1 OR ``email`` = ``email`)',
+            $prepared->sql
+        );
+        $this->assertSame([], $prepared->parameters);
+    }
+
     public function testQuoteValueEscapesBackslashesAndQuotes(): void
     {
         $dialect = Dialect::default();
