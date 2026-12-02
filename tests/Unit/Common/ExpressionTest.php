@@ -45,6 +45,8 @@ final class ExpressionTest extends TestCase
             'qualified' => ['u.id', '`u`.`id`'],
             'star' => ['*', '*'],
             'qualified star' => ['u.*', '`u`.*'],
+            'backtick inside' => ['a`b', '`a``b`'],
+            'already quoted' => ['`id`', '```id```'],
         ];
     }
 

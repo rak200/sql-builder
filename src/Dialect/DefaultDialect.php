@@ -136,12 +136,10 @@ class DefaultDialect extends Dialect
     protected ?ForeignKeyRenderer $foreignKeyRenderer = null;
     protected ?CheckRenderer $checkRenderer = null;
 
-    /** Quote an identifier in backticks, each part of a qualified name on its own. */
+    /** Quote an identifier in backticks, each part of a qualified name on its own, a backtick inside a part doubled. */
     public function quoteIdentifier(string $identifier): string
     {
-        $quoted = '`' . str_replace('.', '`.`', $identifier) . '`';
-
-        return str_replace(['`*`', '``'], ['*', '`'], $quoted);
+        return $this->quoteParts($identifier, '`');
     }
 
     /** Quote a value, escaping backslashes as well as single quotes. */
@@ -389,6 +387,24 @@ class DefaultDialect extends Dialect
     public function renderWindowExpression(WindowExpression $component): string
     {
         return $this->windowExpressionRenderer()->render($component);
+    }
+
+    /**
+     * Quote each `.`-separated part of a name in `$quote`, and leave a part that is exactly `*` bare.
+     *
+     * The quote character inside a part is doubled, the escape every engine here reads, so a part
+     * is quoted as the text it holds and no name can end its own quoting. Collapsing a doubled
+     * quote instead, to accept a name that arrived already quoted, is what let a string operand
+     * close its identifier and carry SQL through a prepared statement with nothing bound.
+     */
+    protected function quoteParts(string $identifier, string $quote): string
+    {
+        return implode('.', array_map(
+            static fn (string $part): string => $part === '*'
+                ? $part
+                : $quote . str_replace($quote, $quote . $quote, $part) . $quote,
+            explode('.', $identifier)
+        ));
     }
 
     // --- Renderer factories (override-points) -----------------------------

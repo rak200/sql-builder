@@ -38,12 +38,10 @@ use Stringable;
  */
 class PostgresDialect extends DefaultDialect
 {
-    /** Quote an identifier in double quotes, each part of a qualified name on its own. */
+    /** Quote an identifier in double quotes, each part of a qualified name on its own, a double quote inside a part doubled. */
     public function quoteIdentifier(string $identifier): string
     {
-        $quoted = '"' . str_replace('.', '"."', $identifier) . '"';
-
-        return str_replace(['"*"', '""'], ['*', '"'], $quoted);
+        return $this->quoteParts($identifier, '"');
     }
 
     /** Quote a value, escaping only the single quote, as a standard Postgres string does. */

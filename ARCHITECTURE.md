@@ -78,6 +78,19 @@ a string or a `Stringable`. Anything else raises `InvalidArgumentException` nami
 casting it to a string either fails or produces a literal that means something else, such as
 `'Array'`.
 
+## An identifier is quoted as the text it holds
+
+**A `.` separates the parts of a qualified name, each part is quoted on its own, and the quote
+character inside a part is doubled**, which is the escape every supported engine reads:
+`` a`b `` renders ``` `a``b` ``` and `a"b` renders `"a""b"` on PostgreSQL. A part that is exactly
+`*` stays bare. So no name can end its own quoting, whatever reaches it, and a plain string operand,
+which is a column reference, fails as an unknown column instead of becoming SQL.
+
+The price is that a name arriving already quoted is quoted again: `` `id` `` names a column whose
+name holds two backticks. The quoting used to collapse a doubled quote character to accept such a
+name, and that collapse is what let a request string close its identifier and read another table
+through a prepared statement with nothing bound.
+
 ## Dependencies
 
 **`rak200/collections`** provides the typed `Vector` the builders keep their lists in, and
