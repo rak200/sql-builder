@@ -271,9 +271,9 @@ final class ExpressionTest extends TestCase
 
     public function testPrepareBindsThroughTheGivenDialect(): void
     {
-        $prepared = Expression::val(5)->prepare(new PostgresDialect());
+        $prepared = Expression::binary('id', BinaryOperator::Eq, 5)->prepare(new PostgresDialect());
 
-        $this->assertSame('$1', $prepared->sql);
+        $this->assertSame('("id" = ?)', $prepared->sql);
         $this->assertSame([5], $prepared->parameters);
     }
 

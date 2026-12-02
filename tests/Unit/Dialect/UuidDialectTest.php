@@ -272,7 +272,7 @@ final class UuidDialectTest extends TestCase
         ;
 
         $this->assertSame(
-            'SELECT * FROM "users" WHERE ("id" = $1::uuid)',
+            'SELECT * FROM "users" WHERE ("id" = ?::uuid)',
             $stmt->sql
         );
         $this->assertSame([self::UUID], $stmt->parameters);

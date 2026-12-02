@@ -55,10 +55,13 @@ falls back to the closest dialect rather than refusing a DSN it does not recogni
 ## Prepared statements bind through a clone
 
 **`prepare()` renders through a clone of the dialect with a binder attached**, so the default
-singleton is never mutated, and values become placeholders instead of inlined literals. How a
-placeholder is reused follows what each engine accepts. A named placeholder is reused on every
-dialect, and a repeated positional key is one `$N` on PostgreSQL, while on MariaDB and the default
-dialect every occurrence is a fresh `?` with its value repeated. [`docs/prepared-statements.md`](docs/prepared-statements.md)
+singleton is never mutated, and values become placeholders instead of inlined literals.
+
+**Every dialect emits `?` and `:name`, the only placeholders PDO binds**, and leaves PDO to rewrite
+them into each driver's form, which on PostgreSQL is `$1`, `$2`, … A `$N` written by the library
+itself is text PDO passes through: PostgreSQL then receives a placeholder with no value, which
+native prepares bind as NULL without an error and emulation refuses. A named placeholder is reused;
+a positional one never is, and every occurrence is a fresh `?` with its value repeated. [`docs/prepared-statements.md`](docs/prepared-statements.md)
 has the table.
 
 ## A builder renders one statement
