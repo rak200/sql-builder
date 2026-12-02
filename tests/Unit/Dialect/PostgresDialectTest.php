@@ -67,7 +67,9 @@ final class PostgresDialectTest extends TestCase
     {
         $dialect = new PostgresDialect();
         $this->assertSame('"a""b"', $dialect->quoteIdentifier('a"b'));
+        $this->assertSame('"a""""b"', $dialect->quoteIdentifier('a""b'));
         $this->assertSame('"""id"""', $dialect->quoteIdentifier('"id"'));
+        $this->assertSame('"a""b"."c""d"', $dialect->quoteIdentifier('a"b.c"d'));
         $this->assertSame('"t"""."id"', $dialect->quoteIdentifier('t".id'));
         $this->assertSame('"a`b"', $dialect->quoteIdentifier('a`b'));
         $this->assertSame('"u".*', $dialect->quoteIdentifier('u.*'));
