@@ -143,6 +143,7 @@ final class DefaultDialectTest extends TestCase
         $this->assertSame('`a````b`', $dialect->quoteIdentifier('a``b'));
         $this->assertSame('```id```', $dialect->quoteIdentifier('`id`'));
         $this->assertSame('`t```.`id`', $dialect->quoteIdentifier('t`.id'));
+        $this->assertSame('`a``b`.`c``d`', $dialect->quoteIdentifier('a`b.c`d'));
         $this->assertSame('`a"b`', $dialect->quoteIdentifier('a"b'));
     }
 

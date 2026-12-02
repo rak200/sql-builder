@@ -240,6 +240,38 @@ final class PdoSmokeTest extends TestCase
         $this->assertSame(['kept'], $this->query($sql)->fetchAll(PDO::FETCH_COLUMN));
     }
 
+    /**
+     * The `UNION` payload #22 reported, which read another table through `prepare()` with nothing
+     * bound while the quoting collapsed a doubled backtick. Escaped, it stays one identifier.
+     */
+    public function testQuoteIdentifierEscapesInjectionThroughPrepare(): void
+    {
+        $this->pdo->exec('CREATE TABLE `lab_users` (`id` INTEGER PRIMARY KEY, `email` TEXT)');
+        $this->pdo->exec('CREATE TABLE `lab_secrets` (`id` INTEGER, `secret` TEXT)');
+        $this->pdo->exec("INSERT INTO `lab_users` (`email`) VALUES ('ana@example.test'), ('bia@example.test')");
+        $this->pdo->exec("INSERT INTO `lab_secrets` VALUES (1, 'hunter2')");
+
+        $input = 'email` AND 1=0) UNION SELECT id, secret FROM lab_secrets WHERE (`secret` = `secret';
+        $prepared = Select::create()
+            ->select('id', 'email')
+            ->from('lab_users')
+            ->where(Expr::binary('email', Binary::Eq, $input))
+            ->prepare(new DefaultDialect())
+        ;
+
+        $this->assertSame(
+            'SELECT `id`, `email` FROM `lab_users` WHERE (`email` = `email`` AND 1=0) UNION SELECT id, secret '
+            . 'FROM lab_secrets WHERE (``secret`` = ``secret`)',
+            $prepared->sql
+        );
+        $this->assertSame([], $prepared->parameters);
+
+        $this->expectException(PDOException::class);
+        $this->expectExceptionMessage('no such column');
+
+        $this->pdo->prepare($prepared->sql);
+    }
+
     public function testInsertOnConflictDoUpdateExecutes(): void
     {
         // SQLite 3.24+ supports ON CONFLICT — the default dialect emits exactly that.
