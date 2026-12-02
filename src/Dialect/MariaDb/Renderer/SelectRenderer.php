@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
+
+use Rak200\SqlBuilder\Common\Enum\GroupingMode;
+use Rak200\SqlBuilder\Common\Expression\Grouping;
+use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer as BaseSelectRenderer;
+use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
+use Rak200\SqlBuilder\Dml\Select;
+
+/**
+ * MariaDB SELECT renderer.
+ *
+ * Renders a GROUP BY that is one `ROLLUP` over plain expressions in MariaDB's own form,
+ * `GROUP BY a, b WITH ROLLUP`, which groups by the same prefixes. Any other grouping extension
+ * reaches {@see GroupingExpressionRenderer}, which refuses it: `WITH ROLLUP` covers the whole
+ * clause, so it cannot say `GROUP BY x, ROLLUP (a)`, nor roll a composite `(a, b)` up as one.
+ *
+ * MariaDB refuses `ORDER BY` beside `WITH ROLLUP`, with *Incorrect usage of CUBE/ROLLUP and
+ * ORDER BY* on 11.8 and 13.1, so that pair is refused here, where the reason can be named.
+ *
+ * @author rak200 <rak.ricardo@windowslive.com>
+ */
+class SelectRenderer extends BaseSelectRenderer
+{
+    protected function renderGroupBy(Select $component): string
+    {
+        $items = $this->soleRollupItems($component);
+        if ($items === null) {
+            return parent::renderGroupBy($component);
+        }
+
+        if (!$component->orderBy->isEmpty()) {
+            throw new UnsupportedFeatureException(
+                'MariaDB refuses ORDER BY on a statement grouped WITH ROLLUP; order the rows in an outer query.'
+            );
+        }
+
+        $rendered = array_map(
+            fn (ExpressionInterface $item): string => $this->dialect->renderExpression($item),
+            $items
+        );
+
+        return ' GROUP BY ' . implode(', ', $rendered) . ' WITH ROLLUP';
+    }
+
+    /**
+     * The items of the ROLLUP that is the whole GROUP BY, or null when the clause is anything else.
+     *
+     * @return null|list<ExpressionInterface>
+     */
+    private function soleRollupItems(Select $component): ?array
+    {
+        if ($component->groupBy->count() !== 1) {
+            return null;
+        }
+
+        $only = $component->groupBy->get(0);
+        if (!$only instanceof Grouping || $only->mode !== GroupingMode::Rollup) {
+            return null;
+        }
+
+        $items = [];
+        foreach ($only->items as $item) {
+            if (is_array($item)) {
+                return null;
+            }
+            $items[] = $item;
+        }
+
+        return $items === [] ? null : $items;
+    }
+}

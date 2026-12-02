@@ -8,16 +8,23 @@ use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JoinRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\MergeRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SchemaRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as DefaultBinaryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer as DefaultGroupingExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer as DefaultJoinRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer as DefaultOrderRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as DefaultUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidOutputExpressionRenderer as DefaultUuidOutputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
@@ -28,6 +35,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer as DefaultUniqueKey
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\DeleteRenderer as DefaultDeleteRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer as DefaultInsertRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer as DefaultMergeRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer as DefaultSelectRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRenderer;
 
 /**
@@ -50,8 +58,14 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   `CONTINUE IDENTITY` and `CASCADE` / `RESTRICT`.
  * - **Feature gates**: PostgreSQL-only multi-table forms (`UPDATE ... FROM`,
  *   `DELETE ... USING`) are rejected, and `RETURNING` on INSERT/UPDATE/DELETE
- *   is rejected. Use {@see MariaDb105Dialect} for MariaDB ≥ 10.5 where
- *   RETURNING is supported.
+ *   is rejected. Use {@see MariaDb105Dialect} for MariaDB ≥ 10.5, which
+ *   accepts RETURNING on INSERT and DELETE.
+ * - **What MariaDB has no form of**: `LATERAL` joins, `CUBE` and
+ *   `GROUPING SETS` are rejected (see {@see JoinRenderer} and
+ *   {@see GroupingExpressionRenderer}).
+ * - **What it spells differently**: a GROUP BY that is one `ROLLUP` renders as
+ *   `WITH ROLLUP` (see {@see SelectRenderer}), and `NULLS FIRST` /
+ *   `NULLS LAST` are emulated with `expr IS NULL` (see {@see OrderRenderer}).
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -138,5 +152,25 @@ class MariaDbDialect extends DefaultDialect
     protected function uuidOutputExpressionRenderer(): DefaultUuidOutputExpressionRenderer
     {
         return $this->uuidOutputExpressionRenderer ??= new UuidOutputExpressionRenderer($this);
+    }
+
+    protected function selectRenderer(): DefaultSelectRenderer
+    {
+        return $this->selectRenderer ??= new SelectRenderer($this);
+    }
+
+    protected function joinRenderer(): DefaultJoinRenderer
+    {
+        return $this->joinRenderer ??= new JoinRenderer($this);
+    }
+
+    protected function orderRenderer(): DefaultOrderRenderer
+    {
+        return $this->orderRenderer ??= new OrderRenderer($this);
+    }
+
+    protected function groupingExpressionRenderer(): DefaultGroupingExpressionRenderer
+    {
+        return $this->groupingExpressionRenderer ??= new GroupingExpressionRenderer($this);
     }
 }

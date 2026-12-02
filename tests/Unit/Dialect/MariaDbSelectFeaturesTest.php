@@ -1,0 +1,193 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
+
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
+use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
+use Rak200\SqlBuilder\Common\Enum\Sort\Nulls;
+use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Common\Window;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\GroupingExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JoinRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SelectRenderer;
+use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
+use Rak200\SqlBuilder\Dml\Select;
+
+/**
+ * The SELECT features MariaDB has no form of, or spells its own way.
+ *
+ * The MariaDB dialects refuse LATERAL, CUBE and GROUPING SETS, render a ROLLUP that is the whole
+ * GROUP BY as `WITH ROLLUP`, and emulate NULL placement. What each renders here was executed
+ * against MariaDB 11.8 and 13.1 when the behaviour was written (#36).
+ *
+ * @internal
+ */
+#[CoversClass(JoinRenderer::class)]
+#[CoversClass(SelectRenderer::class)]
+#[CoversClass(GroupingExpressionRenderer::class)]
+#[CoversClass(OrderRenderer::class)]
+#[CoversClass(MariaDbDialect::class)]
+final class MariaDbSelectFeaturesTest extends TestCase
+{
+    private const string ROLLUP_REFUSED = 'MariaDB supports ROLLUP only as the whole GROUP BY, over plain '
+        . 'expressions, where it renders as WITH ROLLUP.';
+
+    public function testALateralJoinIsRefused(): void
+    {
+        $recent = Select::create()->select('id')->from('orders');
+        $query = Select::create()->select('u.id')->from('users', 'u')
+            ->lateralJoin($recent, 'r', Expression::raw('TRUE'))
+        ;
+
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('MariaDB does not support LATERAL joins.');
+
+        $query->toSql(new MariaDbDialect());
+    }
+
+    public function testAPlainJoinStillRenders(): void
+    {
+        $sql = Select::create()->select('u.id')->from('users', 'u')
+            ->join('orders', 'o', Expression::binary('o.user_id', BinaryOperator::Eq, Expression::ref('u.id')))
+            ->toSql(new MariaDbDialect())
+        ;
+
+        $this->assertSame(
+            'SELECT `u`.`id` FROM `users` AS `u` INNER JOIN `orders` AS `o` ON (`o`.`user_id` = `u`.`id`)',
+            $sql
+        );
+    }
+
+    public function testAWholeClauseRollupRendersWithRollup(): void
+    {
+        $sql = Select::create()->select('region', 'product')->from('sales')
+            ->groupBy(Expression::rollup('region', 'product'))
+            ->toSql(new MariaDbDialect())
+        ;
+
+        $this->assertSame('SELECT `region`, `product` FROM `sales` GROUP BY `region`, `product` WITH ROLLUP', $sql);
+    }
+
+    public function testARollupItemRendersThroughTheMariaDbDialect(): void
+    {
+        // A schema-qualified column is flattened by MariaDB's schema simulation and by nothing
+        // else, so it shows which dialect rendered the item.
+        $sql = Select::create()->select('region')->from('sales')
+            ->groupBy(Expression::rollup('rep.sales.region'))
+            ->toSql(new MariaDbDialect())
+        ;
+
+        $this->assertSame('SELECT `region` FROM `sales` GROUP BY `rep_sales`.`region` WITH ROLLUP', $sql);
+    }
+
+    public function testAPlainGroupByStillRenders(): void
+    {
+        $sql = Select::create()->select('region')->from('sales')->groupBy('region')->toSql(new MariaDbDialect());
+
+        $this->assertSame('SELECT `region` FROM `sales` GROUP BY `region`', $sql);
+    }
+
+    public function testARollupBesideOrderByIsRefused(): void
+    {
+        $query = Select::create()->select('region')->from('sales')
+            ->groupBy(Expression::rollup('region'))
+            ->orderBy('region')
+        ;
+
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage(
+            'MariaDB refuses ORDER BY on a statement grouped WITH ROLLUP; order the rows in an outer query.'
+        );
+
+        $query->toSql(new MariaDbDialect());
+    }
+
+    #[DataProvider('refusedGroupingProvider')]
+    public function testAGroupingWithoutAMariaDbFormIsRefused(Select $query, string $message): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage($message);
+
+        $query->toSql(new MariaDbDialect());
+    }
+
+    /** @return array<string, array{Select, string}> */
+    public static function refusedGroupingProvider(): array
+    {
+        $sales = static fn (): Select => Select::create()->select('region')->from('sales');
+
+        return [
+            'a ROLLUP after a column' => [$sales()->groupBy('region', Expression::rollup('product')), self::ROLLUP_REFUSED],
+            'a ROLLUP before a column' => [$sales()->groupBy(Expression::rollup('region'), 'product'), self::ROLLUP_REFUSED],
+            'a ROLLUP with a composite item' => [
+                $sales()->groupBy(Expression::rollup(['region', 'product'], 'channel')),
+                self::ROLLUP_REFUSED,
+            ],
+            'an empty ROLLUP' => [$sales()->groupBy(Expression::rollup()), self::ROLLUP_REFUSED],
+            'CUBE' => [$sales()->groupBy(Expression::cube('region')), 'MariaDB does not support CUBE.'],
+            'GROUPING SETS' => [
+                $sales()->groupBy(Expression::groupingSets(['region'], [])),
+                'MariaDB does not support GROUPING SETS.',
+            ],
+        ];
+    }
+
+    public function testAnOrderWithoutNullPlacementIsUnchanged(): void
+    {
+        $sql = Select::create()->select('id')->from('users')->orderBy('name')->toSql(new MariaDbDialect());
+
+        $this->assertSame('SELECT `id` FROM `users` ORDER BY `name` ASC', $sql);
+    }
+
+    public function testNullsFirstSortsOnIsNullDescending(): void
+    {
+        $sql = Select::create()->select('id')->from('users')
+            ->orderBy('name', Direction::ASC, Nulls::FIRST)
+            ->toSql(new MariaDbDialect())
+        ;
+
+        $this->assertSame('SELECT `id` FROM `users` ORDER BY `name` IS NULL DESC, `name` ASC', $sql);
+    }
+
+    public function testNullsLastSortsOnIsNullAscending(): void
+    {
+        $sql = Select::create()->select('id')->from('users')
+            ->orderBy('name', Direction::DESC, Nulls::LAST)
+            ->toSql(new MariaDbDialect())
+        ;
+
+        $this->assertSame('SELECT `id` FROM `users` ORDER BY `name` IS NULL ASC, `name` DESC', $sql);
+    }
+
+    public function testTheEmulationBindsAValueOncePerPlaceholder(): void
+    {
+        $prepared = Select::create()->select('id')->from('users')
+            ->orderBy(Expression::func('COALESCE', 'name', Expression::val('zz')), Direction::ASC, Nulls::FIRST)
+            ->prepare(new MariaDbDialect())
+        ;
+
+        $this->assertSame(
+            'SELECT `id` FROM `users` ORDER BY COALESCE(`name`, ?) IS NULL DESC, COALESCE(`name`, ?) ASC',
+            $prepared->sql
+        );
+        $this->assertSame(['zz', 'zz'], $prepared->parameters);
+    }
+
+    public function testTheEmulationReachesAWindowOrder(): void
+    {
+        $sql = Select::create()
+            ->select(Expression::over(Expression::func('ROW_NUMBER'), Window::create()->orderBy('name', Direction::ASC, Nulls::LAST)))
+            ->from('users')
+            ->toSql(new MariaDbDialect())
+        ;
+
+        $this->assertSame('SELECT ROW_NUMBER() OVER (ORDER BY `name` IS NULL ASC, `name` ASC) FROM `users`', $sql);
+    }
+}

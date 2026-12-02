@@ -18,11 +18,15 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer105;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer105;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JoinRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\MergeRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SchemaRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer;
@@ -75,16 +79,18 @@ final class MariaDbDialectTest extends TestCase
         $this->assertStringContainsString('RETURNING', $sql);
     }
 
-    public function testUpdateWithReturningAcceptedOnMariaDb105(): void
+    public function testUpdateWithReturningRejectedOnMariaDb105(): void
     {
-        $sql = Update::create()
+        $update = Update::create()
             ->table('users')
             ->set('name', 'x')
             ->returning('id')
-            ->toSql(new MariaDb105Dialect())
         ;
 
-        $this->assertStringContainsString('RETURNING', $sql);
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('MariaDB does not support RETURNING on UPDATE.');
+
+        $update->toSql(new MariaDb105Dialect());
     }
 
     public function testDeleteWithReturningAcceptedOnMariaDb105(): void
@@ -219,6 +225,10 @@ final class MariaDbDialectTest extends TestCase
             'columnRenderer' => ['columnRenderer', ColumnRenderer::class],
             'uuidInputExpressionRenderer' => ['uuidInputExpressionRenderer', UuidInputExpressionRenderer::class],
             'uuidOutputExpressionRenderer' => ['uuidOutputExpressionRenderer', UuidOutputExpressionRenderer::class],
+            'selectRenderer' => ['selectRenderer', SelectRenderer::class],
+            'joinRenderer' => ['joinRenderer', JoinRenderer::class],
+            'orderRenderer' => ['orderRenderer', OrderRenderer::class],
+            'groupingExpressionRenderer' => ['groupingExpressionRenderer', GroupingExpressionRenderer::class],
         ];
     }
 
@@ -276,6 +286,5 @@ final class MariaDbDialectTest extends TestCase
 
         $this->assertSame('DELETE FROM `t` RETURNING `rep_ev`.`id`', Delete::create()->from('t')->returning('rep.ev.id')->toSql($dialect));
         $this->assertSame('INSERT INTO `t` (`a`) VALUES (1) RETURNING `rep_ev`.`id`', Insert::create()->into('t')->columns('a')->values(1)->returning('rep.ev.id')->toSql($dialect));
-        $this->assertSame('UPDATE `t` SET `a` = 1 RETURNING `rep_ev`.`id`', Update::create()->table('t')->set('a', 1)->returning('rep.ev.id')->toSql($dialect));
     }
 }

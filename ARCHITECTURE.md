@@ -25,8 +25,8 @@ same DSN that PDO connects with.
 
 **Every renderable component has a renderer class of its own.** `DefaultDialect` composes them
 through one protected accessor each, and a dialect for another engine overrides only the accessors
-whose component renders differently there. MariaDB swaps twelve of the thirty-seven, and PostgreSQL
-swaps five. [`docs/renderers.md`](docs/renderers.md) lists them.
+whose component renders differently there. MariaDB swaps sixteen of the thirty-seven, and
+PostgreSQL swaps five. [`docs/renderers.md`](docs/renderers.md) lists them.
 
 **A renderer renders nested parts through its dialect, never through another renderer**, and
 `renderExpression()` sends any expression to its renderer by type. A statement therefore renders in

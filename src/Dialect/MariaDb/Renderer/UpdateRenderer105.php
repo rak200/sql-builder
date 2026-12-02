@@ -4,26 +4,14 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 
-use Rak200\SqlBuilder\Dml\Update;
-use Rak200\Utils\Str;
-
 /**
  * MariaDB 10.5+ UPDATE renderer.
  *
- * Inherits the FROM rejection from {@see UpdateRenderer} but re-enables
- * RETURNING by delegating to the permissive default behaviour.
+ * Refuses `RETURNING`, as {@see UpdateRenderer} does. The releases that `MariaDb105Dialect`
+ * resolves to accept `RETURNING` on INSERT and DELETE, and reject it on UPDATE as a syntax error,
+ * measured on 11.8. MariaDB 13.1 accepts it there, so re-enabling it belongs to a dialect for the
+ * release that introduced it, not to this one.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class UpdateRenderer105 extends UpdateRenderer
-{
-    protected function renderReturning(Update $component): string
-    {
-        $rendered = array_map(
-            fn ($expression) => $this->dialect->renderExpression($expression),
-            $component->returning
-        );
-
-        return Str::joinNatural($rendered, ', ', ' RETURNING ');
-    }
-}
+class UpdateRenderer105 extends UpdateRenderer {}
