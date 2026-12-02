@@ -96,7 +96,7 @@ $pdoStmt = $pdo->prepare($prepared->sql);
 $pdoStmt->execute([1]);
 ```
 
-Use prepared statements whenever user input flows into a value position. The library handles per-dialect placeholder shapes (`?` on MariaDB / SQLite, `$N` on Postgres, `:name` for named) — see [Prepared statements](prepared-statements.md) for details.
+Use prepared statements whenever user input flows into a value position. The library emits the placeholders PDO binds, `?` for a value and `:name` for a named parameter, on every dialect — see [Prepared statements](prepared-statements.md) for details.
 
 [↑ Back to top](#)
 

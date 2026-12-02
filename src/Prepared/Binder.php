@@ -4,23 +4,22 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Prepared;
 
-use Rak200\SqlBuilder\Dialect\Postgres\PostgresBinder;
-
 /**
- * Default parameter binder.
+ * Parameter binder, the one every dialect here uses.
  *
- * Emits positional `?` placeholders without wire-level reuse — every
- * occurrence is a fresh `?` and a fresh entry in the values array, even
- * when the caller declares the same logical key twice. This matches the
- * MariaDB/MySQL prepared-statement protocol.
+ * Emits positional `?` placeholders without reuse — every occurrence is a
+ * fresh `?` and a fresh entry in the values array, even when the caller
+ * declares the same integer key twice.
  *
- * Named placeholders (`:name`) are reusable on every dialect because PDO
- * emulates them; the binder caches the placeholder per name and stores the
- * value once.
+ * Named placeholders (`:name`) are reused: the binder caches the placeholder
+ * per name and stores the value once. PDO binds a repeated name on
+ * PostgreSQL and SQLite in either prepare mode, and on MariaDB only with
+ * emulated prepares, which is `pdo_mysql`'s default.
  *
- * Subclasses (e.g. {@see PostgresBinder})
- * override {@see bind()} to add wire-level positional reuse where the
- * underlying driver supports it.
+ * `?` and `:name` are the only shapes PDO binds, and it rewrites them into
+ * each driver's own form — `$1`, `$2`, … on PostgreSQL. A placeholder
+ * written in that form directly is passed through unbound, so a subclass
+ * that changes the shape has to stay within these two.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -36,9 +35,8 @@ class Binder
      * Bind a value with optional reuse key.
      *
      * - String key  → `:name`; reused across the SQL, single entry per name.
-     * - Int key     → fresh `?` per occurrence on the default binder (no
-     *                 wire-level reuse on MariaDB/MySQL); value appended at
-     *                 every call.
+     * - Int key     → fresh `?` per occurrence, value appended at every call;
+     *                 a positional placeholder is never reused.
      * - Null key    → anonymous (Bind Mode for `ValueExpression`); fresh
      *                 placeholder per occurrence.
      *
@@ -73,9 +71,6 @@ class Binder
 
     /**
      * Append a fresh positional value and return its placeholder.
-     *
-     * Overridden by dialect-specific subclasses to change the placeholder
-     * shape (e.g. `$N` on Postgres).
      *
      * @param mixed $value the value to append
      *

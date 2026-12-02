@@ -12,10 +12,9 @@ namespace Rak200\SqlBuilder\Prepared;
  * array is mutable so callers can rebind values between runs without
  * re-rendering the SQL.
  *
- * Shape of `$parameters` follows the dialect that produced it:
- * - Named (`:name`)            → associative `['name' => value, …]`
- * - Postgres positional (`$N`) → list, one entry per unique key
- * - MariaDB positional (`?`)   → list, one entry per textual occurrence
+ * Shape of `$parameters` follows the placeholders in the SQL, on every dialect:
+ * - Named (`:name`)   → associative `['name' => value, …]`, one entry per name
+ * - Positional (`?`)  → list, one entry per textual occurrence
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */

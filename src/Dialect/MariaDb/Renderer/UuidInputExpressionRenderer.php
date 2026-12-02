@@ -17,7 +17,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as Bas
  * the read side.
  *
  * Placeholders flow through unchanged: in bind mode the binder emits its
- * usual `?` (or `$N`) and the wrap stays purely on the SQL side, so the
+ * usual `?` or `:name` and the wrap stays purely on the SQL side, so the
  * caller still binds the **text** UUID to the parameter.
  *
  * @author rak200 <rak.ricardo@windowslive.com>

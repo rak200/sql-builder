@@ -16,7 +16,6 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as DefaultTableRenderer
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer as DefaultUniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer as DefaultInsertRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer as DefaultMergeRenderer;
-use Rak200\SqlBuilder\Prepared\Binder;
 use Stringable;
 
 /**
@@ -27,6 +26,10 @@ use Stringable;
  * - **String escaping** only doubles single quotes; backslashes are literal
  *   (PostgreSQL standard-conforming strings).
  * - **ON DUPLICATE KEY UPDATE** is rejected — PostgreSQL uses `ON CONFLICT`.
+ *
+ * Placeholders are the default binder's `?` and `:name`, the only shapes PDO
+ * binds; `pdo_pgsql` rewrites them into PostgreSQL's own `$1`, `$2`, … before
+ * preparing on the server.
  *
  * Postgres-only multi-table forms (`UPDATE ... FROM`, `DELETE ... USING`) and
  * `RETURNING` are inherited from the permissive default.
@@ -58,12 +61,6 @@ class PostgresDialect extends DefaultDialect
                 'Cannot quote a value of type ' . get_debug_type($value) . '.'
             ),
         };
-    }
-
-    /** A binder that numbers positional placeholders `$1`, `$2`, and so on. */
-    public function newBinder(): Binder
-    {
-        return new PostgresBinder();
     }
 
     protected function insertRenderer(): DefaultInsertRenderer

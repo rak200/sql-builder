@@ -14,7 +14,6 @@ use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\Param;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
-use Rak200\SqlBuilder\Dialect\Postgres\PostgresBinder;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ParameterExpressionRenderer;
 use Rak200\SqlBuilder\Dml\Delete;
@@ -28,7 +27,6 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  * @internal
  */
 #[CoversClass(Binder::class)]
-#[CoversClass(PostgresBinder::class)]
 #[CoversClass(PreparedStatement::class)]
 #[CoversClass(Param::class)]
 #[CoversClass(ParameterExpressionRenderer::class)]
@@ -52,7 +50,7 @@ final class PrepareDmlTest extends TestCase
         $this->assertSame([42], $stmt->parameters);
     }
 
-    public function testSelectWhereOnPostgresUsesDollarN(): void
+    public function testSelectWhereOnPostgresUsesAQuestionMark(): void
     {
         $stmt = Select::create()
             ->from('users')
@@ -60,7 +58,7 @@ final class PrepareDmlTest extends TestCase
             ->prepare(new PostgresDialect())
         ;
 
-        $this->assertSame('SELECT * FROM "users" WHERE ("id" = $1)', $stmt->sql);
+        $this->assertSame('SELECT * FROM "users" WHERE ("id" = ?)', $stmt->sql);
         $this->assertSame([42], $stmt->parameters);
     }
 
@@ -184,26 +182,51 @@ final class PrepareDmlTest extends TestCase
         $this->assertSame([18, 'minor', 65, 'adult', 'senior'], $stmt->parameters);
     }
 
-    public function testPostgresPositionalKeyReusesAcrossSelectList(): void
+    public function testPostgresPositionalKeyDuplicatesValuePerOccurrence(): void
     {
         $stmt = Select::create()
-            ->select(Expression::param(1)->as('price'))
-            ->select(Expression::param(2)->as('qtd'))
+            ->select(Expression::param(1, 'P')->as('price'))
+            ->select(Expression::param(2, 'Q')->as('qtd'))
             ->select(
                 Expression::binary(
-                    Expression::param(1),
+                    Expression::param(1, 'P'),
                     ArithmeticOperator::Mul,
-                    Expression::param(2)
+                    Expression::param(2, 'Q')
                 )->as('total')
             )
             ->prepare(new PostgresDialect())
         ;
 
         $this->assertSame(
-            'SELECT $1 AS "price", $2 AS "qtd", ($1 * $2) AS "total"',
+            'SELECT ? AS "price", ? AS "qtd", (? * ?) AS "total"',
             $stmt->sql
         );
-        $this->assertSame([null, null], $stmt->parameters);
+        $this->assertSame(['P', 'Q', 'P', 'Q'], $stmt->parameters);
+    }
+
+    public function testPostgresHandsOutTheDefaultBinder(): void
+    {
+        $this->assertSame(Binder::class, new PostgresDialect()->newBinder()::class);
+    }
+
+    public function testPostgresReusesANamedKey(): void
+    {
+        $stmt = Select::create()
+            ->from('orders')
+            ->where(
+                Expression::and(
+                    Expression::binary('user_id', BinaryOperator::Eq, Expression::param('uid', 7)),
+                    Expression::binary('owner_id', BinaryOperator::Eq, Expression::param('uid'))
+                )
+            )
+            ->prepare(new PostgresDialect())
+        ;
+
+        $this->assertSame(
+            'SELECT * FROM "orders" WHERE (("user_id" = :uid) AND ("owner_id" = :uid))',
+            $stmt->sql
+        );
+        $this->assertSame(['uid' => 7], $stmt->parameters);
     }
 
     public function testMariaDbPositionalKeyDuplicatesValuePerOccurrence(): void
@@ -264,9 +287,8 @@ final class PrepareDmlTest extends TestCase
             ->prepare(new PostgresDialect())
         ;
 
-        $this->assertStringContainsString('$1', $stmt->sql);
-        $this->assertStringContainsString('$6', $stmt->sql);
-        $this->assertStringNotContainsString('$7', $stmt->sql);
+        $this->assertSame(6, substr_count($stmt->sql, '?'));
+        $this->assertStringNotContainsString('$', $stmt->sql);
         $this->assertSame(
             [true, 'BR', 100, 'cancelled', '2024-01-01', 'south'],
             $stmt->parameters

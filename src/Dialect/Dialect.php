@@ -81,9 +81,10 @@ abstract class Dialect
     /**
      * Factory for the dialect's preferred binder.
      *
-     * Default returns the MariaDB/MySQL-shaped {@see Binder} (`?`,
-     * positional, no wire-level reuse). Postgres-flavoured dialects override
-     * this to return a `$N`-emitting binder with positional reuse.
+     * Every dialect here returns the default {@see Binder}: positional `?` and
+     * named `:name`, the two placeholder shapes PDO binds. A dialect for
+     * another engine may return a subclass, and whatever it emits must still
+     * be one of those two, because PDO passes any other shape through unbound.
      *
      * @return Binder a fresh binder, ready to accumulate values
      */

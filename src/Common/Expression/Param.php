@@ -13,8 +13,7 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  * Carries a key (`int` for positional, `string` for named) and an optional
  * default value. The key drives reuse semantics in the binder:
  * - String keys → `:name` on every dialect; reused, single array entry.
- * - Int keys + Postgres → `$N`; reused natively, single array entry.
- * - Int keys + MariaDB/MySQL → fresh `?` per occurrence, value duplicated.
+ * - Int keys → fresh `?` per occurrence on every dialect, one entry each.
  *
  * The default value is bound when the placeholder is first emitted. Callers
  * can override values per run via the resulting

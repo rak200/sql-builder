@@ -13,9 +13,9 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as Bas
  * PostgreSQL UUID input renderer.
  *
  * Appends an explicit `::uuid` cast when the inner expression is a literal
- * value or a parameter placeholder — `'aaaa-…'::uuid` / `$1::uuid` — so
+ * value or a parameter placeholder — `'aaaa-…'::uuid` / `?::uuid` — so
  * PostgreSQL knows the type in contexts where it cannot infer one from a
- * target column (e.g. `SELECT $1 AS id`). Column references and other
+ * target column (e.g. `SELECT ? AS id`). Column references and other
  * expression types pass through without the cast: in `WHERE uuid_col =
  * other_uuid_col` both sides already have a known type.
  *

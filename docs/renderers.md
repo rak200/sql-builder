@@ -39,8 +39,9 @@ Every renderable component — a statement, a clause, an expression, a DDL objec
 - **`DefaultDialect::__clone()` drops the cached renderers.** `withBinder()` returns a clone with a
   binder attached, and the clone then builds renderers bound to itself instead of sharing the
   original's.
-- **`newBinder()` returns the binder `prepare()` fills**: a `Binder` by default, a `PostgresBinder`
-  on PostgreSQL. [Prepared statements](prepared-statements.md) describes the placeholders each emits.
+- **`newBinder()` returns the binder `prepare()` fills**: a `Binder`, on every dialect here.
+  [Prepared statements](prepared-statements.md) describes the placeholders it emits, and why a
+  binder for another engine stays within `?` and `:name`.
 
 [↑ Back to top](#)
 
@@ -135,9 +136,8 @@ everything else its parent does.
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT`, also new in 15 |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
 
-`PostgresDialect` also overrides `quoteIdentifier()`, `quoteValue()` and `newBinder()`, which hands
-out a `PostgresBinder`. `Postgres15Dialect` puts the default `MergeRenderer` and `UniqueKeyRenderer`
-back.
+`PostgresDialect` also overrides `quoteIdentifier()` and `quoteValue()`. `Postgres15Dialect` puts the
+default `MergeRenderer` and `UniqueKeyRenderer` back.
 
 [↑ Back to top](#)
 
