@@ -44,6 +44,10 @@ $query->toSql(Dialect::fromDsn('pgsql://h/db'));
 | `MariaDbDialect` | backticks (`` ` ``) | MariaDB / MySQL base; rejects `UPDATE ... FROM`, `DELETE ... USING`, `RETURNING`, `NULLS [NOT] DISTINCT`, `MERGE`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`; rewrites null-safe operators to `<=>`; simulates schemas via name-prefix flattening |
 | `MariaDb105Dialect` | backticks (`` ` ``) | MariaDB 10.5+; re-enables `RETURNING` on INSERT/UPDATE/DELETE, otherwise inherits MariaDB behaviour |
 
+Every dialect quotes each part of a qualified name on its own and doubles its quote character inside
+a part, so ``quoteIdentifier('a`b')`` is ``` `a``b` ``` and `quoteIdentifier('t.*')` is `` `t`.* ``. A name
+that arrives already quoted is quoted again rather than passed through.
+
 [↑ Back to top](#)
 
 ## Selecting a dialect by DSN

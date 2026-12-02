@@ -63,6 +63,16 @@ final class PostgresDialectTest extends TestCase
         $this->assertSame('*', $dialect->quoteIdentifier('*'));
     }
 
+    public function testIdentifierDoublesADoubleQuoteInsideAPart(): void
+    {
+        $dialect = new PostgresDialect();
+        $this->assertSame('"a""b"', $dialect->quoteIdentifier('a"b'));
+        $this->assertSame('"""id"""', $dialect->quoteIdentifier('"id"'));
+        $this->assertSame('"t"""."id"', $dialect->quoteIdentifier('t".id'));
+        $this->assertSame('"a`b"', $dialect->quoteIdentifier('a`b'));
+        $this->assertSame('"u".*', $dialect->quoteIdentifier('u.*'));
+    }
+
     public function testValueOnlyEscapesSingleQuote(): void
     {
         $dialect = new PostgresDialect();

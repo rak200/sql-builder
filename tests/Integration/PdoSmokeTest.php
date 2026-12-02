@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Integration;
 
 use PDO;
+use PDOException;
 use PDOStatement;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
@@ -212,6 +213,31 @@ final class PdoSmokeTest extends TestCase
         $stmt->execute([5, 'eve', 'e@example.com', 1]);
 
         $this->assertSame('eve', $this->query('SELECT `name` FROM `users` WHERE `id` = 5')->fetchColumn());
+    }
+
+    public function testAStringOperandCannotCarrySqlThroughPrepare(): void
+    {
+        // A plain string operand is a column reference, so this lands in an identifier. While the
+        // quoting collapsed a doubled backtick, it closed that identifier and returned every row.
+        $prepared = Select::create()->select('id', 'name')->from('users')
+            ->where(Expr::binary('email', Binary::Eq, 'email` OR 1=1 OR `email` = `email'))
+            ->prepare(new DefaultDialect())
+        ;
+
+        $this->expectException(PDOException::class);
+        $this->expectExceptionMessage('no such column: email` OR 1=1 OR `email` = `email');
+
+        $this->pdo->prepare($prepared->sql);
+    }
+
+    public function testANameHoldingABacktickRoundTrips(): void
+    {
+        $this->pdo->exec('CREATE TABLE `odd` (`we``ird` TEXT)');
+        $this->pdo->exec("INSERT INTO `odd` VALUES ('kept')");
+
+        $sql = (string) Select::create()->select('we`ird')->from('odd');
+
+        $this->assertSame(['kept'], $this->query($sql)->fetchAll(PDO::FETCH_COLUMN));
     }
 
     public function testInsertOnConflictDoUpdateExecutes(): void
