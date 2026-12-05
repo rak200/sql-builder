@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.1](https://github.com/rak200/sql-builder/compare/0.15.0...0.15.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* the MariaDB dialects refuse what MariaDB rejects, and translate ROLLUP and NULLS placement ([#38](https://github.com/rak200/sql-builder/issues/38)) ([c15016f](https://github.com/rak200/sql-builder/commit/c15016f6defa1269ffd7ceb2f1953b864ea675f2))
+
 ## [0.15.0](https://github.com/rak200/sql-builder/compare/0.14.1...0.15.0) (2026-12-02)
 
 
