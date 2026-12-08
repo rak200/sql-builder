@@ -23,7 +23,7 @@ class ColumnExpressionRenderer implements ComponentRenderer
     {
         $sql = $this->dialect->quoteIdentifier($this->dialect->resolveColumnReference($component->name));
 
-        if ($component->alias !== null) {
+        if ($component->alias !== null && $this->dialect->isProjection($component)) {
             $sql .= ' AS ' . $this->dialect->quoteIdentifier($component->alias);
         }
 

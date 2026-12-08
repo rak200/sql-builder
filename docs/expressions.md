@@ -137,7 +137,8 @@ Expr::func('COALESCE', Expr::ref('nickname'), 'guest');
 Expr::func('UPPER', 'name');
 // UPPER(`name`)
 
-// Aggregates auto-alias to the function name (override with the second arg):
+// Aggregates auto-alias to the function name (override with the second arg). The alias renders
+// where the aggregate is projected, and not inside OVER, HAVING or another expression (see Aliasing):
 Expr::count('*');                          // COUNT(*) AS `COUNT`
 Expr::sum('amount');                       // SUM(`amount`) AS `SUM`
 Expr::sum('amount', 'total_amount');       // SUM(`amount`) AS `total_amount`
@@ -285,6 +286,17 @@ Most expression types can carry an alias via `as()`, even after construction:
 Expr::col('email')->as('contact_email');
 Expr::sum('amount')->as('total');
 Expr::case('status')->when('active', 1)->else(0)->as('is_active');
+```
+
+**An alias renders only where it is SQL**: on an item of a select list or of a `RETURNING` list, and on an expression rendered on its own (`toSql()`, `prepare()`, `__toString()`). Anywhere else it is left out, because `AS` is a syntax error there: under `OVER`, in a comparison, as a function's argument, in `WHERE`, `HAVING`, `GROUP BY` or `ORDER BY`. That is what lets one aggregate appear in the select list and in `HAVING`:
+
+```php
+$count = Expr::count('*');
+
+Select::create()->select('country', $count)->from('users')
+    ->groupBy('country')
+    ->having(Expr::binary($count, Binary::Gt, 10));
+// SELECT `country`, COUNT(*) AS `COUNT` FROM `users` GROUP BY `country` HAVING (COUNT(*) > 10)
 ```
 
 `Reference\Column` and `Reference\Identifier` deliberately don't accept aliases — they exist for contexts where aliases aren't valid SQL.

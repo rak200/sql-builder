@@ -65,7 +65,7 @@ abstract class Expr implements ExpressionInterface
      */
     public function toSql(Dialect $dialect): string
     {
-        return $dialect->renderExpression($this);
+        return $dialect->renderProjection($this);
     }
 
     /**
@@ -74,7 +74,7 @@ abstract class Expr implements ExpressionInterface
     public function prepare(Dialect $dialect): PreparedStatement
     {
         $binder = $dialect->newBinder();
-        $sql = $dialect->withBinder($binder)->renderExpression($this);
+        $sql = $dialect->withBinder($binder)->renderProjection($this);
 
         return new PreparedStatement($sql, $binder->values());
     }
@@ -358,6 +358,6 @@ abstract class Expr implements ExpressionInterface
     /** Render this expression in the default dialect. */
     public function __toString(): string
     {
-        return Dialect::default()->renderExpression($this);
+        return Dialect::default()->renderProjection($this);
     }
 }

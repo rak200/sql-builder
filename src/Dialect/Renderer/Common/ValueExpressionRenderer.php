@@ -25,7 +25,7 @@ class ValueExpressionRenderer implements ComponentRenderer
             ? $this->dialect->binder->bind($component->value)
             : $this->dialect->quoteValue($component->value);
 
-        if ($component->alias !== null) {
+        if ($component->alias !== null && $this->dialect->isProjection($component)) {
             $sql .= ' AS ' . $this->dialect->quoteIdentifier($component->alias);
         }
 

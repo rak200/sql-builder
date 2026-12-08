@@ -46,7 +46,7 @@ class BinaryExpressionRenderer extends BaseBinaryExpressionRenderer
 
         $sql = $negated ? 'NOT ' . $spaceship : $spaceship;
 
-        if ($component->alias !== null) {
+        if ($component->alias !== null && $this->dialect->isProjection($component)) {
             $sql .= ' AS ' . $this->dialect->quoteIdentifier($component->alias);
         }
 

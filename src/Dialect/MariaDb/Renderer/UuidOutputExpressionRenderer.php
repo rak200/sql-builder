@@ -34,14 +34,14 @@ class UuidOutputExpressionRenderer extends BaseUuidOutputExpressionRenderer
                 $this->dialect->resolveColumnReference($inner->name)
             );
             $sql = 'BIN_TO_UUID(' . $name . ')';
-            if ($inner->alias !== null) {
+            if ($inner->alias !== null && $this->dialect->isProjection($component)) {
                 $sql .= ' AS ' . $this->dialect->quoteIdentifier($inner->alias);
             }
         } else {
             $sql = 'BIN_TO_UUID(' . $this->dialect->renderExpression($inner) . ')';
         }
 
-        if ($component->alias !== null) {
+        if ($component->alias !== null && $this->dialect->isProjection($component)) {
             $sql .= ' AS ' . $this->dialect->quoteIdentifier($component->alias);
         }
 

@@ -76,6 +76,9 @@ abstract class Dialect
      */
     public private(set) ?Binder $binder = null;
 
+    /** The expression {@see renderProjection()} is rendering, or null outside one. */
+    private ?ExpressionInterface $projection = null;
+
     private static ?Dialect $default = null;
 
     /**
@@ -112,6 +115,43 @@ abstract class Dialect
         $clone->binder = $binder;
 
         return $clone;
+    }
+
+    /**
+     * Render an expression where its alias is SQL: an item of a select list or of a RETURNING
+     * list, or an expression rendered on its own.
+     *
+     * The expression's own alias renders, and an alias on anything nested in it does not. Inside
+     * an operand — under `OVER`, in a comparison, as a function's argument, in GROUP BY or
+     * ORDER BY — `AS` is a syntax error, and an aggregate carries a default alias wherever it goes.
+     * A projection nested in it, such as a scalar subquery's select list, renders its own aliases
+     * and hands the outer one back when it is done.
+     *
+     * @param ExpressionInterface $expression the projected expression
+     *
+     * @return string the SQL, with the expression's alias where it has one
+     */
+    public function renderProjection(ExpressionInterface $expression): string
+    {
+        $outer = $this->projection;
+        $this->projection = $expression;
+
+        try {
+            return $this->renderExpression($expression);
+        } finally {
+            $this->projection = $outer;
+        }
+    }
+
+    /**
+     * Whether an expression is the one {@see renderProjection()} is rendering, the only place its
+     * alias renders.
+     *
+     * @param ExpressionInterface $expression the expression a renderer is about to alias
+     */
+    public function isProjection(ExpressionInterface $expression): bool
+    {
+        return $this->projection === $expression;
     }
 
     /**

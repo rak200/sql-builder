@@ -23,7 +23,7 @@ class RawExpressionRenderer implements ComponentRenderer
     {
         $sql = $component->sql;
 
-        if ($component->alias !== null) {
+        if ($component->alias !== null && $this->dialect->isProjection($component)) {
             $sql .= ' AS ' . $this->dialect->quoteIdentifier($component->alias);
         }
 

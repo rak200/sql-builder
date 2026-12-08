@@ -152,7 +152,7 @@ final class SelectTest extends TestCase
         ;
 
         $this->assertSame(
-            'SELECT `country`, COUNT(*) AS `COUNT` FROM `users` GROUP BY `country` HAVING (COUNT(*) AS `COUNT` > 10)',
+            'SELECT `country`, COUNT(*) AS `COUNT` FROM `users` GROUP BY `country` HAVING (COUNT(*) > 10)',
             $sql
         );
     }

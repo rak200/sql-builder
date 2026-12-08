@@ -55,7 +55,7 @@ class SelectRenderer implements ComponentRenderer
     protected function renderSelectClause(Select $component): string
     {
         $distinct = $component->distinct ? ' DISTINCT' : '';
-        $columns = $this->joinRendered($component->columns->toArray(), ', ') ?: '*';
+        $columns = $this->renderProjections($component->columns->toArray()) ?: '*';
 
         return sprintf('SELECT%s %s', $distinct, $columns);
     }
@@ -124,15 +124,18 @@ class SelectRenderer implements ComponentRenderer
     }
 
     /**
+     * Render each select-list item as a projection, so its alias renders and nothing nested in it
+     * carries one.
+     *
      * @param iterable<ExpressionInterface> $expressions
      */
-    private function joinRendered(iterable $expressions, string $separator): string
+    private function renderProjections(iterable $expressions): string
     {
         $parts = [];
         foreach ($expressions as $expression) {
-            $parts[] = $this->dialect->renderExpression($expression);
+            $parts[] = $this->dialect->renderProjection($expression);
         }
 
-        return implode($separator, $parts);
+        return implode(', ', $parts);
     }
 }
