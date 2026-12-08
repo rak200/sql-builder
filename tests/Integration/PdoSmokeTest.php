@@ -215,6 +215,25 @@ final class PdoSmokeTest extends TestCase
         $this->assertSame('eve', $this->query('SELECT `name` FROM `users` WHERE `id` = 5')->fetchColumn());
     }
 
+    public function testAKeyAndAnInlineValueBindTogetherAndRebind(): void
+    {
+        // A named key beside an inline value used to render `:id` beside `?`, which SQLite bound
+        // to the wrong values without an error. Every placeholder is `?` now.
+        $prepared = Select::create()->select('name')->from('users')
+            ->where(Expr::binary('id', Binary::Ge, Expr::param('id', 1)))
+            ->andWhere(Expr::binary('active', Binary::Eq, Expr::val(1)))
+            ->andWhere(Expr::binary('id', Binary::Le, Expr::param('id')))
+            ->prepare(new DefaultDialect())
+        ;
+
+        $stmt = $this->pdo->prepare($prepared->sql);
+        $stmt->execute($prepared->parameters);
+        $this->assertSame(['alice'], $stmt->fetchAll(PDO::FETCH_COLUMN));
+
+        $stmt->execute($prepared->bind('id', 2)->parameters);
+        $this->assertSame(['bob'], $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
     public function testAStringOperandCannotCarrySqlThroughPrepare(): void
     {
         // A plain string operand is a column reference, so this lands in an identifier. While the

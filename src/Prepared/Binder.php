@@ -7,62 +7,56 @@ namespace Rak200\SqlBuilder\Prepared;
 /**
  * Parameter binder, the one every dialect here uses.
  *
- * Emits positional `?` placeholders without reuse — every occurrence is a
- * fresh `?` and a fresh entry in the values array, even when the caller
- * declares the same integer key twice.
+ * Every placeholder it emits is a positional `?` with an entry of its own in the values list, for
+ * an anonymous value, an integer key and a named key alike. A key that appears more than once gets
+ * one `?` per appearance, each carrying the value the key was first bound with, and
+ * {@see positions()} records where each key landed, which is what lets
+ * {@see PreparedStatement::bind()} rebind all of them at once.
  *
- * Named placeholders (`:name`) are reused: the binder caches the placeholder
- * per name and stores the value once. PDO binds a repeated name on
- * PostgreSQL and SQLite in either prepare mode, and on MariaDB only with
- * emulated prepares, which is `pdo_mysql`'s default.
- *
- * `?` and `:name` are the only shapes PDO binds, and it rewrites them into
- * each driver's own form — `$1`, `$2`, … on PostgreSQL. A placeholder
- * written in that form directly is passed through unbound, so a subclass
- * that changes the shape has to stay within these two.
+ * `?` is the one placeholder every supported engine binds in either prepare mode. A named
+ * placeholder used twice fails on MariaDB under native prepares, and named and positional
+ * placeholders in one statement fail on MariaDB and PostgreSQL and bind the wrong values on
+ * SQLite, so the reuse of a key happens here rather than in the SQL.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
 class Binder
 {
-    /** @var array<int|string, mixed> Bound values keyed by position (list) or name. */
+    /** @var list<mixed> One value per placeholder, in the order the placeholders appear. */
     protected array $values = [];
 
-    /** @var array<string, string> Cache of `name → ":name"` for reuse. */
-    protected array $namedPlaceholders = [];
+    /** @var array<int|string, non-empty-list<int>> The positions each key occupies in the values list. */
+    protected array $positions = [];
 
     /**
-     * Bind a value with optional reuse key.
+     * Bind a value and return its placeholder, which is always `?`.
      *
-     * - String key  → `:name`; reused across the SQL, single entry per name.
-     * - Int key     → fresh `?` per occurrence, value appended at every call;
-     *                 a positional placeholder is never reused.
-     * - Null key    → anonymous (Bind Mode for `ValueExpression`); fresh
-     *                 placeholder per occurrence.
+     * - Null key → an anonymous value, in a position of its own.
+     * - Int or string key → a position recorded under the key. The key's first appearance stores
+     *   the value it is given, and each later appearance repeats that value.
      *
-     * @param mixed           $value default value associated with the placeholder
-     * @param null|int|string $key   reuse key; null = anonymous
+     * @param mixed           $value the value, kept on the key's first appearance
+     * @param null|int|string $key   the key that rebinds it; null for an anonymous value
      *
-     * @return string placeholder to emit in the SQL
+     * @return string the placeholder to emit
      */
     public function bind(mixed $value, int|string|null $key = null): string
     {
-        if (is_string($key)) {
-            if (!array_key_exists($key, $this->namedPlaceholders)) {
-                $this->values[$key] = $value;
-                $this->namedPlaceholders[$key] = ':' . $key;
+        if ($key !== null) {
+            if (array_key_exists($key, $this->positions)) {
+                $value = $this->values[$this->positions[$key][0]];
             }
-
-            return $this->namedPlaceholders[$key];
+            $this->positions[$key][] = count($this->values);
         }
+        $this->values[] = $value;
 
-        return $this->bindFresh($value);
+        return '?';
     }
 
     /**
-     * The accumulated parameter array, ready to hand to PDO.
+     * The accumulated values, one per placeholder, ready to hand to PDO.
      *
-     * @return array<int|string, mixed>
+     * @return list<mixed>
      */
     public function values(): array
     {
@@ -70,16 +64,12 @@ class Binder
     }
 
     /**
-     * Append a fresh positional value and return its placeholder.
+     * Where each key's placeholders are in {@see values()}.
      *
-     * @param mixed $value the value to append
-     *
-     * @return string the placeholder to emit
+     * @return array<int|string, non-empty-list<int>>
      */
-    protected function bindFresh(mixed $value): string
+    public function positions(): array
     {
-        $this->values[] = $value;
-
-        return '?';
+        return $this->positions;
     }
 }

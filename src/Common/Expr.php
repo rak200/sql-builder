@@ -76,7 +76,7 @@ abstract class Expr implements ExpressionInterface
         $binder = $dialect->newBinder();
         $sql = $dialect->withBinder($binder)->renderProjection($this);
 
-        return new PreparedStatement($sql, $binder->values());
+        return new PreparedStatement($sql, $binder->values(), $binder->positions());
     }
 
     /** Quote a SQL identifier via the default dialect (backwards-compatible shim). */

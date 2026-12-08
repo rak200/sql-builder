@@ -451,7 +451,7 @@ final class Select implements ExpressionInterface
         $binder = $dialect->newBinder();
         $sql = $dialect->withBinder($binder)->renderSelect($this);
 
-        return new PreparedStatement($sql, $binder->values());
+        return new PreparedStatement($sql, $binder->values(), $binder->positions());
     }
 
     /** Render this statement in the default dialect. */

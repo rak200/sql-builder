@@ -10,25 +10,22 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
 /**
  * Declarative placeholder for a prepared-statement parameter.
  *
- * Carries a key (`int` for positional, `string` for named) and an optional
- * default value. The key drives reuse semantics in the binder:
- * - String keys → `:name` on every dialect; reused, single array entry.
- * - Int keys → fresh `?` per occurrence on every dialect, one entry each.
- *
- * The default value is bound when the placeholder is first emitted. Callers
- * can override values per run via the resulting
- * {@see PreparedStatement::$parameters} array.
+ * Carries a key, an `int` or a `string`, and an optional default value. Every
+ * appearance renders `?` with an entry of its own, each carrying the value of
+ * the key's first appearance, and {@see PreparedStatement::bind()} changes all
+ * of them at once. The two kinds of key behave the same: a key labels a value,
+ * and never names a position in the SQL.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
 final class Param extends Expr
 {
     /**
-     * Declare a placeholder, positional or named, with the value it binds by default.
+     * Declare a placeholder under a key, with the value it binds by default.
      *
-     * @param int|string $key   positional index (int) or named key (string)
-     * @param mixed      $value initial bound value; can be overridden later via
-     *                          {@see PreparedStatement::$parameters}
+     * @param int|string $key   the label `PreparedStatement::bind()` rebinds it by
+     * @param mixed      $value initial bound value; can be changed later through
+     *                          {@see PreparedStatement::bind()}
      */
     public function __construct(
         /** The placeholder: an `int` is positional, a `string` is named. */

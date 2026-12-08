@@ -27,9 +27,8 @@ use Stringable;
  *   (PostgreSQL standard-conforming strings).
  * - **ON DUPLICATE KEY UPDATE** is rejected — PostgreSQL uses `ON CONFLICT`.
  *
- * Placeholders are the default binder's `?` and `:name`, the only shapes PDO
- * binds; `pdo_pgsql` rewrites them into PostgreSQL's own `$1`, `$2`, … before
- * preparing on the server.
+ * Placeholders are the default binder's `?`, which `pdo_pgsql` rewrites into
+ * PostgreSQL's own `$1`, `$2`, … before preparing on the server.
  *
  * Postgres-only multi-table forms (`UPDATE ... FROM`, `DELETE ... USING`) and
  * `RETURNING` are inherited from the permissive default.

@@ -186,7 +186,7 @@ final class ProjectionAliasTest extends TestCase
 
     public function testAnUnaliasedParameterRendersNoAlias(): void
     {
-        $this->assertSame('SELECT :p', Select::create()->select(Expression::param('p', 1))->prepare(new DefaultDialect())->sql);
+        $this->assertSame('SELECT ?', Select::create()->select(Expression::param('p', 1))->prepare(new DefaultDialect())->sql);
     }
 
     public function testAParameterKeepsItsAliasOnlyWhereProjected(): void
@@ -194,8 +194,8 @@ final class ProjectionAliasTest extends TestCase
         $projected = Select::create()->select(Expression::param('p', 1)->as('x'))->prepare(new DefaultDialect());
         $nested = Select::create()->select(Expression::func('F', Expression::param('p', 1)->as('x')))->prepare(new DefaultDialect());
 
-        $this->assertSame('SELECT :p AS `x`', $projected->sql);
-        $this->assertSame('SELECT F(:p)', $nested->sql);
+        $this->assertSame('SELECT ? AS `x`', $projected->sql);
+        $this->assertSame('SELECT F(?)', $nested->sql);
     }
 
     public function testAnAggregateUnderOverLosesItsAlias(): void

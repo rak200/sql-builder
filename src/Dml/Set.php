@@ -157,7 +157,7 @@ final class Set implements ExpressionInterface
         $binder = $dialect->newBinder();
         $sql = $dialect->withBinder($binder)->renderSet($this);
 
-        return new PreparedStatement($sql, $binder->values());
+        return new PreparedStatement($sql, $binder->values(), $binder->positions());
     }
 
     /** Render this statement in the default dialect. */

@@ -215,10 +215,10 @@ final class UuidDialectTest extends TestCase
         ;
 
         $this->assertSame(
-            'SELECT * FROM `users` WHERE (`id` = :uid)',
+            'SELECT * FROM `users` WHERE (`id` = ?)',
             $stmt->sql
         );
-        $this->assertSame(['uid' => self::UUID], $stmt->parameters);
+        $this->assertSame([self::UUID], $stmt->parameters);
     }
 
     public function testPreparePostgresCastsPlaceholder(): void
@@ -234,10 +234,10 @@ final class UuidDialectTest extends TestCase
         ;
 
         $this->assertSame(
-            'SELECT * FROM "users" WHERE ("id" = :uid::uuid)',
+            'SELECT * FROM "users" WHERE ("id" = ?::uuid)',
             $stmt->sql
         );
-        $this->assertSame(['uid' => self::UUID], $stmt->parameters);
+        $this->assertSame([self::UUID], $stmt->parameters);
     }
 
     public function testPrepareMariaDbWrapsPlaceholder(): void
@@ -253,10 +253,10 @@ final class UuidDialectTest extends TestCase
         ;
 
         $this->assertSame(
-            'SELECT * FROM `users` WHERE (`id` = UUID_TO_BIN(:uid))',
+            'SELECT * FROM `users` WHERE (`id` = UUID_TO_BIN(?))',
             $stmt->sql
         );
-        $this->assertSame(['uid' => self::UUID], $stmt->parameters);
+        $this->assertSame([self::UUID], $stmt->parameters);
     }
 
     public function testPreparePostgresPositionalKey(): void

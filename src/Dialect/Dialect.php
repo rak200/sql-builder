@@ -84,10 +84,11 @@ abstract class Dialect
     /**
      * Factory for the dialect's preferred binder.
      *
-     * Every dialect here returns the default {@see Binder}: positional `?` and
-     * named `:name`, the two placeholder shapes PDO binds. A dialect for
-     * another engine may return a subclass, and whatever it emits must still
-     * be one of those two, because PDO passes any other shape through unbound.
+     * Every dialect here returns the default {@see Binder}, which emits `?` for
+     * every value and records where each key landed. A dialect for another
+     * engine may return a subclass, which still has to emit `?`, the one
+     * placeholder every supported engine binds in either prepare mode, and
+     * record each key's positions, which `PreparedStatement::bind()` reads.
      *
      * @return Binder a fresh binder, ready to accumulate values
      */

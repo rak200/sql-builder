@@ -209,7 +209,7 @@ final class PrepareDmlTest extends TestCase
         $this->assertSame(Binder::class, new PostgresDialect()->newBinder()::class);
     }
 
-    public function testPostgresReusesANamedKey(): void
+    public function testPostgresRepeatsANamedKeyAsTwoPlaceholders(): void
     {
         $stmt = Select::create()
             ->from('orders')
@@ -223,10 +223,11 @@ final class PrepareDmlTest extends TestCase
         ;
 
         $this->assertSame(
-            'SELECT * FROM "orders" WHERE (("user_id" = :uid) AND ("owner_id" = :uid))',
+            'SELECT * FROM "orders" WHERE (("user_id" = ?) AND ("owner_id" = ?))',
             $stmt->sql
         );
-        $this->assertSame(['uid' => 7], $stmt->parameters);
+        $this->assertSame([7, 7], $stmt->parameters);
+        $this->assertSame(['uid' => [0, 1]], $stmt->positions);
     }
 
     public function testMariaDbPositionalKeyDuplicatesValuePerOccurrence(): void
@@ -251,7 +252,7 @@ final class PrepareDmlTest extends TestCase
         $this->assertSame(['P', 'Q', 'P', 'Q'], $stmt->parameters);
     }
 
-    public function testNamedKeysReuseAndCarryDefaultValue(): void
+    public function testANamedKeyCarriesItsDefaultIntoEveryPlaceholder(): void
     {
         $stmt = Select::create()
             ->from('orders')
@@ -265,10 +266,11 @@ final class PrepareDmlTest extends TestCase
         ;
 
         $this->assertSame(
-            'SELECT * FROM `orders` WHERE ((`user_id` = :uid) AND (`owner_id` = :uid))',
+            'SELECT * FROM `orders` WHERE ((`user_id` = ?) AND (`owner_id` = ?))',
             $stmt->sql
         );
-        $this->assertSame(['uid' => 7], $stmt->parameters);
+        $this->assertSame([7, 7], $stmt->parameters);
+        $this->assertSame(['uid' => [0, 1]], $stmt->positions);
     }
 
     public function testJoinWithSixPostgresPlaceholders(): void
@@ -327,8 +329,54 @@ final class PrepareDmlTest extends TestCase
             ->prepare(new DefaultDialect())
         ;
 
-        $this->assertSame('SELECT * FROM `t` WHERE (`id` = :id)', $stmt->sql);
-        $this->assertSame(['id' => 99], $stmt->parameters);
+        $this->assertSame('SELECT * FROM `t` WHERE (`id` = ?)', $stmt->sql);
+        $this->assertSame([99], $stmt->parameters);
+    }
+
+    public function testARepeatedIntegerKeyCarriesItsFirstValue(): void
+    {
+        // #29: the second appearance of key 0 used to bind its own default, null, and match nothing.
+        $stmt = Select::create()
+            ->from('users')
+            ->where(Expression::binary('id', BinaryOperator::Eq, Expression::param(0, 1)))
+            ->andWhere(Expression::binary('owner_id', BinaryOperator::Eq, Expression::param(0)))
+            ->prepare(new DefaultDialect())
+        ;
+
+        $this->assertSame([1, 1], $stmt->parameters);
+        $this->assertSame([0 => [0, 1]], $stmt->positions);
+    }
+
+    public function testANamedKeyAndAnInlineValueShareAStatement(): void
+    {
+        // #29: `:id` beside `?` was refused by MariaDB and PostgreSQL and bound wrongly by SQLite.
+        $stmt = Select::create()
+            ->from('users')
+            ->where(Expression::binary('id', BinaryOperator::Eq, Expression::param('id', 1)))
+            ->andWhere(Expression::binary('email', BinaryOperator::Eq, Expression::val('ana@example.test')))
+            ->andWhere(Expression::binary('parent_id', BinaryOperator::Eq, Expression::param('id')))
+            ->prepare(new DefaultDialect())
+        ;
+
+        $this->assertSame(
+            'SELECT * FROM `users` WHERE (((`id` = ?) AND (`email` = ?)) AND (`parent_id` = ?))',
+            $stmt->sql
+        );
+        $this->assertSame([1, 'ana@example.test', 1], $stmt->parameters);
+        $this->assertSame(['id' => [0, 2]], $stmt->positions);
+    }
+
+    public function testBindRebindsEveryPlaceholderOfAKey(): void
+    {
+        $stmt = Select::create()
+            ->from('users')
+            ->where(Expression::binary('id', BinaryOperator::Eq, Expression::param('id', 1)))
+            ->andWhere(Expression::binary('email', BinaryOperator::Eq, Expression::val('ana@example.test')))
+            ->andWhere(Expression::binary('parent_id', BinaryOperator::Eq, Expression::param('id')))
+            ->prepare(new DefaultDialect())
+        ;
+
+        $this->assertSame([42, 'ana@example.test', 42], $stmt->bind('id', 42)->parameters);
     }
 
     public function testAParameterOutsidePrepareIsRefusedWithTheWayOut(): void
