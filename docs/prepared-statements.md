@@ -34,9 +34,11 @@ Every DML builder and every expression has a `prepare(Dialect $dialect)` method 
 
 ```php
 final class PreparedStatement {
-    public readonly string $sql;              // every placeholder is ?
-    public private(set) array $parameters;    // one value per ?, in order
-    public readonly array $positions;         // key => the positions of its placeholders
+    public function __construct(
+        public readonly string $sql,                 // every placeholder is ?
+        public private(set) array $parameters = [],  // one value per ?, in order
+        public readonly array $positions = []        // key => the positions of its placeholders
+    ) {}
 
     public function bind(int|string $key, mixed $value): static;
 }
