@@ -185,7 +185,7 @@ final class Update implements ExpressionInterface
         $binder = $dialect->newBinder();
         $sql = $dialect->withBinder($binder)->renderUpdate($this);
 
-        return new PreparedStatement($sql, $binder->values());
+        return new PreparedStatement($sql, $binder->values(), $binder->positions());
     }
 
     /**

@@ -271,8 +271,9 @@ final class DefaultDialectTest extends TestCase
             Select::create()->from('users')->where(Expression::binary('id', BinaryOperator::Eq, Expression::param('id', 7)))
         );
 
-        $this->assertSame('SELECT * FROM `users` WHERE (`id` = :id)', $sql);
-        $this->assertSame(['id' => 7], $binder->values());
+        $this->assertSame('SELECT * FROM `users` WHERE (`id` = ?)', $sql);
+        $this->assertSame([7], $binder->values());
+        $this->assertSame(['id' => [0]], $binder->positions());
     }
 
     /**
@@ -415,8 +416,8 @@ final class DefaultDialectTest extends TestCase
     {
         $binder = new Binder();
 
-        $this->assertSame(':id', new DefaultDialect()->withBinder($binder)->renderExpression(new Param('id', 3)));
-        $this->assertSame(['id' => 3], $binder->values());
+        $this->assertSame('?', new DefaultDialect()->withBinder($binder)->renderExpression(new Param('id', 3)));
+        $this->assertSame([3], $binder->values());
     }
 
     public function testRenderExpressionCastsAnExpressionItDoesNotKnow(): void

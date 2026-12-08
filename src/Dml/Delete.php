@@ -163,7 +163,7 @@ final class Delete implements ExpressionInterface
         $binder = $dialect->newBinder();
         $sql = $dialect->withBinder($binder)->renderDelete($this);
 
-        return new PreparedStatement($sql, $binder->values());
+        return new PreparedStatement($sql, $binder->values(), $binder->positions());
     }
 
     /**

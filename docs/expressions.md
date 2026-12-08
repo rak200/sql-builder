@@ -268,13 +268,13 @@ Expr::uuidColumn('id', 'user_id');
 ## Prepared-statement parameters
 
 ```php
-Expr::param(0);                  // positional placeholder, no default
-Expr::param(0, 1);               // positional placeholder with default value 1
-Expr::param('user_id');          // named placeholder :user_id
-Expr::param('user_id', 1);       // named placeholder with default value 1
+Expr::param(0);                  // key 0, no default
+Expr::param(0, 1);               // key 0, default value 1
+Expr::param('user_id');          // key 'user_id', no default
+Expr::param('user_id', 1);       // key 'user_id', default value 1
 ```
 
-Each is an `Expression\Param`, carrying its key and its default value. Used inside a builder, these become real placeholders only when you call `prepare(Dialect)` — outside that context they throw. See [Prepared statements](prepared-statements.md).
+Each is an `Expression\Param`, carrying its key and its default value. Used inside a builder, each becomes a `?` only when you call `prepare(Dialect)` — outside that context they throw — and the key is what `PreparedStatement::bind()` rebinds it by. See [Prepared statements](prepared-statements.md).
 
 [↑ Back to top](#)
 

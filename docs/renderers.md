@@ -47,7 +47,7 @@ Every renderable component — a statement, a clause, an expression, a DDL objec
   original's.
 - **`newBinder()` returns the binder `prepare()` fills**: a `Binder`, on every dialect here.
   [Prepared statements](prepared-statements.md) describes the placeholders it emits, and why a
-  binder for another engine stays within `?` and `:name`.
+  binder for another engine emits `?` and records where each key landed.
 
 [↑ Back to top](#)
 

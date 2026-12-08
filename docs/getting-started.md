@@ -96,7 +96,7 @@ $pdoStmt = $pdo->prepare($prepared->sql);
 $pdoStmt->execute([1]);
 ```
 
-Use prepared statements whenever user input flows into a value position. The library emits the placeholders PDO binds, `?` for a value and `:name` for a named parameter, on every dialect — see [Prepared statements](prepared-statements.md) for details.
+Use prepared statements whenever user input flows into a value position. The library emits `?` for every value on every dialect, the one placeholder every supported engine binds in either prepare mode, and `PreparedStatement::bind()` rebinds a keyed value wherever it appears — see [Prepared statements](prepared-statements.md) for details.
 
 [↑ Back to top](#)
 

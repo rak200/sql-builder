@@ -34,14 +34,15 @@ Every DML builder and every expression has a `prepare(Dialect $dialect)` method 
 
 ```php
 final class PreparedStatement {
-    public function __construct(
-        public readonly string $sql,
-        public array $parameters = []
-    ) {}
+    public readonly string $sql;              // every placeholder is ?
+    public private(set) array $parameters;    // one value per ?, in order
+    public readonly array $positions;         // key => the positions of its placeholders
+
+    public function bind(int|string $key, mixed $value): static;
 }
 ```
 
-`$sql` carries placeholders matching the dialect's binder; `$parameters` is mutable so you can rebind values between runs.
+`$parameters` goes straight to `PDOStatement::execute()`. It is read-only from outside: a key can stand in several placeholders, and `bind()` changes all of them at once, where assigning one entry would leave the others behind.
 
 [↑ Back to top](#)
 
@@ -65,16 +66,16 @@ The same builder rendered with `(string) $query` would inline `1` directly; unde
 
 ## Explicit parameters with `Expr::param()`
 
-For control over reuse, defaults, or named placeholders, declare parameters explicitly:
+To rebind a value between runs, or to use one value in several places, declare it with a key:
 
 ```php
-Expr::param(0);                  // positional placeholder, no default
-Expr::param(0, 1);               // positional placeholder with default value 1
-Expr::param('user_id');          // named placeholder :user_id
-Expr::param('user_id', 1);       // named placeholder :user_id with default 1
+Expr::param(0);                  // key 0, no default
+Expr::param(0, 1);               // key 0, default 1
+Expr::param('user_id');          // key 'user_id', no default
+Expr::param('user_id', 1);       // key 'user_id', default 1
 ```
 
-The placeholder key drives reuse semantics in the binder (see below).
+An integer key and a string key behave the same: either is a label for `bind()`, never a position in the SQL.
 
 [↑ Back to top](#)
 
@@ -82,43 +83,33 @@ The placeholder key drives reuse semantics in the binder (see below).
 
 | Dialect | Anonymous values | `Expr::param(int $i)` | `Expr::param(string $name)` |
 |---------|------------------|----------------------|----------------------------|
-| every dialect | `?` | `?` (fresh per occurrence; one entry each) | `:name` (reused; single entry) |
+| every dialect | `?` | `?` per appearance, each with the key's first value | `?` per appearance, each with the key's first value |
 
-The shapes come from the binder that a dialect's `newBinder()` hands to `prepare()`, which is `Rak200\SqlBuilder\Prepared\Binder` on every dialect here. `?` and `:name` are the only placeholders PDO binds, and PDO rewrites them into each driver's own form: on PostgreSQL, `pdo_pgsql` turns them into `$1`, `$2`, … and prepares the statement on the server. A `$1` written into the SQL directly is not a PDO placeholder, so PDO passes it through and binds nothing to it. A dialect for another engine can override `newBinder()` to return its own binder, within those two shapes.
+The shapes come from the binder that a dialect's `newBinder()` hands to `prepare()`, which is `Rak200\SqlBuilder\Prepared\Binder` on every dialect here. `?` is the one placeholder every supported engine binds in either prepare mode, and PDO rewrites it into each driver's own form: on PostgreSQL, `pdo_pgsql` turns it into `$1`, `$2`, … and prepares the statement on the server. A `$1` written into the SQL directly is not a PDO placeholder, so PDO passes it through and binds nothing to it. A dialect for another engine can override `newBinder()` to return its own binder, which still has to emit `?` and record each key's positions, since `bind()` reads them.
 
 [↑ Back to top](#)
 
 ## Reuse semantics
 
-**Positional placeholders are never reused.** Each occurrence of an int key is a `?` of its own, with an entry of its own, on every dialect, so the value array stays in step with the placeholders:
+**A key used twice is two placeholders that `bind()` keeps together.** Each appearance renders its own `?` and takes its own entry, and every entry carries the value the key was first bound with. `positions` records where they are:
 
 ```php
 $prepared = Select::create()
-    ->from('users')
-    ->where(Expr::binary('id', Binary::Eq, Expr::param(0)))
-    ->andWhere(Expr::binary('owner_id', Binary::Eq, Expr::param(0)))
+    ->from('orders')
+    ->where(Expr::binary('user_id', Binary::Eq, Expr::param('uid', 7)))
+    ->andWhere(Expr::binary('owner_id', Binary::Eq, Expr::param('uid')))
+    ->andWhere(Expr::binary('status', Binary::Eq, Expr::val('paid')))
     ->prepare(new PostgresDialect());
 
-$prepared->sql;        // SELECT * FROM "users" WHERE ("id" = ?) AND ("owner_id" = ?)
-$prepared->parameters; // [null, null]    (two entries — duplicated)
+$prepared->sql;        // ... WHERE ((("user_id" = ?) AND ("owner_id" = ?)) AND ("status" = ?))
+$prepared->parameters; // [7, 7, 'paid']
+$prepared->positions;  // ['uid' => [0, 1]]
+
+$prepared->bind('uid', 42);
+$prepared->parameters; // [42, 42, 'paid']
 ```
 
-Each entry carries the default of its own occurrence, so `Expr::param(0, 1)` followed by `Expr::param(0)` binds `[1, null]`, and rebinding `$prepared->parameters[0]` changes the first slot only. To reuse a value, name it.
-
-**Named placeholders** are reused, and PDO binds a repeated name on PostgreSQL and SQLite in either prepare mode. On MariaDB it needs emulated prepares, which is `pdo_mysql`'s default: with `PDO::ATTR_EMULATE_PREPARES` off, a name used twice fails with `SQLSTATE[HY093]: Invalid parameter number`.
-
-```php
-$prepared = Select::create()
-    ->from('users')
-    ->where(Expr::binary('id', Binary::Eq, Expr::param('id', 1)))
-    ->andWhere(Expr::binary('parent_id', Binary::Eq, Expr::param('id')))
-    ->prepare(new DefaultDialect());
-
-$prepared->sql;        // SELECT * FROM `users` WHERE (`id` = :id) AND (`parent_id` = :id)
-$prepared->parameters; // ['id' => 1]
-```
-
-The default value (`1` in the example) is stored when the key is first emitted; later occurrences with no default leave the value untouched. Callers can override per run by mutating `$prepared->parameters` directly.
+A later appearance takes the key's first value whatever value it was given, so `Expr::param(0, 1)` followed by `Expr::param(0)` binds `[1, 1]`. The reuse happens here rather than in the SQL: a named placeholder used twice fails on MariaDB under native prepares, and named and positional placeholders in one statement fail on MariaDB and PostgreSQL and bind the wrong values on SQLite. With every placeholder a `?`, a key and an inline value share a statement freely, and nothing depends on the driver's prepare mode.
 
 [↑ Back to top](#)
 
@@ -137,7 +128,7 @@ $prepared->sql;        // ... WHERE ("id" = ?) AND ("id" = ?)
 $prepared->parameters; // [1, 1]
 ```
 
-To bind one value in several places, declare a named parameter (`Expr::param('id', 1)`).
+To bind one value in several places, or to rebind it, declare it with a key (`Expr::param('id', 1)`).
 
 [↑ Back to top](#)
 
@@ -146,22 +137,16 @@ To bind one value in several places, declare a named parameter (`Expr::param('id
 ```php
 $prepared = Select::create()
     ->from('users')
-    ->where(Expr::binary('id', Binary::Eq, Expr::param(0)))
+    ->where(Expr::binary('id', Binary::Eq, Expr::param('id')))
     ->prepare(new DefaultDialect());
 
 $stmt = $pdo->prepare($prepared->sql);
 
-// Override the default per execution
-$prepared->parameters[0] = 42;
-$stmt->execute($prepared->parameters);
+$stmt->execute($prepared->bind('id', 42)->parameters);
+$stmt->execute($prepared->bind('id', 43)->parameters);   // the same statement, run again
 ```
 
-Named placeholders bind by key:
-
-```php
-$prepared->parameters['user_id'] = 42;
-$stmt->execute($prepared->parameters);   // PDO matches `:user_id` to 'user_id'
-```
+`bind()` refuses a key that no placeholder carries, with `InvalidArgumentException`, so a typo fails where it is made rather than as a NULL at execution.
 
 [↑ Back to top](#)
 
@@ -169,7 +154,6 @@ $stmt->execute($prepared->parameters);   // PDO matches `:user_id` to 'user_id'
 
 - **Outside `prepare()`**: rendering a builder containing `Expr::param()` via `__toString()` or `toSql()` (no binder attached) throws `LogicException`. The placeholder cannot be rendered without a binder.
 - **`Expr::raw()`** never becomes a placeholder — it's the explicit "I know what I'm doing, pass this through" escape hatch. Don't put user input there.
-- **Named and positional placeholders in one statement**: PDO does not take the mix. MariaDB and PostgreSQL refuse it with `SQLSTATE[HY093]: Invalid parameter number: mixed named and positional parameters`, and SQLite binds the wrong values without an error. An inline value is positional, so a statement that names one parameter should name the others too.
 - **`LIMIT` / `OFFSET`**: these are inlined integers even in bind mode (most drivers can't bind LIMIT placeholders portably). Pass `Expr::param()` to `limit()` is not supported — the builder requires `int`.
 
 [↑ Back to top](#)

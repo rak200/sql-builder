@@ -57,11 +57,14 @@ falls back to the closest dialect rather than refusing a DSN it does not recogni
 **`prepare()` renders through a clone of the dialect with a binder attached**, so the default
 singleton is never mutated, and values become placeholders instead of inlined literals.
 
-**Every dialect emits `?` and `:name`, the only placeholders PDO binds**, and leaves PDO to rewrite
-them into each driver's form, which on PostgreSQL is `$1`, `$2`, … A `$N` written by the library
-itself is text PDO passes through: PostgreSQL then receives a placeholder with no value, which
-native prepares bind as NULL without an error and emulation refuses. A named placeholder is reused;
-a positional one never is, and every occurrence is a fresh `?` with its value repeated. [`docs/prepared-statements.md`](docs/prepared-statements.md)
+**Every placeholder is `?`, on every dialect**, and PDO rewrites it into each driver's form, which on
+PostgreSQL is `$1`, `$2`, … `?` is the one placeholder every supported engine binds in either prepare
+mode. A `$N` written by the library itself is text PDO passes through, so PostgreSQL receives a
+placeholder with no value; a named placeholder used twice fails on MariaDB under native prepares;
+and named and positional placeholders in one statement fail on MariaDB and PostgreSQL and bind the
+wrong values on SQLite. So the reuse of a key happens in the library rather than in the SQL: each
+appearance is a `?` of its own carrying the key's first value, the statement records where each key
+landed, and `PreparedStatement::bind()` rebinds them together. [`docs/prepared-statements.md`](docs/prepared-statements.md)
 has the table.
 
 ## A builder renders one statement
