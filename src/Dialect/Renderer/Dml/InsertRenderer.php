@@ -132,7 +132,7 @@ class InsertRenderer implements ComponentRenderer
     protected function renderReturning(Insert $component): string
     {
         $rendered = array_map(
-            fn ($expression) => $this->dialect->renderExpression($expression),
+            fn ($expression) => $this->dialect->renderProjection($expression),
             $component->returning
         );
 

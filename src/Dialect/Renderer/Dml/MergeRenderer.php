@@ -105,7 +105,7 @@ class MergeRenderer implements ComponentRenderer
     protected function renderReturning(Merge $component): string
     {
         $rendered = array_map(
-            fn ($expression) => $this->dialect->renderExpression($expression),
+            fn ($expression) => $this->dialect->renderProjection($expression),
             $component->returning
         );
 

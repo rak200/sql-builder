@@ -28,7 +28,7 @@ class BinaryExpressionRenderer implements ComponentRenderer
             $this->dialect->renderExpression($component->right)
         );
 
-        if ($component->alias !== null) {
+        if ($component->alias !== null && $this->dialect->isProjection($component)) {
             $sql .= ' AS ' . $this->dialect->quoteIdentifier($component->alias);
         }
 

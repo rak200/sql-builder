@@ -91,6 +91,20 @@ name holds two backticks. The quoting used to collapse a doubled quote character
 name, and that collapse is what let a request string close its identifier and read another table
 through a prepared statement with nothing bound.
 
+## An alias renders where it is a projection
+
+**An expression's alias renders only on an item of a select list or of a `RETURNING` list, or on an
+expression rendered on its own.** `Dialect::renderProjection()` marks that expression while it
+renders, and each renderer appends its component's alias only when the component is the one marked.
+Nested inside it, as an operand, an argument, under `OVER`, or in `WHERE`, `HAVING`, `GROUP BY` and
+`ORDER BY`, an alias is a syntax error on every supported engine, and the aggregates alias themselves
+by default, so leaving the decision to each call site produced `SUM(amount) AS SUM OVER (…)`. The
+mark is restored when a nested projection, such as a scalar subquery's select list, finishes.
+
+`Expr::uuidColumn()` puts its alias on the column inside the UUID wrapper, and the wrapper's renderer
+moves it outside, on every dialect, so it renders after `BIN_TO_UUID()` on MariaDB and after the
+column elsewhere.
+
 ## Dependencies
 
 **`rak200/collections`** provides the typed `Vector` the builders keep their lists in, and

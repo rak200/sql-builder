@@ -25,7 +25,7 @@ final class WindowTest extends TestCase
     public function testEmptyWindowRendersBareParentheses(): void
     {
         $expr = Expression::over(Expression::sum('amount'), Window::create());
-        $this->assertSame('SUM(`amount`) AS `SUM` OVER ()', (string) $expr);
+        $this->assertSame('SUM(`amount`) OVER ()', (string) $expr);
     }
 
     public function testPartitionByOnly(): void
@@ -36,7 +36,7 @@ final class WindowTest extends TestCase
         );
 
         $this->assertSame(
-            'AVG(`price`) AS `AVG` OVER (PARTITION BY `category_id`)',
+            'AVG(`price`) OVER (PARTITION BY `category_id`)',
             (string) $expr
         );
     }
@@ -64,7 +64,7 @@ final class WindowTest extends TestCase
         );
 
         $this->assertSame(
-            'SUM(`amount`) AS `SUM` OVER (PARTITION BY `user_id` ORDER BY `paid_at` ASC)',
+            'SUM(`amount`) OVER (PARTITION BY `user_id` ORDER BY `paid_at` ASC)',
             (string) $expr
         );
     }

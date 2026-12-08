@@ -27,7 +27,7 @@ class UuidInputExpressionRenderer implements ComponentRenderer
     {
         $sql = $this->dialect->renderExpression($component->inner);
 
-        if ($component->alias !== null) {
+        if ($component->alias !== null && $this->dialect->isProjection($component)) {
             $sql .= ' AS ' . $this->dialect->quoteIdentifier($component->alias);
         }
 

@@ -91,7 +91,7 @@ class UpdateRenderer implements ComponentRenderer
     protected function renderReturning(Update $component): string
     {
         $rendered = array_map(
-            fn ($expression) => $this->dialect->renderExpression($expression),
+            fn ($expression) => $this->dialect->renderProjection($expression),
             $component->returning
         );
 

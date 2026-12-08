@@ -29,7 +29,7 @@ class UuidInputExpressionRenderer extends BaseUuidInputExpressionRenderer
     {
         $sql = 'UUID_TO_BIN(' . $this->dialect->renderExpression($component->inner) . ')';
 
-        if ($component->alias !== null) {
+        if ($component->alias !== null && $this->dialect->isProjection($component)) {
             $sql .= ' AS ' . $this->dialect->quoteIdentifier($component->alias);
         }
 

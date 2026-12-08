@@ -34,6 +34,12 @@ Every renderable component — a statement, a clause, an expression, a DDL objec
 - **`renderExpression()` dispatches by type.** It takes any `ExpressionInterface` and calls the
   `render*()` method for its concrete class, which is what lets a renderer render an operand without
   knowing what it is.
+- **`renderProjection()` renders an expression where its alias is SQL**, and a renderer appends an
+  alias only when `$this->dialect->isProjection($component)` says so. The statement renderers call
+  it for each item of a select list and of a `RETURNING` list, and an expression's own `toSql()`,
+  `prepare()` and `__toString()` call it too. Everything nested inside renders through
+  `renderExpression()` and carries no alias, so an aggregate's default alias stays out of `OVER`,
+  `HAVING` and every operand. A renderer for another engine follows the same check.
 - **`ComponentRenderer` is the interface every renderer implements, and it declares no method.**
   Each renderer's `render()` takes its own component type, which one PHP signature cannot express.
 - **`DefaultDialect::__clone()` drops the cached renderers.** `withBinder()` returns a clone with a

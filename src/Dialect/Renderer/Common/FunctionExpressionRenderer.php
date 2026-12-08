@@ -28,7 +28,7 @@ class FunctionExpressionRenderer implements ComponentRenderer
 
         $sql = sprintf('%s(%s)', $component->name, implode(', ', $arguments));
 
-        if ($component->alias !== null) {
+        if ($component->alias !== null && $this->dialect->isProjection($component)) {
             $sql .= ' AS ' . $this->dialect->quoteIdentifier($component->alias);
         }
 

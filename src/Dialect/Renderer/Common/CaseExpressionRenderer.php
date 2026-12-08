@@ -47,7 +47,7 @@ class CaseExpressionRenderer implements ComponentRenderer
 
         $sql .= ' END';
 
-        if ($component->alias !== null) {
+        if ($component->alias !== null && $this->dialect->isProjection($component)) {
             $sql .= ' AS ' . $this->dialect->quoteIdentifier($component->alias);
         }
 

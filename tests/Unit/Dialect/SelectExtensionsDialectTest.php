@@ -86,7 +86,7 @@ final class SelectExtensionsDialectTest extends TestCase
         ;
 
         $this->assertSame(
-            'SELECT "user_id", SUM("amount") AS "SUM" OVER (PARTITION BY "user_id" ORDER BY "paid_at" ASC) AS "running_total" FROM "payments"',
+            'SELECT "user_id", SUM("amount") OVER (PARTITION BY "user_id" ORDER BY "paid_at" ASC) AS "running_total" FROM "payments"',
             $sql
         );
     }
