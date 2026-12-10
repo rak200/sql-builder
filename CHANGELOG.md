@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.1](https://github.com/rak200/sql-builder/compare/0.16.0...0.16.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* the MariaDB UUID simulation converts with UNHEX() and HEX(), which MariaDB has ([#95](https://github.com/rak200/sql-builder/issues/95)) ([f31de07](https://github.com/rak200/sql-builder/commit/f31de078de4d22cce8f0432bd370f91d29686300))
+
 ## [0.16.0](https://github.com/rak200/sql-builder/compare/0.15.1...0.16.0) (2026-12-08)
 
 
