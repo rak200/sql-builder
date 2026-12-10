@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Common;
 
+use Closure;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -30,66 +31,70 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
 #[CoversClass(PreparedStatement::class)]
 final class ValuePredicateTest extends TestCase
 {
+    /** @param Closure(): BinaryExpression $predicate */
     #[DataProvider('inlineProvider')]
-    public function testAPredicateRendersInline(BinaryExpression $predicate, string $expected): void
+    public function testAPredicateRendersInline(Closure $predicate, string $expected): void
     {
-        $this->assertSame($expected, (string) $predicate);
+        $this->assertSame($expected, (string) $predicate());
     }
 
-    /** @return array<string, array{BinaryExpression, string}> */
+    /** @return array<string, array{Closure(): BinaryExpression, string}> */
     public static function inlineProvider(): array
     {
         return [
-            'eq' => [Expression::eq('a', 1), '(`a` = 1)'],
-            'ne' => [Expression::ne('a', 1), '(`a` <> 1)'],
-            'lt' => [Expression::lt('a', 1), '(`a` < 1)'],
-            'le' => [Expression::le('a', 1), '(`a` <= 1)'],
-            'gt' => [Expression::gt('a', 1), '(`a` > 1)'],
-            'ge' => [Expression::ge('a', 1), '(`a` >= 1)'],
-            'like' => [Expression::like('name', 'A%'), "(`name` LIKE 'A%')"],
-            'not like' => [Expression::notLike('name', 'A%'), "(`name` NOT LIKE 'A%')"],
-            'in' => [Expression::in('role', ['admin', 'editor']), "(`role` IN ('admin', 'editor'))"],
-            'not in' => [Expression::notIn('id', [1, 2]), '(`id` NOT IN (1, 2))'],
-            'between' => [Expression::between('age', 18, 65), '(`age` BETWEEN 18 AND 65)'],
-            'not between' => [Expression::notBetween('age', 18, 65), '(`age` NOT BETWEEN 18 AND 65)'],
-            'is null' => [Expression::isNull('deleted_at'), '(`deleted_at` IS NULL)'],
-            'is not null' => [Expression::isNotNull('deleted_at'), '(`deleted_at` IS NOT NULL)'],
-            'eq with null' => [Expression::eq('deleted_at', null), '(`deleted_at` IS NULL)'],
-            'ne with null' => [Expression::ne('deleted_at', null), '(`deleted_at` IS NOT NULL)'],
-            'a string is a value' => [Expression::eq('reset_token', 'reset_token'), "(`reset_token` = 'reset_token')"],
-            'an expression is used as it is' => [Expression::eq('a', Expression::ref('b')), '(`a` = `b`)'],
-            'any expression as the column' => [Expression::eq(Expression::func('LOWER', 'email'), 'a@b.c'), "(LOWER(`email`) = 'a@b.c')"],
-            'two columns' => [Expression::eqColumn('o.user_id', 'u.id'), '(`o`.`user_id` = `u`.`id`)'],
-            'an expression as the list' => [Expression::in('id', Expression::raw('(1, 2)')), '(`id` IN (1, 2))'],
-            'an empty list' => [Expression::in('id', []), '(1 = 0)'],
-            'an empty excluded list' => [Expression::notIn('id', []), '(1 = 1)'],
+            'eq' => [static fn () => Expression::eq('a', 1), '(`a` = 1)'],
+            'ne' => [static fn () => Expression::ne('a', 1), '(`a` <> 1)'],
+            'lt' => [static fn () => Expression::lt('a', 1), '(`a` < 1)'],
+            'le' => [static fn () => Expression::le('a', 1), '(`a` <= 1)'],
+            'gt' => [static fn () => Expression::gt('a', 1), '(`a` > 1)'],
+            'ge' => [static fn () => Expression::ge('a', 1), '(`a` >= 1)'],
+            'like' => [static fn () => Expression::like('name', 'A%'), "(`name` LIKE 'A%')"],
+            'not like' => [static fn () => Expression::notLike('name', 'A%'), "(`name` NOT LIKE 'A%')"],
+            'in' => [static fn () => Expression::in('role', ['admin', 'editor']), "(`role` IN ('admin', 'editor'))"],
+            'not in' => [static fn () => Expression::notIn('id', [1, 2]), '(`id` NOT IN (1, 2))'],
+            'between' => [static fn () => Expression::between('age', 18, 65), '(`age` BETWEEN 18 AND 65)'],
+            'not between' => [static fn () => Expression::notBetween('age', 18, 65), '(`age` NOT BETWEEN 18 AND 65)'],
+            'is null' => [static fn () => Expression::isNull('deleted_at'), '(`deleted_at` IS NULL)'],
+            'is not null' => [static fn () => Expression::isNotNull('deleted_at'), '(`deleted_at` IS NOT NULL)'],
+            'eq with null' => [static fn () => Expression::eq('deleted_at', null), '(`deleted_at` IS NULL)'],
+            'ne with null' => [static fn () => Expression::ne('deleted_at', null), '(`deleted_at` IS NOT NULL)'],
+            'a string is a value' => [static fn () => Expression::eq('reset_token', 'reset_token'), "(`reset_token` = 'reset_token')"],
+            'an expression is used as it is' => [static fn () => Expression::eq('a', Expression::ref('b')), '(`a` = `b`)'],
+            'any expression as the column' => [static fn () => Expression::eq(Expression::func('LOWER', 'email'), 'a@b.c'), "(LOWER(`email`) = 'a@b.c')"],
+            'two columns' => [static fn () => Expression::eqColumn('o.user_id', 'u.id'), '(`o`.`user_id` = `u`.`id`)'],
+            'an expression as the list' => [static fn () => Expression::in('id', Expression::raw('(1, 2)')), '(`id` IN (1, 2))'],
+            'an empty list' => [static fn () => Expression::in('id', []), '(1 = 0)'],
+            'an empty excluded list' => [static fn () => Expression::notIn('id', []), '(1 = 1)'],
         ];
     }
 
-    /** @param list<mixed> $parameters */
+    /**
+     * @param Closure(): BinaryExpression $predicate
+     * @param list<mixed>                 $parameters
+     */
     #[DataProvider('boundProvider')]
-    public function testAPredicateBindsItsValues(BinaryExpression $predicate, string $where, array $parameters): void
+    public function testAPredicateBindsItsValues(Closure $predicate, string $where, array $parameters): void
     {
-        $prepared = Select::create()->from('t')->where($predicate)->prepare(new DefaultDialect());
+        $prepared = Select::create()->from('t')->where($predicate())->prepare(new DefaultDialect());
 
         $this->assertSame('SELECT * FROM `t` WHERE ' . $where, $prepared->sql);
         $this->assertSame($parameters, $prepared->parameters);
     }
 
-    /** @return array<string, array{BinaryExpression, string, list<mixed>}> */
+    /** @return array<string, array{Closure(): BinaryExpression, string, list<mixed>}> */
     public static function boundProvider(): array
     {
         return [
-            'a string is bound, never read as a column' => [Expression::eq('reset_token', 'reset_token'), '(`reset_token` = ?)', ['reset_token']],
-            'one placeholder per item' => [Expression::in('status', ['new', 'paid']), '(`status` IN (?, ?))', ['new', 'paid']],
-            'an excluded list' => [Expression::notIn('id', [3]), '(`id` NOT IN (?))', [3]],
-            'both bounds' => [Expression::between('day', '2026-01-01', '2026-12-31'), '(`day` BETWEEN ? AND ?)', ['2026-01-01', '2026-12-31']],
-            'both bounds, excluded' => [Expression::notBetween('n', 1, 9), '(`n` NOT BETWEEN ? AND ?)', [1, 9]],
-            'a pattern' => [Expression::like('name', 'A%'), '(`name` LIKE ?)', ['A%']],
-            'IS NULL stays a keyword' => [Expression::isNull('deleted_at'), '(`deleted_at` IS NULL)', []],
-            'IS NOT NULL stays a keyword' => [Expression::isNotNull('deleted_at'), '(`deleted_at` IS NOT NULL)', []],
-            'the left operand binds before the list' => [Expression::in(Expression::val(9), [1, 2]), '(? IN (?, ?))', [9, 1, 2]],
-            'an empty list binds nothing, its left operand included' => [Expression::in(Expression::val(5), []), '(1 = 0)', []],
+            'a string is bound, never read as a column' => [static fn () => Expression::eq('reset_token', 'reset_token'), '(`reset_token` = ?)', ['reset_token']],
+            'one placeholder per item' => [static fn () => Expression::in('status', ['new', 'paid']), '(`status` IN (?, ?))', ['new', 'paid']],
+            'an excluded list' => [static fn () => Expression::notIn('id', [3]), '(`id` NOT IN (?))', [3]],
+            'both bounds' => [static fn () => Expression::between('day', '2026-01-01', '2026-12-31'), '(`day` BETWEEN ? AND ?)', ['2026-01-01', '2026-12-31']],
+            'both bounds, excluded' => [static fn () => Expression::notBetween('n', 1, 9), '(`n` NOT BETWEEN ? AND ?)', [1, 9]],
+            'a pattern' => [static fn () => Expression::like('name', 'A%'), '(`name` LIKE ?)', ['A%']],
+            'IS NULL stays a keyword' => [static fn () => Expression::isNull('deleted_at'), '(`deleted_at` IS NULL)', []],
+            'IS NOT NULL stays a keyword' => [static fn () => Expression::isNotNull('deleted_at'), '(`deleted_at` IS NOT NULL)', []],
+            'the left operand binds before the list' => [static fn () => Expression::in(Expression::val(9), [1, 2]), '(? IN (?, ?))', [9, 1, 2]],
+            'an empty list binds nothing, its left operand included' => [static fn () => Expression::in(Expression::val(5), []), '(1 = 0)', []],
         ];
     }
 
