@@ -144,11 +144,14 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | Renderer | What it changes |
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `Binary::Regexp` as `~`, PostgreSQL's regular-expression match |
-| `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form |
+| `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
+| `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form, and `DO UPDATE` without a conflict target |
 | `MergeRenderer` | refuses MERGE, which PostgreSQL implements from version 15 |
 | `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT`, also new in 15 |
+| `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
+| `ViewRenderer` | refuses `CREATE VIEW IF NOT EXISTS`, where `orReplace()` is the PostgreSQL form |
 
 `PostgresDialect` also overrides `quoteIdentifier()`, `quoteValue()` and `unboundedLimit()`. `Postgres15Dialect` puts the
 default `MergeRenderer` and `UniqueKeyRenderer` back.

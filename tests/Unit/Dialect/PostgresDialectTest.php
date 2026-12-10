@@ -17,11 +17,14 @@ use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\BinaryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\DeleteRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UniqueKeyRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UuidInputExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ViewRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
@@ -182,6 +185,9 @@ final class PostgresDialectTest extends TestCase
             'tableRenderer' => ['tableRenderer', TableRenderer::class],
             'mergeRenderer' => ['mergeRenderer', MergeRenderer::class],
             'uuidInputExpressionRenderer' => ['uuidInputExpressionRenderer', UuidInputExpressionRenderer::class],
+            'updateRenderer' => ['updateRenderer', UpdateRenderer::class],
+            'deleteRenderer' => ['deleteRenderer', DeleteRenderer::class],
+            'viewRenderer' => ['viewRenderer', ViewRenderer::class],
         ];
     }
 

@@ -90,7 +90,7 @@ Insert::create()
 //   ... ON DUPLICATE KEY UPDATE `email` = EXCLUDED.email
 ```
 
-`onConflict()` accepts a string (single column) or array (composite). Pass `[]` to omit the target list (PostgreSQL infers the primary-key conflict; MariaDB ignores the target).
+`onConflict()` accepts a string (single column) or array (composite). Pass `[]` to omit the target list. `DO NOTHING` then covers any conflict on every engine. `DO UPDATE` needs a target on PostgreSQL, whose dialects refuse it without one; SQLite accepts a targetless `DO UPDATE` from 3.35, and MariaDB ignores the target, since `ON DUPLICATE KEY UPDATE` names none.
 
 ### `DO NOTHING`
 
