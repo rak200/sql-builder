@@ -1,0 +1,219 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Rak200\SqlBuilder\Tests\Unit\Common;
+
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
+use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Common\Expression\Binary as BinaryExpression;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer;
+use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Prepared\Binder;
+use Rak200\SqlBuilder\Prepared\PreparedStatement;
+
+/**
+ * The value predicates, whose second operand is always a value, and the operators they rest on.
+ *
+ * @internal
+ */
+#[CoversClass(Expression::class)]
+#[CoversClass(BinaryExpressionRenderer::class)]
+#[CoversClass(Binder::class)]
+#[CoversClass(PreparedStatement::class)]
+final class ValuePredicateTest extends TestCase
+{
+    #[DataProvider('inlineProvider')]
+    public function testAPredicateRendersInline(BinaryExpression $predicate, string $expected): void
+    {
+        $this->assertSame($expected, (string) $predicate);
+    }
+
+    /** @return array<string, array{BinaryExpression, string}> */
+    public static function inlineProvider(): array
+    {
+        return [
+            'eq' => [Expression::eq('a', 1), '(`a` = 1)'],
+            'ne' => [Expression::ne('a', 1), '(`a` <> 1)'],
+            'lt' => [Expression::lt('a', 1), '(`a` < 1)'],
+            'le' => [Expression::le('a', 1), '(`a` <= 1)'],
+            'gt' => [Expression::gt('a', 1), '(`a` > 1)'],
+            'ge' => [Expression::ge('a', 1), '(`a` >= 1)'],
+            'like' => [Expression::like('name', 'A%'), "(`name` LIKE 'A%')"],
+            'not like' => [Expression::notLike('name', 'A%'), "(`name` NOT LIKE 'A%')"],
+            'in' => [Expression::in('role', ['admin', 'editor']), "(`role` IN ('admin', 'editor'))"],
+            'not in' => [Expression::notIn('id', [1, 2]), '(`id` NOT IN (1, 2))'],
+            'between' => [Expression::between('age', 18, 65), '(`age` BETWEEN 18 AND 65)'],
+            'not between' => [Expression::notBetween('age', 18, 65), '(`age` NOT BETWEEN 18 AND 65)'],
+            'is null' => [Expression::isNull('deleted_at'), '(`deleted_at` IS NULL)'],
+            'is not null' => [Expression::isNotNull('deleted_at'), '(`deleted_at` IS NOT NULL)'],
+            'eq with null' => [Expression::eq('deleted_at', null), '(`deleted_at` IS NULL)'],
+            'ne with null' => [Expression::ne('deleted_at', null), '(`deleted_at` IS NOT NULL)'],
+            'a string is a value' => [Expression::eq('reset_token', 'reset_token'), "(`reset_token` = 'reset_token')"],
+            'an expression is used as it is' => [Expression::eq('a', Expression::ref('b')), '(`a` = `b`)'],
+            'any expression as the column' => [Expression::eq(Expression::func('LOWER', 'email'), 'a@b.c'), "(LOWER(`email`) = 'a@b.c')"],
+            'two columns' => [Expression::eqColumn('o.user_id', 'u.id'), '(`o`.`user_id` = `u`.`id`)'],
+            'an expression as the list' => [Expression::in('id', Expression::raw('(1, 2)')), '(`id` IN (1, 2))'],
+            'an empty list' => [Expression::in('id', []), '(1 = 0)'],
+            'an empty excluded list' => [Expression::notIn('id', []), '(1 = 1)'],
+        ];
+    }
+
+    /** @param list<mixed> $parameters */
+    #[DataProvider('boundProvider')]
+    public function testAPredicateBindsItsValues(BinaryExpression $predicate, string $where, array $parameters): void
+    {
+        $prepared = Select::create()->from('t')->where($predicate)->prepare(new DefaultDialect());
+
+        $this->assertSame('SELECT * FROM `t` WHERE ' . $where, $prepared->sql);
+        $this->assertSame($parameters, $prepared->parameters);
+    }
+
+    /** @return array<string, array{BinaryExpression, string, list<mixed>}> */
+    public static function boundProvider(): array
+    {
+        return [
+            'a string is bound, never read as a column' => [Expression::eq('reset_token', 'reset_token'), '(`reset_token` = ?)', ['reset_token']],
+            'one placeholder per item' => [Expression::in('status', ['new', 'paid']), '(`status` IN (?, ?))', ['new', 'paid']],
+            'an excluded list' => [Expression::notIn('id', [3]), '(`id` NOT IN (?))', [3]],
+            'both bounds' => [Expression::between('day', '2026-01-01', '2026-12-31'), '(`day` BETWEEN ? AND ?)', ['2026-01-01', '2026-12-31']],
+            'both bounds, excluded' => [Expression::notBetween('n', 1, 9), '(`n` NOT BETWEEN ? AND ?)', [1, 9]],
+            'a pattern' => [Expression::like('name', 'A%'), '(`name` LIKE ?)', ['A%']],
+            'IS NULL stays a keyword' => [Expression::isNull('deleted_at'), '(`deleted_at` IS NULL)', []],
+            'IS NOT NULL stays a keyword' => [Expression::isNotNull('deleted_at'), '(`deleted_at` IS NOT NULL)', []],
+            'the left operand binds before the list' => [Expression::in(Expression::val(9), [1, 2]), '(? IN (?, ?))', [9, 1, 2]],
+            'an empty list binds nothing, its left operand included' => [Expression::in(Expression::val(5), []), '(1 = 0)', []],
+        ];
+    }
+
+    public function testAListItemThatIsAnExpressionKeepsItsKey(): void
+    {
+        $prepared = Select::create()->from('t')->where(Expression::in('id', [Expression::param('first', 1), 2]))->prepare(new DefaultDialect());
+
+        $this->assertSame('SELECT * FROM `t` WHERE (`id` IN (?, ?))', $prepared->sql);
+        $this->assertSame([7, 2], $prepared->bind('first', 7)->parameters);
+    }
+
+    public function testASelectBecomesASubquery(): void
+    {
+        $select = Select::create()->select('user_id')->from('orders');
+
+        $this->assertSame('(`id` IN (SELECT `user_id` FROM `orders`))', (string) Expression::in('id', $select));
+        $this->assertSame('(`id` = (SELECT `user_id` FROM `orders`))', (string) Expression::eq('id', $select));
+    }
+
+    public function testThePredicatesBindTheSameShapeOnEveryDialect(): void
+    {
+        $where = Expression::and(Expression::in('id', [1, 2]), Expression::isNull('d'), Expression::between('n', 3, 4));
+        $postgres = Select::create()->from('t')->where($where)->prepare(new PostgresDialect());
+        $mariaDb = Select::create()->from('t')->where($where)->prepare(new MariaDbDialect());
+
+        $this->assertSame('SELECT * FROM "t" WHERE ((("id" IN (?, ?)) AND ("d" IS NULL)) AND ("n" BETWEEN ? AND ?))', $postgres->sql);
+        $this->assertSame('SELECT * FROM `t` WHERE (((`id` IN (?, ?)) AND (`d` IS NULL)) AND (`n` BETWEEN ? AND ?))', $mariaDb->sql);
+        $this->assertSame([1, 2, 3, 4], $postgres->parameters);
+        $this->assertSame([1, 2, 3, 4], $mariaDb->parameters);
+    }
+
+    public function testAnEmptyListKeepsItsAliasWhereProjected(): void
+    {
+        $this->assertSame('SELECT (1 = 0) AS `none`', Select::create()->select(Expression::in('id', [])->as('none'))->toSql(new DefaultDialect()));
+    }
+
+    #[DataProvider('keywordProvider')]
+    public function testIsKeepsItsKeywordUnderPrepare(BinaryOperator $operator, mixed $value, string $where): void
+    {
+        $prepared = Select::create()->from('t')->where(Expression::binary('a', $operator, $value))->prepare(new MariaDbDialect());
+
+        $this->assertSame('SELECT * FROM `t` WHERE ' . $where, $prepared->sql);
+        $this->assertSame([], $prepared->parameters);
+    }
+
+    /** @return array<string, array{BinaryOperator, mixed, string}> */
+    public static function keywordProvider(): array
+    {
+        return [
+            'IS NULL' => [BinaryOperator::Is, null, '(`a` IS NULL)'],
+            'IS TRUE' => [BinaryOperator::Is, true, '(`a` IS TRUE)'],
+            'IS FALSE' => [BinaryOperator::Is, false, '(`a` IS FALSE)'],
+            'IS NOT TRUE' => [BinaryOperator::IsNot, true, '(`a` IS NOT TRUE)'],
+        ];
+    }
+
+    public function testIsTakesAnyOtherOperandAsUsual(): void
+    {
+        $prepared = Select::create()->from('t')->where(Expression::binary('a', BinaryOperator::Is, Expression::val('x')))->prepare(new DefaultDialect());
+
+        $this->assertSame('SELECT * FROM `t` WHERE (`a` IS ?)', $prepared->sql);
+        $this->assertSame(['x'], $prepared->parameters);
+        $this->assertSame('(`a` IS `b`)', (string) Expression::binary('a', BinaryOperator::Is, 'b'));
+        $this->assertSame('(`a` IS UNKNOWN)', (string) Expression::binary('a', BinaryOperator::Is, Expression::raw('UNKNOWN')));
+    }
+
+    public function testABooleanStaysBoundUnderAnyOtherOperator(): void
+    {
+        $prepared = Select::create()->from('t')->where(Expression::binary('flag', BinaryOperator::Eq, true))->prepare(new DefaultDialect());
+
+        $this->assertSame('SELECT * FROM `t` WHERE (`flag` = ?)', $prepared->sql);
+        $this->assertSame([true], $prepared->parameters);
+    }
+
+    public function testInTakesAPhpArrayAsAList(): void
+    {
+        $prepared = Select::create()->from('t')->where(Expression::binary('id', BinaryOperator::In, [1, 2]))->prepare(new PostgresDialect());
+
+        $this->assertSame('SELECT * FROM "t" WHERE ("id" IN (?, ?))', $prepared->sql);
+        $this->assertSame([1, 2], $prepared->parameters);
+        $this->assertSame("(`role` IN ('a', 'b'))", (string) Expression::binary('role', BinaryOperator::In, Expression::val(['a', 'b'])));
+    }
+
+    public function testBetweenTakesItsBoundsAsAnAnd(): void
+    {
+        $bounds = Expression::and(Expression::val(1), Expression::val(5));
+        $prepared = Select::create()->from('t')->where(Expression::binary('x', BinaryOperator::Between, $bounds))->prepare(new PostgresDialect());
+
+        $this->assertSame('SELECT * FROM "t" WHERE ("x" BETWEEN ? AND ?)', $prepared->sql);
+        $this->assertSame([1, 5], $prepared->parameters);
+    }
+
+    public function testBetweenTakesAnyOtherOperandAsUsual(): void
+    {
+        $this->assertSame('(`x` BETWEEN 1 AND 5)', (string) Expression::binary('x', BinaryOperator::Between, Expression::raw('1 AND 5')));
+    }
+
+    public function testAnAndKeepsItsParenthesesUnderAnyOtherOperator(): void
+    {
+        $this->assertSame('(`flag` = (`a` AND `b`))', (string) Expression::binary('flag', BinaryOperator::Eq, Expression::and(Expression::ref('a'), Expression::ref('b'))));
+    }
+
+    public function testAnArrayOutsideAListIsRefusedWhenBound(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('An array cannot be bound to one placeholder; Expr::in() renders a list with one placeholder per item.');
+
+        Select::create()->from('t')->where(Expression::binary('id', BinaryOperator::Eq, [1, 2]))->prepare(new DefaultDialect());
+    }
+
+    public function testAnArrayParameterIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        Select::create()->from('t')->where(Expression::eq('id', Expression::param('ids', [1, 2])))->prepare(new DefaultDialect());
+    }
+
+    public function testRebindingAKeyToAnArrayIsRefused(): void
+    {
+        $prepared = Select::create()->from('t')->where(Expression::eq('id', Expression::param('id', 1)))->prepare(new DefaultDialect());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('An array cannot be bound to one placeholder.');
+
+        $prepared->bind('id', [1, 2]);
+    }
+}
