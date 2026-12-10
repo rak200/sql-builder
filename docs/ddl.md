@@ -50,15 +50,16 @@ Constraint builders (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`) have only
 `DataType` enum cases — pass to `Column::create()`:
 
 ```
-Char, VarChar, Text, MediumText, LongText
-TinyInt, SmallInt, Int, BigInt
+Char, VarChar, TinyText, Text, MediumText, LongText
+TinyInt, SmallInt, MediumInt, Int, BigInt
 Decimal, Float, Double
 Boolean
-Date, Time, DateTime, Timestamp
-Json, Uuid, Binary, VarBinary, Blob
+Date, Time, DateTime, Timestamp, Year
+TinyBlob, Blob, MediumBlob, LongBlob
+Json, Uuid
 ```
 
-`VarChar`, `Char`, `Binary`, `VarBinary` honour `->length(n)`. `Uuid` is rendered as native `UUID` on Postgres / default and as `BINARY(16)` on MariaDB — see [Dialects — UUID](dialects.md#uuid-simulation).
+`->length(n)` renders `TYPE(n)` on any type: `VarChar` and `Char` need it, and on `Decimal` it sets the precision alone, as no method sets a scale yet. `Uuid` is rendered as native `UUID` on Postgres / default and as `BINARY(16)` on MariaDB — see [Dialects — UUID](dialects.md#uuid-simulation).
 
 [↑ Back to top](#)
 
