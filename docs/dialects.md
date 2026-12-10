@@ -125,17 +125,25 @@ Expr::binary('a', Binary::NullSafeNe, 1);
 | Aspect | Default / Postgres | MariaDB / MySQL |
 |--------|-------------------|-----------------|
 | Column type | `UUID` | `BINARY(16)` |
-| `Expr::uuid('aaaa-…')` | `'aaaa-…'` (Postgres adds `::uuid` cast on literals/parameters) | `UUID_TO_BIN('aaaa-…')` |
-| `Expr::uuid(Expr::ref('id'))` | `` `id` `` (no cast on column refs) | `UUID_TO_BIN(`id`)` |
-| `Expr::uuidColumn('id')` | `` `id` `` | `BIN_TO_UUID(`id`)` (alias hoisted outside the call) |
+| `Expr::uuid('aaaa-…')` | `'aaaa-…'` (Postgres adds `::uuid` cast on literals/parameters) | `UNHEX(REPLACE('aaaa-…', '-', ''))` |
+| `Expr::uuid(Expr::ref('id'))` | `` `id` `` (no cast on column refs) | ``UNHEX(REPLACE(`id`, '-', ''))`` |
+| `Expr::uuidColumn('id')` | `` `id` `` | `` LOWER(INSERT(… HEX(`id`) …)) AS `id` `` (the alias, or the column's own name, after the call) |
 
 Postgres adds the `::uuid` cast only when it's needed (literal / parameter contexts where Postgres can't infer the type). For example:
 
 ```php
 Insert::create()->into('users')->columns('id')->values(Expr::uuid('aaaa-bbbb'));
 // Postgres: INSERT INTO "users" ("id") VALUES ('aaaa-bbbb'::uuid)
-// MariaDB:  INSERT INTO `users` (`id`) VALUES (UUID_TO_BIN('aaaa-bbbb'))
+// MariaDB:  INSERT INTO `users` (`id`) VALUES (UNHEX(REPLACE('aaaa-bbbb', '-', '')))
 ```
+
+On MariaDB the conversion uses functions every MariaDB and MySQL has. MariaDB has no `UUID_TO_BIN()` or `BIN_TO_UUID()`, which are MySQL's ([MDEV-15854](https://jira.mariadb.org/browse/MDEV-15854)). The bytes are the ones `UUID_TO_BIN()` writes without its swap flag, so a column that either one filled reads back the same. Reading back, `HEX()` gives the 32 digits and `INSERT()` restores the hyphens, in lower case:
+
+```sql
+LOWER(INSERT(INSERT(INSERT(INSERT(HEX(`id`), 9, 0, '-'), 14, 0, '-'), 19, 0, '-'), 24, 0, '-')) AS `id`
+```
+
+A projected UUID column keeps a name on MariaDB, as it does unwrapped on the other dialects: the wrapper's alias, else the column's alias, else the last part of the column's name. The input is not validated: a string that is not hexadecimal once its hyphens are removed becomes NULL, where `UUID_TO_BIN()` would raise an error.
 
 [↑ Back to top](#)
 

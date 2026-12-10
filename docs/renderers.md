@@ -127,8 +127,8 @@ Each extends the default renderer of the same name and changes only what its eng
 | `TableRenderer` | refuses TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | refuses `FROM` and `RETURNING` |
-| `UuidInputExpressionRenderer` | wraps the value in `UUID_TO_BIN()` |
-| `UuidOutputExpressionRenderer` | wraps the column in `BIN_TO_UUID()`, keeping its alias outside the call |
+| `UuidInputExpressionRenderer` | converts the text UUID to bytes with `UNHEX(REPLACE(…, '-', ''))` |
+| `UuidOutputExpressionRenderer` | decodes the bytes with `HEX()` and restores the hyphens, keeping the alias, or the column's own name, after the call |
 
 `MariaDb105Dialect` swaps three of them for 10.5 and later. `DeleteRenderer105` and
 `InsertRenderer105` accept `RETURNING`, which MariaDB has taken on those statements since 10.5.

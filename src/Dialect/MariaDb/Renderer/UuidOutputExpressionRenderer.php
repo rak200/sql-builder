@@ -6,45 +6,51 @@ namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
 use Rak200\SqlBuilder\Common\Expression\UuidOutput as UuidOutputExpression;
+use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidOutputExpressionRenderer as BaseUuidOutputExpressionRenderer;
 
 /**
  * MariaDB / MySQL UUID output renderer.
  *
- * Wraps the inner column reference in `BIN_TO_UUID(...)` so the 16-byte
- * binary value stored on disk is decoded back to a text UUID at the
- * projection boundary. When the inner is a {@see ColumnExpression} with
- * an alias, the alias is hoisted **outside** the `BIN_TO_UUID(...)` call
- * so the projected column keeps the expected name.
+ * Decodes the 16 bytes a `BINARY(16)` column stores back to the text form, in lower case and
+ * hyphenated: `HEX()` gives the 32 digits and `INSERT()` puts a hyphen after the 8th, 12th, 16th
+ * and 20th. MariaDB has no `BIN_TO_UUID()`, which is MySQL's (MDEV-15854); the bytes are read in
+ * the order {@see UuidInputExpressionRenderer} writes them.
  *
- * The `swap_flag` second argument is intentionally omitted — see
- * {@see UuidInputExpressionRenderer} for the reasoning.
+ * Projected, the decoded column keeps a name, as it does unwrapped on the other dialects: the
+ * wrapper's alias, else the column's alias, else the last part of the column's name. A result
+ * column is otherwise named after the text of its expression, which here is the decoding.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
 class UuidOutputExpressionRenderer extends BaseUuidOutputExpressionRenderer
 {
-    /** Wrap the column in `BIN_TO_UUID()`, keeping its alias on the outer expression. */
+    /** The decoding, around the rendered inner expression. */
+    private const DECODED = "LOWER(INSERT(INSERT(INSERT(INSERT(HEX(%s), 9, 0, '-'), 14, 0, '-'), 19, 0, '-'), 24, 0, '-'))";
+
+    /** Decode the stored bytes to a text UUID, under the column's own name when it is projected. */
     public function render(UuidOutputExpression $component): string
     {
-        $inner = $component->inner;
+        $sql = sprintf(self::DECODED, $this->dialect->renderExpression($component->inner));
+        $name = $this->dialect->isProjection($component) ? $component->alias ?? $this->columnName($component->inner) : null;
 
-        if ($inner instanceof ColumnExpression) {
-            $name = $this->dialect->quoteIdentifier(
-                $this->dialect->resolveColumnReference($inner->name)
-            );
-            $sql = 'BIN_TO_UUID(' . $name . ')';
-            if ($inner->alias !== null && $this->dialect->isProjection($component)) {
-                $sql .= ' AS ' . $this->dialect->quoteIdentifier($inner->alias);
-            }
-        } else {
-            $sql = 'BIN_TO_UUID(' . $this->dialect->renderExpression($inner) . ')';
+        return $name === null ? $sql : $sql . ' AS ' . $this->dialect->quoteIdentifier($name);
+    }
+
+    /** The name a column goes by: its alias, else the last part of its name; null for any other expression. */
+    private function columnName(ExpressionInterface $inner): ?string
+    {
+        if ($inner instanceof ColumnExpression && $inner->alias !== null) {
+            return $inner->alias;
         }
 
-        if ($component->alias !== null && $this->dialect->isProjection($component)) {
-            $sql .= ' AS ' . $this->dialect->quoteIdentifier($component->alias);
+        if (!$inner instanceof ColumnExpression && !$inner instanceof ColumnReference) {
+            return null;
         }
 
-        return $sql;
+        $dot = strrpos($inner->name, '.');
+
+        return $dot === false ? $inner->name : substr($inner->name, $dot + 1);
     }
 }

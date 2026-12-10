@@ -14,10 +14,10 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
  * Each dialect's renderer decides what to wrap around the inner expression:
  * - Default / PostgreSQL emit the inner verbatim (UUIDs are stored as text
  *   natively).
- * - MariaDB / MySQL wraps in `BIN_TO_UUID(<inner>)` because UUIDs are
- *   simulated as `BINARY(16)` on those engines. The alias of the wrapped
- *   `Column`, if any, is hoisted onto the outer SQL so the projected column
- *   name stays consistent.
+ * - MariaDB / MySQL decodes it with `HEX()`, restoring the hyphens, because
+ *   UUIDs are simulated as `BINARY(16)` on those engines. The alias of the
+ *   wrapped `Column`, or its own name when it has none, is hoisted onto the
+ *   outer SQL so the projected column name stays consistent.
  *
  * Use {@see Expr::uuidColumn()} to construct.
  *

@@ -10,24 +10,26 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as Bas
 /**
  * MariaDB / MySQL UUID input renderer.
  *
- * Wraps the inner value expression in `UUID_TO_BIN(...)` so a text UUID is
- * converted to the 16-byte binary form stored on disk. The `swap_flag`
- * second argument is intentionally omitted — it changes the byte layout
- * incompatibly with text-UUID ordering and would need a matching flag on
- * the read side.
+ * Converts a text UUID to the 16 bytes a `BINARY(16)` column stores with
+ * `UNHEX(REPLACE(<inner>, '-', ''))`. MariaDB has no `UUID_TO_BIN()`, which is MySQL's
+ * (MDEV-15854), and both functions used here exist on every MariaDB and MySQL. The bytes are
+ * the ones MySQL's `UUID_TO_BIN()` writes without its swap flag, so a column that either one
+ * filled reads back the same through {@see UuidOutputExpressionRenderer}.
  *
- * Placeholders flow through unchanged: in bind mode the binder emits its
- * usual `?` and the wrap stays purely on the SQL side, so the
- * caller still binds the **text** UUID to the parameter.
+ * The input is not validated: a string that is not hexadecimal once its hyphens are removed
+ * becomes NULL, where `UUID_TO_BIN()` would raise an error.
+ *
+ * Placeholders flow through unchanged: in bind mode the binder emits its usual `?` and the
+ * conversion stays on the SQL side, so the caller still binds the **text** UUID.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
 class UuidInputExpressionRenderer extends BaseUuidInputExpressionRenderer
 {
-    /** Wrap the value in `UUID_TO_BIN()`, as UUIDs are stored as `BINARY(16)` here. */
+    /** Convert the text UUID to its 16 bytes, as UUIDs are stored as `BINARY(16)` here. */
     public function render(UuidInputExpression $component): string
     {
-        $sql = 'UUID_TO_BIN(' . $this->dialect->renderExpression($component->inner) . ')';
+        $sql = 'UNHEX(REPLACE(' . $this->dialect->renderExpression($component->inner) . ", '-', ''))";
 
         if ($component->alias !== null && $this->dialect->isProjection($component)) {
             $sql .= ' AS ' . $this->dialect->quoteIdentifier($component->alias);

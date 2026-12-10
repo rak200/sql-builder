@@ -13,6 +13,7 @@ use Rak200\SqlBuilder\Common\Expression\UuidOutput;
 use Rak200\SqlBuilder\Common\Expression\Value;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer;
@@ -65,7 +66,7 @@ final class UuidDialectTest extends TestCase
         );
     }
 
-    public function testInsertValueWrappingMariaDbWrapsUuidToBin(): void
+    public function testInsertValueOnMariaDbConvertsTheTextToBytes(): void
     {
         $sql = Insert::create()
             ->into('users')
@@ -75,7 +76,7 @@ final class UuidDialectTest extends TestCase
         ;
 
         $this->assertSame(
-            "INSERT INTO `users` (`id`, `name`) VALUES (UUID_TO_BIN('" . self::UUID . "'), 'alice')",
+            "INSERT INTO `users` (`id`, `name`) VALUES (UNHEX(REPLACE('" . self::UUID . "', '-', '')), 'alice')",
             $sql
         );
     }
@@ -92,7 +93,7 @@ final class UuidDialectTest extends TestCase
         ;
 
         $this->assertSame(
-            "UPDATE `users` SET `id` = UUID_TO_BIN('" . self::UUID . "') WHERE (`legacy_id` = 1)",
+            "UPDATE `users` SET `id` = UNHEX(REPLACE('" . self::UUID . "', '-', '')) WHERE (`legacy_id` = 1)",
             $sql
         );
     }
@@ -122,7 +123,7 @@ final class UuidDialectTest extends TestCase
         ;
 
         $this->assertSame(
-            "SELECT * FROM `users` WHERE (`id` = UUID_TO_BIN('" . self::UUID . "'))",
+            "SELECT * FROM `users` WHERE (`id` = UNHEX(REPLACE('" . self::UUID . "', '-', '')))",
             $sql
         );
     }
@@ -175,7 +176,7 @@ final class UuidDialectTest extends TestCase
         $this->assertSame('SELECT "id" AS "user_id" FROM "users"', $sql);
     }
 
-    public function testSelectProjectionMariaDbAppliesBinToUuid(): void
+    public function testSelectProjectionMariaDbDecodesTheBytes(): void
     {
         $sql = Select::create()
             ->select(Expression::uuidColumn('id', 'user_id'))
@@ -183,13 +184,10 @@ final class UuidDialectTest extends TestCase
             ->toSql(new MariaDbDialect())
         ;
 
-        $this->assertSame(
-            'SELECT BIN_TO_UUID(`id`) AS `user_id` FROM `users`',
-            $sql
-        );
+        $this->assertSame('SELECT ' . self::decoded('`id`') . ' AS `user_id` FROM `users`', $sql);
     }
 
-    public function testSelectProjectionMariaDbWithoutAlias(): void
+    public function testAnUnaliasedUuidColumnKeepsItsNameOnMariaDb(): void
     {
         $sql = Select::create()
             ->select(Expression::uuidColumn('id'))
@@ -197,7 +195,60 @@ final class UuidDialectTest extends TestCase
             ->toSql(new MariaDbDialect())
         ;
 
-        $this->assertSame('SELECT BIN_TO_UUID(`id`) FROM `users`', $sql);
+        $this->assertSame('SELECT ' . self::decoded('`id`') . ' AS `id` FROM `users`', $sql);
+    }
+
+    public function testAQualifiedUuidColumnKeepsTheLastPartOfItsNameOnMariaDb(): void
+    {
+        $sql = Select::create()
+            ->select(Expression::uuidColumn('u.id'))
+            ->from('users', 'u')
+            ->toSql(new MariaDbDialect())
+        ;
+
+        $this->assertSame('SELECT ' . self::decoded('`u`.`id`') . ' AS `id` FROM `users` AS `u`', $sql);
+    }
+
+    public function testAColumnReferenceKeepsItsNameOnMariaDb(): void
+    {
+        $this->assertSame(
+            self::decoded('`u`.`id`') . ' AS `id`',
+            new UuidOutput(new ColumnReference('u.id'))->toSql(new MariaDbDialect())
+        );
+    }
+
+    public function testAnUnaliasedUuidColumnTakesNoAliasWhereItIsNotDecoded(): void
+    {
+        $this->assertSame('SELECT `id` FROM `users`', Select::create()->select(Expression::uuidColumn('id'))->from('users')->toSql(new DefaultDialect()));
+        $this->assertSame('SELECT "id" FROM "users"', Select::create()->select(Expression::uuidColumn('id'))->from('users')->toSql(new PostgresDialect()));
+    }
+
+    public function testADecodedUuidColumnTakesNoNameOutsideTheProjectionOnMariaDb(): void
+    {
+        $sql = Select::create()
+            ->select('name')
+            ->from('users')
+            ->orderBy(Expression::uuidColumn('id'))
+            ->toSql(new MariaDbDialect())
+        ;
+
+        $this->assertSame('SELECT `name` FROM `users` ORDER BY ' . self::decoded('`id`') . ' ASC', $sql);
+    }
+
+    public function testReturningADecodedUuidKeepsItsNameOnMariaDb105(): void
+    {
+        $sql = Insert::create()
+            ->into('users')
+            ->columns('id')
+            ->values(Expression::uuid(self::UUID))
+            ->returning(Expression::uuidColumn('id'))
+            ->toSql(new MariaDb105Dialect())
+        ;
+
+        $this->assertSame(
+            "INSERT INTO `users` (`id`) VALUES (UNHEX(REPLACE('" . self::UUID . "', '-', ''))) RETURNING " . self::decoded('`id`') . ' AS `id`',
+            $sql
+        );
     }
 
     // --- prepare() across dialects ---------------------------------------
@@ -253,7 +304,7 @@ final class UuidDialectTest extends TestCase
         ;
 
         $this->assertSame(
-            'SELECT * FROM `users` WHERE (`id` = UUID_TO_BIN(?))',
+            "SELECT * FROM `users` WHERE (`id` = UNHEX(REPLACE(?, '-', '')))",
             $stmt->sql
         );
         $this->assertSame([self::UUID], $stmt->parameters);
@@ -300,12 +351,18 @@ final class UuidDialectTest extends TestCase
 
     public function testAnAliasFollowsTheMariaDbWrappers(): void
     {
-        $this->assertSame("UUID_TO_BIN('a') AS `u`", new UuidInput(new Value('a'))->as('u')->toSql(new MariaDbDialect()));
-        $this->assertSame('BIN_TO_UUID(`id`) AS `u`', new UuidOutput(new ColumnReference('id'))->as('u')->toSql(new MariaDbDialect()));
+        $this->assertSame("UNHEX(REPLACE('a', '-', '')) AS `u`", new UuidInput(new Value('a'))->as('u')->toSql(new MariaDbDialect()));
+        $this->assertSame(self::decoded('`id`') . ' AS `u`', new UuidOutput(new ColumnReference('id'))->as('u')->toSql(new MariaDbDialect()));
     }
 
     public function testAnAliasFollowsThePostgresCast(): void
     {
         $this->assertSame("'a'::uuid AS \"u\"", new UuidInput(new Value('a'))->as('u')->toSql(new PostgresDialect()));
+    }
+
+    /** The MariaDB decoding of a UUID, around the SQL that reads it. */
+    private static function decoded(string $sql): string
+    {
+        return "LOWER(INSERT(INSERT(INSERT(INSERT(HEX({$sql}), 9, 0, '-'), 14, 0, '-'), 19, 0, '-'), 24, 0, '-'))";
     }
 }

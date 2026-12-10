@@ -12,9 +12,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as BaseColumnRenderer;
  * MariaDB / MySQL column renderer.
  *
  * Remaps the logical {@see DataType::Uuid} to the physical `BINARY(16)`
- * storage type — MariaDB has no native UUID type, and the standard
- * simulation stores UUIDs as 16-byte binary values converted via
- * `UUID_TO_BIN()` / `BIN_TO_UUID()` at the value boundaries.
+ * storage type, which every MariaDB and MySQL has; MariaDB's native `UUID`
+ * type arrived only in 10.7. The simulation stores UUIDs as 16-byte binary
+ * values, converted with `UNHEX()` and `HEX()` at the value and projection
+ * boundaries.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */

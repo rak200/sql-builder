@@ -13,7 +13,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  *
  * The default dialect is unopinionated about UUID encoding — the inner
  * expression is emitted verbatim. Vendor dialects override to apply
- * `::uuid` casts (PostgreSQL) or `UUID_TO_BIN(...)` wrappers (MariaDB).
+ * `::uuid` casts (PostgreSQL) or the `UNHEX(...)` conversion (MariaDB).
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
