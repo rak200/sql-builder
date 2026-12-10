@@ -363,6 +363,18 @@ class Table implements ExpressionInterface
         }
     }
 
+    /**
+     * Copy the lists along with the builder, so that changing the copy leaves the original alone.
+     *
+     * The lists are collection objects, which PHP's own clone would share between the two.
+     */
+    public function __clone(): void
+    {
+        $this->columns = clone $this->columns;
+        $this->indexes = clone $this->indexes;
+        $this->constraints = clone $this->constraints;
+    }
+
     /** Render this table statement in the default dialect. */
     public function __toString(): string
     {
