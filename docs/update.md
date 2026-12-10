@@ -54,7 +54,7 @@ Update::create()
 Update::create()
     ->table('users')
     ->set('active', 0)
-    ->where(Expr::binary('last_login', Binary::Lt, '2020-01-01'))
+    ->where(Expr::lt('last_login', '2020-01-01'))
     ->andWhere(Expr::binary('active', Binary::Eq, 1))
     ->orWhere(Expr::binary('email', Binary::Is, null));
 ```
@@ -105,7 +105,7 @@ Update::create()
 // ... RETURNING `id`, `email`
 ```
 
-Supported on PostgreSQL, MariaDB ≥ 10.5, SQLite ≥ 3.35. On base `MariaDbDialect` it throws.
+Supported on PostgreSQL and SQLite ≥ 3.35. Both MariaDB dialects refuse it: MariaDB rejects `UPDATE … RETURNING` through 11.8 and accepts it by 13.1, which no dialect here renders yet.
 
 [↑ Back to top](#)
 
@@ -117,8 +117,8 @@ Update::create()
     ->set('email', Expr::param('email'))
     ->where(Expr::binary('id', Binary::Eq, Expr::param('id')))
     ->prepare(new DefaultDialect());
-// sql:        UPDATE `users` SET `email` = :email WHERE (`id` = :id)
-// parameters: ['email' => null, 'id' => null]
+// sql:        UPDATE `users` SET `email` = ? WHERE (`id` = ?)
+// parameters: [null, null], until bind('email', …) and bind('id', …) set them
 ```
 
 See [Prepared statements](prepared-statements.md) for the binder semantics.
