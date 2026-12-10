@@ -7,7 +7,6 @@ namespace Rak200\SqlBuilder\Dialect\Renderer\Ddl;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
-use Rak200\Utils\Str;
 
 /**
  * Renders a {@see Column} definition: `"name" TYPE[(length)] NULL|NOT NULL
@@ -26,14 +25,14 @@ class ColumnRenderer implements ComponentRenderer
         $name = $this->dialect->quoteIdentifier($component->name);
 
         $sql = "{$name} {$this->renderType($component)}";
-        $sql .= $component->nullable ? ' NULL' : ' NOT NULL';
+        $sql .= $this->renderNullability($component);
 
         if ($component->default !== null) {
             $sql .= ' DEFAULT ' . $this->dialect->renderExpression($component->default);
         }
 
         if ($component->autoIncrement) {
-            $sql .= ' AUTO_INCREMENT';
+            $sql .= $this->renderAutoIncrement($component);
         }
 
         if ($component->primaryKey) {
@@ -56,6 +55,18 @@ class ColumnRenderer implements ComponentRenderer
      */
     protected function renderType(Column $component): string
     {
-        return $component->type->value . Str::wrap((string) $component->length, '(', ')');
+        return $this->dialect->columnType($component);
+    }
+
+    /** `NULL` or `NOT NULL`, as the column declares. */
+    protected function renderNullability(Column $component): string
+    {
+        return $component->nullable ? ' NULL' : ' NOT NULL';
+    }
+
+    /** MySQL's `AUTO_INCREMENT`, which the default dialect and MariaDB take. */
+    protected function renderAutoIncrement(Column $component): string
+    {
+        return ' AUTO_INCREMENT';
     }
 }

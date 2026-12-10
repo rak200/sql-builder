@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Dialect\Postgres;
 
 use InvalidArgumentException;
+use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\DeleteRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
@@ -15,6 +18,7 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ViewRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as DefaultUuidInputExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as DefaultTableRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer as DefaultUniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ViewRenderer as DefaultViewRenderer;
@@ -22,6 +26,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\DeleteRenderer as DefaultDeleteRender
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer as DefaultInsertRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer as DefaultMergeRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRenderer;
+use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Stringable;
 
 /**
@@ -68,6 +73,43 @@ class PostgresDialect extends DefaultDialect
         };
     }
 
+    /**
+     * The type a column renders with, in PostgreSQL's names.
+     *
+     * PostgreSQL has no `TINYINT`, `MEDIUMINT`, `YEAR`, `DATETIME`, `DOUBLE`, sized text or blob
+     * types, so each maps to the type that holds its values: `SMALLINT`, `INT`, `SMALLINT`,
+     * `TIMESTAMP`, `DOUBLE PRECISION`, `TEXT` and `BYTEA`; `FLOAT` becomes `REAL`, as a bare `FLOAT`
+     * there means double precision. A length renders only where PostgreSQL takes a modifier
+     * (`CHAR`, `VARCHAR`, `DECIMAL`, `TIME` and `TIMESTAMP`), and is refused on any other type, as
+     * PostgreSQL 17 rejects `INT(11)` and `TEXT(10)`.
+     *
+     * @throws UnsupportedFeatureException when a length is set on a type that takes none here
+     */
+    public function columnType(Column $column): string
+    {
+        $type = match ($column->type) {
+            DataType::TinyInt, DataType::Year => 'SMALLINT',
+            DataType::MediumInt => 'INT',
+            DataType::Float => 'REAL',
+            DataType::Double => 'DOUBLE PRECISION',
+            DataType::TinyText, DataType::MediumText, DataType::LongText => 'TEXT',
+            DataType::TinyBlob, DataType::Blob, DataType::MediumBlob, DataType::LongBlob => 'BYTEA',
+            DataType::DateTime => 'TIMESTAMP',
+            default => $column->type->value,
+        };
+
+        if ($column->length === null) {
+            return $type;
+        }
+
+        $sized = [DataType::Char, DataType::VarChar, DataType::Decimal, DataType::Time, DataType::Timestamp, DataType::DateTime];
+        if (!in_array($column->type, $sized, true)) {
+            throw new UnsupportedFeatureException("PostgreSQL takes no length on {$type}; drop the length of {$column->name}.");
+        }
+
+        return $type . '(' . $column->length . ')';
+    }
+
     protected function insertRenderer(): DefaultInsertRenderer
     {
         return $this->insertRenderer ??= new InsertRenderer($this);
@@ -76,6 +118,11 @@ class PostgresDialect extends DefaultDialect
     protected function uniqueKeyRenderer(): DefaultUniqueKeyRenderer
     {
         return $this->uniqueKeyRenderer ??= new UniqueKeyRenderer($this);
+    }
+
+    protected function columnRenderer(): DefaultColumnRenderer
+    {
+        return $this->columnRenderer ??= new ColumnRenderer($this);
     }
 
     protected function tableRenderer(): DefaultTableRenderer

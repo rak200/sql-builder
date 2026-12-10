@@ -16,6 +16,7 @@ use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\DeleteRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
@@ -182,6 +183,7 @@ final class PostgresDialectTest extends TestCase
             'uniqueKeyRenderer' => ['uniqueKeyRenderer', UniqueKeyRenderer::class],
             'tableRenderer' => ['tableRenderer', TableRenderer::class],
             'mergeRenderer' => ['mergeRenderer', MergeRenderer::class],
+            'columnRenderer' => ['columnRenderer', ColumnRenderer::class],
             'uuidInputExpressionRenderer' => ['uuidInputExpressionRenderer', UuidInputExpressionRenderer::class],
             'updateRenderer' => ['updateRenderer', UpdateRenderer::class],
             'deleteRenderer' => ['deleteRenderer', DeleteRenderer::class],
