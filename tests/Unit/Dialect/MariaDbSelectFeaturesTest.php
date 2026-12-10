@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use Closure;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -12,6 +13,8 @@ use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Enum\Sort\Nulls;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Window;
+use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JoinRenderer;
@@ -23,9 +26,9 @@ use Rak200\SqlBuilder\Dml\Select;
 /**
  * The SELECT features MariaDB has no form of, or spells its own way.
  *
- * The MariaDB dialects refuse LATERAL, CUBE and GROUPING SETS, render a ROLLUP that is the whole
- * GROUP BY as `WITH ROLLUP`, and emulate NULL placement. What each renders here was executed
- * against MariaDB 11.8 and 13.1 when the behaviour was written (#36).
+ * The MariaDB dialects refuse LATERAL and FULL joins, CUBE and GROUPING SETS, render a ROLLUP that
+ * is the whole GROUP BY as `WITH ROLLUP`, and emulate NULL placement. What each renders here was
+ * executed against MariaDB 11.8 and 13.1 when the behaviour was written (#36).
  *
  * @internal
  */
@@ -50,6 +53,37 @@ final class MariaDbSelectFeaturesTest extends TestCase
         $this->expectExceptionMessage('MariaDB does not support LATERAL joins.');
 
         $query->toSql(new MariaDbDialect());
+    }
+
+    /**
+     * @param Closure(): Select  $query
+     * @param Closure(): Dialect $dialect
+     */
+    #[DataProvider('fullJoinProvider')]
+    public function testAFullJoinIsRefused(Closure $query, Closure $dialect): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('MariaDB does not support FULL joins; it would read FULL as a table alias and run an inner join.');
+
+        $query()->toSql($dialect());
+    }
+
+    /** @return array<string, array{Closure(): Select, Closure(): Dialect}> */
+    public static function fullJoinProvider(): array
+    {
+        $on = static fn (): Select => Select::create()->select('a.id')->from('a')
+            ->fullJoin('b', null, Expression::binary('a.id', BinaryOperator::Eq, Expression::ref('b.id')))
+        ;
+        $using = static fn (): Select => Select::create()->select('id')->from('a')->fullJoinUsing('b', ['id']);
+        $natural = static fn (): Select => Select::create()->select('id')->from('a')->naturalFullJoin('b');
+        $base = static fn (): Dialect => new MariaDbDialect();
+
+        return [
+            'ON' => [$on, $base],
+            'USING' => [$using, $base],
+            'NATURAL' => [$natural, $base],
+            'USING, on 10.5 and later' => [$using, static fn (): Dialect => new MariaDb105Dialect()],
+        ];
     }
 
     public function testAPlainJoinStillRenders(): void

@@ -119,7 +119,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `GroupingExpressionRenderer` | refuses `CUBE`, `GROUPING SETS`, and a `ROLLUP` that `WITH ROLLUP` cannot express |
 | `IndexRenderer` | renders `DROP INDEX name ON table`, and refuses `CASCADE` |
 | `InsertRenderer` | renders `onConflict()->doUpdate()` as `ON DUPLICATE KEY UPDATE`; refuses `doNothing()`, a conflict `WHERE` and `RETURNING` |
-| `JoinRenderer` | refuses a `LATERAL` join |
+| `JoinRenderer` | refuses a `LATERAL` join and a `FULL` join |
 | `MergeRenderer` | refuses MERGE, which neither MariaDB nor MySQL implements |
 | `OrderRenderer` | emulates `NULLS FIRST` / `NULLS LAST` with `expr IS NULL DESC` / `ASC` |
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is a database |
