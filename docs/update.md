@@ -90,7 +90,7 @@ Update::create()
 // UPDATE `users` SET `processed` = 1 WHERE ... ORDER BY `priority` DESC LIMIT 100
 ```
 
-Supported on MySQL / MariaDB; rejected on PostgreSQL.
+Supported on MariaDB. PostgreSQL's UPDATE has neither clause, and its dialects refuse both.
 
 [↑ Back to top](#)
 
