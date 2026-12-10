@@ -278,6 +278,17 @@ final class UpdateTest extends TestCase
 
     public function testEveryListRendersWithTheGivenDialect(): void
     {
-        $this->assertSame('UPDATE "t" SET "a" = 1 FROM "o" ORDER BY "a" ASC RETURNING "id"', Update::create()->table('t')->set('a', 1)->from('o')->orderBy('a')->returning('id')->toSql(new PostgresDialect()));
+        $this->assertSame('UPDATE "t" SET "a" = 1 FROM "o" ORDER BY "a" ASC RETURNING "id"', Update::create()->table('t')->set('a', 1)->from('o')->orderBy('a')->returning('id')->toSql(self::doubleQuoting()));
+    }
+
+    /** A default dialect quoting with double quotes, so a list rendered with any other dialect shows. */
+    private static function doubleQuoting(): DefaultDialect
+    {
+        return new class extends DefaultDialect {
+            public function quoteIdentifier(string $identifier): string
+            {
+                return $this->quoteParts($identifier, '"');
+            }
+        };
     }
 }
