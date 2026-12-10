@@ -225,7 +225,7 @@ $archive = Insert::create()
     ->columns('id', 'name')
     ->select($selectQuery);
 
-// MySQL upsert with RETURNING (MariaDB, PostgreSQL, SQLite)
+// MariaDB upsert with RETURNING, on MariaDb105Dialect: PostgreSQL has no ON DUPLICATE KEY UPDATE
 $upsert = Insert::create()
     ->into('users')
     ->columns('id', 'email')
@@ -238,20 +238,23 @@ Scalar values are quoted automatically; `ExpressionInterface` arguments (e.g. `E
 
 #### Portable upsert — `onConflict()`
 
-`onConflict()` is the cross-dialect upsert API. On the default and Postgres dialects it renders the SQL-standard `ON CONFLICT (cols) DO UPDATE SET ...`; on MariaDB / MySQL it is automatically translated to `ON DUPLICATE KEY UPDATE`.
+`onConflict()` is the cross-dialect upsert clause. On the default and Postgres dialects it renders the SQL-standard `ON CONFLICT (cols) DO UPDATE SET ...`; on MariaDB / MySQL it is automatically translated to `ON DUPLICATE KEY UPDATE`. A reference to the incoming row is not translated: PostgreSQL and SQLite write it `EXCLUDED.col`, MariaDB writes it `VALUES(col)`, so a raw one is chosen per dialect.
 
 ```php
 use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dml\Insert;
+
+$incoming = $dialect instanceof MariaDbDialect ? 'VALUES(email)' : 'EXCLUDED.email';
 
 Insert::create()
     ->into('users')
     ->columns('id', 'email')
     ->values(1, 'a@example.com')
     ->onConflict('id')
-    ->doUpdate(['email' => Expr::raw('EXCLUDED.email')]);
-// Default/Postgres: ... ON CONFLICT (`id`) DO UPDATE SET `email` = EXCLUDED.email
-// MariaDB:          ... ON DUPLICATE KEY UPDATE `email` = EXCLUDED.email
+    ->doUpdate(['email' => Expr::raw($incoming)]);
+// Postgres: ... ON CONFLICT ("id") DO UPDATE SET "email" = EXCLUDED.email
+// MariaDB:  ... ON DUPLICATE KEY UPDATE `email` = VALUES(email)
 
 Insert::create()
     ->into('users')->columns('id')->values(1)
@@ -463,7 +466,7 @@ Expr::or($expr1, $expr2);                                    // (a OR b)
 Expr::not($expr);                                            // NOT (...)
 Expr::exists($subquery);                                     // EXISTS (SELECT ...)
 Expr::count('*');                                            // COUNT(*)
-Expr::func('COALESCE', Expr::ref('nickname'), 'guest');// COALESCE(`nickname`, 'guest')
+Expr::func('COALESCE', Expr::ref('nickname'), Expr::val('guest')); // COALESCE(`nickname`, 'guest')
 Expr::raw('NOW()');                                          // NOW()
 ```
 
