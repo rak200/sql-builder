@@ -29,7 +29,19 @@ concurrency:
 jobs:
   # The job MUST be named `ci` and the reusable workflow's last job `gate`: together
   # they publish the required check `ci / gate`. Pin an exact tag, never a moving alias.
+  #
+  # `php`'s caller, for a library whose code executes SQL. `databases` turns on the
+  # pipeline's database job: MariaDB and PostgreSQL beside the matrix, and the suite's
+  # `database` group run against them with every skip failing. A case reads its engine
+  # from TEST_MARIADB_DSN or TEST_POSTGRES_DSN and its account from TEST_DATABASE_USER
+  # and TEST_DATABASE_PASSWORD, and skips without them, which is right on a machine with
+  # no engines and refused here. rak200/workflow RFC 0001
+  #
+  # `variant` names this repository's own seed set, so conformance grades it against
+  # this file and not against `php`'s.
   ci:
     uses: rak200/.github/.github/workflows/php.yml@2.21.0
     with:
+      variant: php-database
       php-versions: '["8.4", "8.5"]'
+      databases: true

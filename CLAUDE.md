@@ -34,7 +34,7 @@ src/
 └── Prepared/          # PreparedStatement, Binder
 tests/
 ├── Unit/              # one class per unit, each naming what it covers
-└── Integration/       # PdoSmokeTest, against in-memory SQLite
+└── Integration/       # PdoSmokeTest on in-memory SQLite, EngineTest on MariaDB and PostgreSQL
 docs/                  # one page per unit, indexed by docs/README.md
 ```
 
