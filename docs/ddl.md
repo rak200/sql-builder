@@ -104,7 +104,7 @@ Column::create('id', DataType::Int)
 
 Column::create('email', DataType::VarChar)->length(255);
 Column::create('balance', DataType::Decimal)->length(15);    // for some types length is precision/scale
-Column::create('id', DataType::BigInt)->sequence($seq);      // DEFAULT = NEXTVAL('seq')
+Column::create('id', DataType::BigInt)->sequence($seq);      // DEFAULT NEXT VALUE FOR `seq`, nextval('"seq"') on PostgreSQL
 ```
 
 `default()` accepts scalars (wrapped in `Expr::val()`), expressions (`Expr::raw('NOW()')`), or sequence-bound expressions via `->sequence(Sequence)`.
