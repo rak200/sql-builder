@@ -250,13 +250,14 @@ UUIDs need transformation on engines that store them differently (PostgreSQL has
 
 ```php
 // Value-side: marks a value as destined for a UUID column.
-// Postgres adds `::uuid` cast on literals; MariaDB wraps in UUID_TO_BIN(...).
+// Postgres adds `::uuid` cast on literals; MariaDB converts with UNHEX(REPLACE(..., '-', '')).
 Expr::uuid('aaaa-bbbb-cccc-dddd');
 Expr::uuid(Expr::param('id'));   // also recurses through parameter placeholders
 
 // Column-side: marks a column projection as UUID-typed.
-// Postgres: pass-through. MariaDB: wraps in BIN_TO_UUID(...), hoisting the
-// alias outside the call so the projected column name stays intact.
+// Postgres: pass-through. MariaDB: decodes with HEX() and restores the hyphens,
+// putting the alias, or the column's own name, after the call so the projected
+// column name stays intact.
 Expr::uuidColumn('id');
 Expr::uuidColumn('id', 'user_id');
 ```

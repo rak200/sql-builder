@@ -15,8 +15,9 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  * The default dialect is unopinionated about UUID encoding — the inner
  * column expression is emitted verbatim. Its alias, which
  * `Expr::uuidColumn()` puts on that column, renders after it when this
- * expression is the projection, as it does on the vendor dialects that wrap
- * the column in `BIN_TO_UUID(...)` (MariaDB).
+ * expression is the projection, as it does after the decoding on MariaDB.
+ * An alias given to the wrapper itself takes its place, so the projection
+ * carries one alias, never two.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -30,13 +31,10 @@ class UuidOutputExpressionRenderer implements ComponentRenderer
     {
         $inner = $component->inner;
         $sql = $this->dialect->renderExpression($inner);
+        $alias = $component->alias ?? ($inner instanceof ColumnExpression ? $inner->alias : null);
 
-        if ($inner instanceof ColumnExpression && $inner->alias !== null && $this->dialect->isProjection($component)) {
-            $sql .= ' AS ' . $this->dialect->quoteIdentifier($inner->alias);
-        }
-
-        if ($component->alias !== null && $this->dialect->isProjection($component)) {
-            $sql .= ' AS ' . $this->dialect->quoteIdentifier($component->alias);
+        if ($alias !== null && $this->dialect->isProjection($component)) {
+            $sql .= ' AS ' . $this->dialect->quoteIdentifier($alias);
         }
 
         return $sql;

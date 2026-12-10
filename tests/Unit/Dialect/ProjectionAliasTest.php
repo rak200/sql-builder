@@ -149,12 +149,15 @@ final class ProjectionAliasTest extends TestCase
             'subquery' => [$default, static fn () => Expression::subquery($select(), 'sq'), '(SELECT `id` FROM `t`) AS `sq`', '(SELECT `id` FROM `t`)'],
             'uuid input' => [$default, static fn () => Expression::uuid(Expression::val('u-1'))->as('u'), "'u-1' AS `u`", "'u-1'"],
             'uuid input, PostgreSQL' => [$postgres, static fn () => Expression::uuid(Expression::val('u-1'))->as('u'), "'u-1'::uuid AS \"u\"", "'u-1'::uuid"],
-            'uuid input, MariaDB' => [$mariaDb, static fn () => Expression::uuid(Expression::val('u-1'))->as('u'), "UUID_TO_BIN('u-1') AS `u`", "UUID_TO_BIN('u-1')"],
+            'uuid input, MariaDB' => [$mariaDb, static fn () => Expression::uuid(Expression::val('u-1'))->as('u'), "UNHEX(REPLACE('u-1', '-', '')) AS `u`", "UNHEX(REPLACE('u-1', '-', ''))"],
             'uuid column' => [$default, static fn () => Expression::uuidColumn('id', 'user_id'), '`id` AS `user_id`', '`id`'],
-            'uuid column, MariaDB' => [$mariaDb, static fn () => Expression::uuidColumn('id', 'user_id'), 'BIN_TO_UUID(`id`) AS `user_id`', 'BIN_TO_UUID(`id`)'],
+            'uuid column, MariaDB' => [$mariaDb, static fn () => Expression::uuidColumn('id', 'user_id'), self::decoded('`id`') . ' AS `user_id`', self::decoded('`id`')],
             'aliased uuid column' => [$default, static fn () => Expression::uuidColumn('id')->as('uid'), '`id` AS `uid`', '`id`'],
-            'aliased uuid column, MariaDB' => [$mariaDb, static fn () => Expression::uuidColumn('id')->as('uid'), 'BIN_TO_UUID(`id`) AS `uid`', 'BIN_TO_UUID(`id`)'],
+            'aliased uuid column, MariaDB' => [$mariaDb, static fn () => Expression::uuidColumn('id')->as('uid'), self::decoded('`id`') . ' AS `uid`', self::decoded('`id`')],
+            'doubly aliased uuid column' => [$default, static fn () => Expression::uuidColumn('id', 'user_id')->as('uid'), '`id` AS `uid`', '`id`'],
+            'doubly aliased uuid column, MariaDB' => [$mariaDb, static fn () => Expression::uuidColumn('id', 'user_id')->as('uid'), self::decoded('`id`') . ' AS `uid`', self::decoded('`id`')],
             'uuid output over an aggregate' => [$default, static fn () => new UuidOutput(Expression::sum('a')), 'SUM(`a`)', 'SUM(`a`)'],
+            'uuid output over an aggregate, MariaDB' => [$mariaDb, static fn () => new UuidOutput(Expression::sum('a')), self::decoded('SUM(`a`)'), self::decoded('SUM(`a`)')],
             'null-safe comparison, MariaDB' => [
                 $mariaDb,
                 static fn () => Expression::binary('a', BinaryOperator::NullSafeEq, 'b')->as('same'),
@@ -180,7 +183,7 @@ final class ProjectionAliasTest extends TestCase
     {
         return [
             'uuid input, PostgreSQL' => [static fn (): Dialect => new PostgresDialect(), "SELECT 'u-1'::uuid"],
-            'uuid input, MariaDB' => [static fn (): Dialect => new MariaDbDialect(), "SELECT UUID_TO_BIN('u-1')"],
+            'uuid input, MariaDB' => [static fn (): Dialect => new MariaDbDialect(), "SELECT UNHEX(REPLACE('u-1', '-', ''))"],
         ];
     }
 
@@ -288,5 +291,11 @@ final class ProjectionAliasTest extends TestCase
     public function testRenderExpressionLeavesTheAliasOut(): void
     {
         $this->assertSame('SUM(`amount`)', new DefaultDialect()->renderExpression(Expression::sum('amount')));
+    }
+
+    /** The MariaDB decoding of a UUID, around the SQL that reads it. */
+    private static function decoded(string $sql): string
+    {
+        return "LOWER(INSERT(INSERT(INSERT(INSERT(HEX({$sql}), 9, 0, '-'), 14, 0, '-'), 19, 0, '-'), 24, 0, '-'))";
     }
 }
