@@ -177,6 +177,126 @@ abstract class Expr implements ExpressionInterface
         return new Binary(self::normalize($left), $operator, self::normalize($right));
     }
 
+    /**
+     * Compare a column with a value: `column = value`.
+     *
+     * The value is always a value, bound under `prepare()` and quoted inline, a string included;
+     * pass an expression, such as `Expr::ref()`, to compare with something else. A `Select` becomes a
+     * subquery. A null value renders `column IS NULL`, the comparison that can match.
+     *
+     * @param ExpressionInterface|string $column a column name, or any expression
+     */
+    public static function eq(ExpressionInterface|string $column, mixed $value): Binary
+    {
+        return $value === null ? self::isNull($column) : self::compare($column, BinaryOp::Eq, $value);
+    }
+
+    /**
+     * Compare a column with a value: `column <> value`, the value always a value, as {@see eq()} takes it.
+     *
+     * A null value renders `column IS NOT NULL`, the comparison that can match.
+     */
+    public static function ne(ExpressionInterface|string $column, mixed $value): Binary
+    {
+        return $value === null ? self::isNotNull($column) : self::compare($column, BinaryOp::Ne, $value);
+    }
+
+    /** Compare a column with a value: `column < value`, the value always a value, as {@see eq()} takes it. */
+    public static function lt(ExpressionInterface|string $column, mixed $value): Binary
+    {
+        return self::compare($column, BinaryOp::Lt, $value);
+    }
+
+    /** Compare a column with a value: `column <= value`, the value always a value, as {@see eq()} takes it. */
+    public static function le(ExpressionInterface|string $column, mixed $value): Binary
+    {
+        return self::compare($column, BinaryOp::Le, $value);
+    }
+
+    /** Compare a column with a value: `column > value`, the value always a value, as {@see eq()} takes it. */
+    public static function gt(ExpressionInterface|string $column, mixed $value): Binary
+    {
+        return self::compare($column, BinaryOp::Gt, $value);
+    }
+
+    /** Compare a column with a value: `column >= value`, the value always a value, as {@see eq()} takes it. */
+    public static function ge(ExpressionInterface|string $column, mixed $value): Binary
+    {
+        return self::compare($column, BinaryOp::Ge, $value);
+    }
+
+    /** Match a column against a pattern: `column LIKE pattern`, the pattern always a value. */
+    public static function like(ExpressionInterface|string $column, mixed $pattern): Binary
+    {
+        return self::compare($column, BinaryOp::Like, $pattern);
+    }
+
+    /** Match a column against a pattern: `column NOT LIKE pattern`, the pattern always a value. */
+    public static function notLike(ExpressionInterface|string $column, mixed $pattern): Binary
+    {
+        return self::compare($column, BinaryOp::NotLike, $pattern);
+    }
+
+    /**
+     * Test a column for membership: `column IN (…)`.
+     *
+     * A PHP array is a list of values, one placeholder per item under `prepare()`, strings included;
+     * an empty one renders `(1 = 0)`, which matches no row. A `Select` becomes a subquery, and any
+     * other expression is used as it is.
+     *
+     * @param array<mixed>|ExpressionInterface $values
+     */
+    public static function in(ExpressionInterface|string $column, array|ExpressionInterface $values): Binary
+    {
+        return self::compare($column, BinaryOp::In, $values);
+    }
+
+    /**
+     * Test a column for non-membership: `column NOT IN (…)`, the list taken as {@see in()} takes it.
+     *
+     * An empty list renders `(1 = 1)`, which matches every row.
+     *
+     * @param array<mixed>|ExpressionInterface $values
+     */
+    public static function notIn(ExpressionInterface|string $column, array|ExpressionInterface $values): Binary
+    {
+        return self::compare($column, BinaryOp::NotIn, $values);
+    }
+
+    /** Test a column against a range: `column BETWEEN low AND high`, both bounds always values. */
+    public static function between(ExpressionInterface|string $column, mixed $low, mixed $high): Binary
+    {
+        return self::range($column, BinaryOp::Between, $low, $high);
+    }
+
+    /** Test a column against a range: `column NOT BETWEEN low AND high`, both bounds always values. */
+    public static function notBetween(ExpressionInterface|string $column, mixed $low, mixed $high): Binary
+    {
+        return self::range($column, BinaryOp::NotBetween, $low, $high);
+    }
+
+    /** Test a column for NULL: `column IS NULL`, the keyword written even under `prepare()`. */
+    public static function isNull(ExpressionInterface|string $column): Binary
+    {
+        return new Binary(self::normalize($column), BinaryOp::Is, new Value(null));
+    }
+
+    /** Test a column for a value: `column IS NOT NULL`, the keyword written even under `prepare()`. */
+    public static function isNotNull(ExpressionInterface|string $column): Binary
+    {
+        return new Binary(self::normalize($column), BinaryOp::IsNot, new Value(null));
+    }
+
+    /**
+     * Compare two columns: `left = right`, both read as columns.
+     *
+     * The comparison a join condition makes, spelled so that neither side can be taken for a value.
+     */
+    public static function eqColumn(ExpressionInterface|string $left, ExpressionInterface|string $right): Binary
+    {
+        return new Binary(self::normalize($left), BinaryOp::Eq, self::normalize($right));
+    }
+
     /** Create a unary expression. */
     public static function unary(UnaryOp $operator, mixed $operand): Unary
     {
@@ -353,6 +473,31 @@ abstract class Expr implements ExpressionInterface
         }
 
         return $expression;
+    }
+
+    /**
+     * Normalize the value side of a value predicate: an expression stays as it is, a `Select`
+     * becomes a subquery, and anything else becomes a value, a string included.
+     */
+    private static function operand(mixed $value): ExpressionInterface
+    {
+        if ($value instanceof Select) {
+            return new Subquery($value);
+        }
+
+        return $value instanceof ExpressionInterface ? $value : new Value($value);
+    }
+
+    /** A value predicate: a column, an operator and a value. */
+    private static function compare(ExpressionInterface|string $column, BinaryOp $operator, mixed $value): Binary
+    {
+        return new Binary(self::normalize($column), $operator, self::operand($value));
+    }
+
+    /** A range predicate: a column, `BETWEEN` or `NOT BETWEEN`, and the two bounds joined by `AND`. */
+    private static function range(ExpressionInterface|string $column, BinaryOp $operator, mixed $low, mixed $high): Binary
+    {
+        return new Binary(self::normalize($column), $operator, new Binary(self::operand($low), BinaryOp::And, self::operand($high)));
     }
 
     /** Render this expression in the default dialect. */

@@ -54,12 +54,17 @@ final class PreparedStatement
      *
      * @return static this statement, with its values changed
      *
-     * @throws InvalidArgumentException when no placeholder carries the key
+     * @throws InvalidArgumentException when no placeholder carries the key, or the value is an array,
+     *                                  which no placeholder can carry
      */
     public function bind(int|string $key, mixed $value): static
     {
         if (!array_key_exists($key, $this->positions)) {
             throw new InvalidArgumentException(sprintf('No placeholder carries the key %s.', var_export($key, true)));
+        }
+
+        if (is_array($value)) {
+            throw new InvalidArgumentException('An array cannot be bound to one placeholder.');
         }
 
         foreach ($this->positions[$key] as $position) {

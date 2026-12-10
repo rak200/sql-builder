@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Prepared;
 
+use InvalidArgumentException;
+
 /**
  * Parameter binder, the one every dialect here uses.
  *
@@ -17,6 +19,10 @@ namespace Rak200\SqlBuilder\Prepared;
  * placeholder used twice fails on MariaDB under native prepares, and named and positional
  * placeholders in one statement fail on MariaDB and PostgreSQL and bind the wrong values on
  * SQLite, so the reuse of a key happens here rather than in the SQL.
+ *
+ * An array is refused, as `quoteValue()` refuses it inline: no placeholder can carry a list, and
+ * PDO would bind the string `Array`. A list belongs on the right of `IN`, which renders one
+ * placeholder per item.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -39,9 +45,15 @@ class Binder
      * @param null|int|string $key   the key that rebinds it; null for an anonymous value
      *
      * @return string the placeholder to emit
+     *
+     * @throws InvalidArgumentException when the value is an array
      */
     public function bind(mixed $value, int|string|null $key = null): string
     {
+        if (is_array($value)) {
+            throw new InvalidArgumentException('An array cannot be bound to one placeholder; Expr::in() renders a list with one placeholder per item.');
+        }
+
         if ($key !== null) {
             if (array_key_exists($key, $this->positions)) {
                 $value = $this->values[$this->positions[$key][0]];

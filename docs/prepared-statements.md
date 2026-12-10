@@ -12,7 +12,7 @@ use Rak200\SqlBuilder\Dml\Select;
 
 When user input flows into value positions, **always** use prepared statements rather than inlining values. The library produces SQL with placeholders and a parallel parameter array; you hand both to PDO (or any driver that accepts the same shape).
 
-**Only a value becomes a placeholder, and a plain string operand is not one: it is a column reference.** `Expr::binary('email', Binary::Eq, $input)` compares two columns whatever `$input` holds, and request data arrives as strings. Bind it with `Expr::val($input)` or `Expr::param('email', $input)`. A string that lands in an identifier is quoted as one name, so it fails as an unknown column rather than becoming SQL, but it is never bound.
+**Only a value becomes a placeholder, and a plain string operand is not one: it is a column reference.** `Expr::binary('email', Binary::Eq, $input)` compares two columns whatever `$input` holds, and request data arrives as strings. Bind it with `Expr::val($input)` or `Expr::param('email', $input)`, or use a [value predicate](expressions.md#value-predicates), `Expr::eq('email', $input)`, whose second operand is always a value. A string that lands in an identifier is quoted as one name, so it fails as an unknown column rather than becoming SQL, but it is never bound.
 
 ## Contents
 
@@ -155,6 +155,8 @@ $stmt->execute($prepared->bind('id', 43)->parameters);   // the same statement, 
 ## Edge cases
 
 - **Outside `prepare()`**: rendering a builder containing `Expr::param()` via `__toString()` or `toSql()` (no binder attached) throws `LogicException`. The placeholder cannot be rendered without a binder.
+- **Arrays**: no placeholder carries a list, so an array is refused as one value, under `prepare()` as inline, and `PreparedStatement::bind()` refuses one too. On the right of `IN` and `NOT IN` an array is a list instead, one placeholder per item: `Expr::in('id', [1, 2])` renders `` (`id` IN (?, ?)) ``, and an empty list renders `(1 = 0)`, or `(1 = 1)` for `NOT IN`.
+- **`IS NULL`, `IS TRUE`, `IS FALSE`** keep their keywords under `prepare()`: `Expr::binary('a', Binary::Is, null)` and `Expr::isNull('a')` render `` (`a` IS NULL) ``, never `IS ?`, which MariaDB and PostgreSQL reject.
 - **`Expr::raw()`** never becomes a placeholder — it's the explicit "I know what I'm doing, pass this through" escape hatch. Don't put user input there.
 - **`LIMIT` / `OFFSET`**: these are inlined integers even in bind mode (most drivers can't bind LIMIT placeholders portably). Pass `Expr::param()` to `limit()` is not supported — the builder requires `int`.
 
