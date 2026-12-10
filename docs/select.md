@@ -108,6 +108,8 @@ Variants: `leftJoinUsing`, `rightJoinUsing`, `fullJoinUsing`.
 
 **Each of these methods appends a `Join`** (`Rak200\SqlBuilder\Common\Join`) of a `JoinType`: `INNER`, `LEFT`, `RIGHT`, `FULL` or `CROSS`. A `Join` can also be built directly and configured with `on()`, `natural()`, `using()` and `lateral()`, so `naturalLeftJoin()` is a `LEFT` join with `natural()` set. Before it renders, `validate()` refuses what SQL does not allow: a NATURAL join with ON or USING, ON together with USING, a CROSS join with either, an empty USING list, and LATERAL with NATURAL or USING.
 
+**The MariaDB dialects refuse a `FULL` join**, `fullJoinUsing()` and `naturalFullJoin()` included: MariaDB has no full outer join, and reads `FULL` as an alias for the table before it, which turns the statement into an inner join.
+
 [↑ Back to top](#)
 
 ## LATERAL joins
