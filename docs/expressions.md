@@ -91,7 +91,7 @@ Expr::binary('a', Binary::NullSafeEq, null);                // (`a` IS NOT DISTI
 Expr::binary('price', Math::Mul, 1.1);                      // (`price` * 1.1)
 ```
 
-Available `Binary` cases: `Eq`, `Ne`, `Gt`, `Lt`, `Ge`, `Le`, `Like`, `NotLike`, `In`, `NotIn`, `Is`, `IsNot`, `NullSafeEq`, `NullSafeNe`, `And`, `Or`, `Between`, `NotBetween`.
+Available `Binary` cases: `Eq`, `Ne`, `Gt`, `Lt`, `Ge`, `Le`, `Like`, `NotLike`, `In`, `NotIn`, `Is`, `IsNot`, `NullSafeEq`, `NullSafeNe`, `And`, `Or`, `Between`, `NotBetween`, `Regexp`.
 
 Available `Math` cases: `Add`, `Sub`, `Mul`, `Div`, `Mod`.
 
@@ -102,6 +102,8 @@ Three operators shape their right operand, inline and under `prepare()` alike:
 - `Between` and `NotBetween` take their bounds as `Expr::and($low, $high)`: `` (`x` BETWEEN ? AND ?) ``.
 
 A plain string on the right is still a column here. The [value predicates](#value-predicates) take a value instead.
+
+`Regexp` renders `REGEXP` on MariaDB and the default dialect, and `~` on PostgreSQL, which has no `REGEXP`. The match is not the same everywhere: `~` is case-sensitive, MariaDB's `REGEXP` follows the collation, which is case-insensitive by default, and SQLite runs `REGEXP` only where the application registers a `regexp()` function.
 
 [↑ Back to top](#)
 
@@ -219,7 +221,7 @@ $subquery = Select::create()->select('id')->from('orders')
     ->where(Expr::binary('user_id', Binary::Eq, Expr::ref('u.id')));
 
 Expr::exists($subquery);
-// EXISTS ((SELECT `id` FROM `orders` WHERE (`user_id` = `u`.`id`)))
+// EXISTS (SELECT `id` FROM `orders` WHERE (`user_id` = `u`.`id`))
 
 Expr::subquery($subquery, 'orders_sq');
 // (SELECT `id` FROM `orders` WHERE (`user_id` = `u`.`id`)) AS `orders_sq`

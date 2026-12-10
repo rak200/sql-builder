@@ -94,6 +94,12 @@ class MariaDbDialect extends DefaultDialect
         return implode('_', $parts) . '.' . $column;
     }
 
+    /** The largest unsigned BIGINT, which MariaDB reads as no limit; it rejects `-1`. */
+    public function unboundedLimit(): string
+    {
+        return '18446744073709551615';
+    }
+
     protected function insertRenderer(): DefaultInsertRenderer
     {
         return $this->insertRenderer ??= new InsertRenderer($this);

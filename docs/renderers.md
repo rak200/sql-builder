@@ -99,7 +99,9 @@ Thirty-seven methods, one per component. The renderer classes live under
 Two methods sit beside them and reach every renderer at once, because every renderer calls them:
 `quoteIdentifier()` and `quoteValue()`. The schema-simulation hooks, `resolveTableName()` and
 `resolveColumnReference()`, are overrides of the same kind, described in
-[Dialects](dialects.md#schema-simulation-mariadb).
+[Dialects](dialects.md#schema-simulation-mariadb). So is `unboundedLimit()`, the LIMIT an OFFSET
+given alone renders after: `-1` by default, for SQLite, the largest unsigned BIGINT on MariaDB, and
+none on PostgreSQL.
 
 [↑ Back to top](#)
 
@@ -133,7 +135,7 @@ Each extends the default renderer of the same name and changes only what its eng
 `MariaDb105Dialect` swaps three of them for 10.5 and later. `DeleteRenderer105` and
 `InsertRenderer105` accept `RETURNING`, which MariaDB has taken on those statements since 10.5.
 `UpdateRenderer105` still refuses it, because MariaDB rejects `RETURNING` on UPDATE through 11.8.
-Each refuses everything else its parent does.
+Each refuses everything else its parent does. Both dialects also override `unboundedLimit()`.
 
 ### PostgreSQL
 
@@ -141,13 +143,14 @@ Each refuses everything else its parent does.
 
 | Renderer | What it changes |
 |----------|-----------------|
+| `BinaryExpressionRenderer` | spells `Binary::Regexp` as `~`, PostgreSQL's regular-expression match |
 | `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form |
 | `MergeRenderer` | refuses MERGE, which PostgreSQL implements from version 15 |
 | `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT`, also new in 15 |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
 
-`PostgresDialect` also overrides `quoteIdentifier()` and `quoteValue()`. `Postgres15Dialect` puts the
+`PostgresDialect` also overrides `quoteIdentifier()`, `quoteValue()` and `unboundedLimit()`. `Postgres15Dialect` puts the
 default `MergeRenderer` and `UniqueKeyRenderer` back.
 
 [↑ Back to top](#)

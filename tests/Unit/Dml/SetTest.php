@@ -167,9 +167,9 @@ final class SetTest extends TestCase
         $this->assertSame('(SELECT * FROM `a`) LIMIT 0 OFFSET 0', (string) Set::create(Select::create()->from('a'))->limit(0)->offset(0));
     }
 
-    public function testAnOffsetRendersWithoutALimit(): void
+    public function testAnOffsetAloneRendersAfterTheDefaultUnboundedLimit(): void
     {
-        $this->assertSame('(SELECT * FROM `a`) OFFSET 2', (string) Set::create(Select::create()->from('a'))->offset(2));
+        $this->assertSame('(SELECT * FROM `a`) LIMIT -1 OFFSET 2', (string) Set::create(Select::create()->from('a'))->offset(2));
     }
 
     public function testTheFirstQueryIsRecordedWithoutAnOperator(): void

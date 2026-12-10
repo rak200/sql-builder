@@ -225,7 +225,14 @@ new Order('created_at', Direction::DESC)->nullsLast();
 ```php
 Select::create()->from('users')->limit(20)->offset(40);
 // LIMIT 20 OFFSET 40
+
+Select::create()->from('users')->offset(40);
+// default (SQLite): LIMIT -1 OFFSET 40
+// MariaDB:          LIMIT 18446744073709551615 OFFSET 40
+// PostgreSQL:       OFFSET 40
 ```
+
+An OFFSET given alone renders after the dialect's unbounded LIMIT, because SQLite and MariaDB parse OFFSET only after a LIMIT and each takes a different one; PostgreSQL rejects both and takes the OFFSET alone. `Set::offset()` renders the same way.
 
 Both reject negative values with `InvalidArgumentException`.
 

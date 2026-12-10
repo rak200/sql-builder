@@ -41,7 +41,7 @@ class BinaryExpressionRenderer implements ComponentRenderer
         $sql = $this->renderEmptyList($component) ?? sprintf(
             '(%s %s %s)',
             $this->dialect->renderExpression($component->left),
-            $component->operator->value,
+            $this->renderOperator($component),
             $this->renderRight($component)
         );
 
@@ -50,6 +50,12 @@ class BinaryExpressionRenderer implements ComponentRenderer
         }
 
         return $sql;
+    }
+
+    /** The operator as this dialect spells it: its SQL text by default. */
+    protected function renderOperator(BinaryExpression $component): string
+    {
+        return $component->operator->value;
     }
 
     /**

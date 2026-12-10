@@ -97,6 +97,8 @@ Selected gates:
 | `ROLLUP` | ✅ | ✅ | ✅ | ✅ *(as `WITH ROLLUP`)* | ✅ *(as `WITH ROLLUP`)* |
 | `CUBE` / `GROUPING SETS` | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `NULLS FIRST` / `NULLS LAST` in `ORDER BY` | ✅ | ✅ | ✅ | ✅ *(emulated)* | ✅ *(emulated)* |
+| `OFFSET` without `LIMIT` | ✅ *(after `LIMIT -1`)* | ✅ | ✅ | ✅ *(after the largest `LIMIT`)* | ✅ *(after the largest `LIMIT`)* |
+| `Binary::Regexp` | ✅ *(as `REGEXP`)* | ✅ *(as `~`)* | ✅ *(as `~`)* | ✅ *(as `REGEXP`)* | ✅ *(as `REGEXP`)* |
 
 **MariaDB's `WITH ROLLUP` covers the whole `GROUP BY`**, so a `ROLLUP` renders that way only when it is the entire clause and its items are plain expressions, and never beside `ORDER BY`, which MariaDB refuses (*Incorrect usage of CUBE/ROLLUP and ORDER BY*). **`NULLS FIRST` and `NULLS LAST` are emulated** by sorting on `expr IS NULL` first, `DESC` or `ASC`, so under `prepare()` a value in the expression binds twice. **A `FULL JOIN` is refused rather than rendered**: MariaDB has no full outer join and reads `FULL` as an alias for the table before it, so `a FULL JOIN b USING (id)` runs as an inner join and returns its rows without an error ([MDEV-13648](https://jira.mariadb.org/browse/MDEV-13648) tracks the join). The MariaDB columns were measured by executing each feature against MariaDB 11.8 and 13.1. 13.1 also accepts `RETURNING` on UPDATE, which no dialect here renders yet.
 

@@ -6,11 +6,13 @@ namespace Rak200\SqlBuilder\Dialect\Postgres;
 
 use InvalidArgumentException;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UuidInputExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as DefaultBinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as DefaultUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as DefaultTableRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer as DefaultUniqueKeyRenderer;
@@ -62,6 +64,12 @@ class PostgresDialect extends DefaultDialect
         };
     }
 
+    /** None: PostgreSQL takes an OFFSET alone, and rejects both `-1` and the largest unsigned BIGINT. */
+    public function unboundedLimit(): ?string
+    {
+        return null;
+    }
+
     protected function insertRenderer(): DefaultInsertRenderer
     {
         return $this->insertRenderer ??= new InsertRenderer($this);
@@ -85,5 +93,10 @@ class PostgresDialect extends DefaultDialect
     protected function uuidInputExpressionRenderer(): DefaultUuidInputExpressionRenderer
     {
         return $this->uuidInputExpressionRenderer ??= new UuidInputExpressionRenderer($this);
+    }
+
+    protected function binaryExpressionRenderer(): DefaultBinaryExpressionRenderer
+    {
+        return $this->binaryExpressionRenderer ??= new BinaryExpressionRenderer($this);
     }
 }

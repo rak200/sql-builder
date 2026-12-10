@@ -89,7 +89,7 @@ final class DialectPropagationTest extends TestCase
             ->toSql(new PostgresDialect())
         ;
 
-        $this->assertStringContainsString('EXISTS ((SELECT', $sql);
+        $this->assertStringContainsString('EXISTS (SELECT', $sql);
         $this->assertStringContainsString('"roles"."user_id"', $sql);
         $this->assertStringContainsString('"u"."id"', $sql);
         $this->assertStringNotContainsString('`', $sql);
