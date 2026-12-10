@@ -231,7 +231,7 @@ View::drop('active_users')->ifExists();
 // DROP VIEW IF EXISTS `active_users`
 ```
 
-`orReplace()` and `ifNotExists()` are mutually exclusive. `temporary()` emits `CREATE TEMPORARY VIEW`.
+`orReplace()` and `ifNotExists()` are mutually exclusive. `temporary()` emits `CREATE TEMPORARY VIEW`. The PostgreSQL dialects refuse `ifNotExists()` on a view, which PostgreSQL has no form of; `orReplace()` is the form it takes.
 
 [↑ Back to top](#)
 

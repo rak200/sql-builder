@@ -84,7 +84,7 @@ Delete::create()
 // DELETE FROM `users` WHERE ... ORDER BY `created_at` ASC LIMIT 100
 ```
 
-Supported on MySQL / MariaDB; rejected on PostgreSQL.
+Supported on MariaDB. PostgreSQL's DELETE has neither clause, and its dialects refuse both.
 
 [↑ Back to top](#)
 
