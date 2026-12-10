@@ -45,7 +45,8 @@ overrides. The default dialect's `__clone()` drops its cached renderers for the 
   `DATABASE`. Its dialect flattens `schema.table` to `schema_table` through `resolveTableName()` and
   `resolveColumnReference()`, and refuses the schema DDL that would create, drop or rename a
   database. UUIDs are simulated too: stored as `BINARY(16)`, and converted at the value and
-  projection boundaries.
+  projection boundaries with `UNHEX()` and `HEX()`, since `UUID_TO_BIN()` and `BIN_TO_UUID()` are
+  MySQL's and MariaDB has neither.
 
 **A version is a dialect too.** `MariaDb105Dialect` accepts `RETURNING` through renderers of its
 own, and `Postgres15Dialect` accepts MERGE and `NULLS [NOT] DISTINCT` by putting back the default
@@ -105,8 +106,10 @@ by default, so leaving the decision to each call site produced `SUM(amount) AS S
 mark is restored when a nested projection, such as a scalar subquery's select list, finishes.
 
 `Expr::uuidColumn()` puts its alias on the column inside the UUID wrapper, and the wrapper's renderer
-moves it outside, on every dialect, so it renders after `BIN_TO_UUID()` on MariaDB and after the
-column elsewhere.
+moves it outside, on every dialect, so it renders after the decoding on MariaDB and after the column
+elsewhere. An alias on the wrapper itself takes its place. On MariaDB a column with neither keeps its
+own name the same way, because a result column is otherwise named after its expression, and there the
+expression is the decoding rather than the column.
 
 ## Dependencies
 

@@ -15,8 +15,8 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
  * - Default dialect emits the inner verbatim.
  * - PostgreSQL appends `::uuid` when the inner is a literal or a parameter
  *   placeholder.
- * - MariaDB / MySQL wraps in `UUID_TO_BIN(<inner>)` because UUIDs are
- *   simulated as `BINARY(16)` on those engines.
+ * - MariaDB / MySQL converts it with `UNHEX(REPLACE(<inner>, '-', ''))`,
+ *   because UUIDs are simulated as `BINARY(16)` on those engines.
  *
  * Use {@see Expr::uuid()} to construct.
  *
