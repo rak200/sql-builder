@@ -27,8 +27,8 @@ use Rak200\SqlBuilder\Dml\Select;
  * The SELECT features MariaDB has no form of, or spells its own way.
  *
  * The MariaDB dialects refuse LATERAL and FULL joins, CUBE and GROUPING SETS, render a ROLLUP that
- * is the whole GROUP BY as `WITH ROLLUP`, and emulate NULL placement. What each renders here was executed
- * against MariaDB 11.8 and 13.1 when the behaviour was written (#36).
+ * is the whole GROUP BY as `WITH ROLLUP`, and emulate NULL placement. What each renders here was
+ * executed against MariaDB 11.8 and 13.1 when the behaviour was written (#36).
  *
  * @internal
  */
