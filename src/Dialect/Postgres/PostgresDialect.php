@@ -8,9 +8,11 @@ use InvalidArgumentException;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\NextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UuidInputExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer as DefaultNextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as DefaultUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as DefaultTableRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer as DefaultUniqueKeyRenderer;
@@ -85,5 +87,10 @@ class PostgresDialect extends DefaultDialect
     protected function uuidInputExpressionRenderer(): DefaultUuidInputExpressionRenderer
     {
         return $this->uuidInputExpressionRenderer ??= new UuidInputExpressionRenderer($this);
+    }
+
+    protected function nextValueExpressionRenderer(): DefaultNextValueExpressionRenderer
+    {
+        return $this->nextValueExpressionRenderer ??= new NextValueExpressionRenderer($this);
     }
 }

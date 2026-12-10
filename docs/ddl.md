@@ -267,7 +267,7 @@ Sequence::create('ticket_seq')->noMinValue()->maxValue(9999)->noCache()->noCycle
 // CREATE SEQUENCE `ticket_seq` NO MINVALUE MAXVALUE 9999 NO CACHE NO CYCLE
 ```
 
-`nextVal()` returns a `Raw` expression suitable as a DEFAULT or in any other expression context: `$seq->nextVal()` → `NEXTVAL('order_id_seq')`.
+`nextVal()` returns a `NextValue` expression, suitable as a DEFAULT (`Column::sequence($seq)`) or in any other expression, which each dialect spells its own way: `` NEXT VALUE FOR `order_id_seq` `` on the default dialect and MariaDB, `nextval('"order_id_seq"')` on PostgreSQL, which has no `NEXT VALUE FOR`. The name is quoted when the expression renders, never bound.
 
 [↑ Back to top](#)
 

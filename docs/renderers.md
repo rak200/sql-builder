@@ -88,6 +88,7 @@ Thirty-seven methods, one per component. The renderer classes live under
 | `renderFunctionExpression()` | `Common\Expression\Func` | `Common\FunctionExpressionRenderer` | `functionExpressionRenderer()` |
 | `renderGroupingExpression()` | `Common\Expression\Grouping` | `Common\GroupingExpressionRenderer` | `groupingExpressionRenderer()` |
 | `renderExistsExpression()` | `Common\Expression\Exists` | `Common\ExistsExpressionRenderer` | `existsExpressionRenderer()` |
+| `renderNextValueExpression()` | `Common\Expression\NextValue` | `Common\NextValueExpressionRenderer` | `nextValueExpressionRenderer()` |
 | `renderSubqueryExpression()` | `Common\Expression\Subquery` | `Common\SubqueryExpressionRenderer` | `subqueryExpressionRenderer()` |
 | `renderSimpleIdentifier()` | `Common\Reference\Identifier` | `Common\SimpleIdentifierRenderer` | `simpleIdentifierRenderer()` |
 | `renderTableReference()` | `Common\Reference\Table` | `Common\TableReferenceRenderer` | `tableReferenceRenderer()` |
@@ -143,6 +144,7 @@ Each refuses everything else its parent does.
 |----------|-----------------|
 | `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form |
 | `MergeRenderer` | refuses MERGE, which PostgreSQL implements from version 15 |
+| `NextValueExpressionRenderer` | writes `nextval('name')`, as PostgreSQL has no `NEXT VALUE FOR` |
 | `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT`, also new in 15 |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
