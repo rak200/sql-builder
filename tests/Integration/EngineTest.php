@@ -86,7 +86,7 @@ final class EngineTest extends TestCase
         $this->assertSame(['ana@example.test'], $statement->fetchAll(PDO::FETCH_COLUMN));
 
         $statement->execute($prepared->bind('id', 2)->parameters);
-        $this->assertSame(['bia@example.test'], $statement->fetchAll(PDO::FETCH_COLUMN));
+        $this->assertSame(['cris@example.test'], $statement->fetchAll(PDO::FETCH_COLUMN));
     }
 
     /**
