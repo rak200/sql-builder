@@ -86,7 +86,7 @@ final class EngineTest extends TestCase
         $this->assertSame(['ana@example.test'], $statement->fetchAll(PDO::FETCH_COLUMN));
 
         $statement->execute($prepared->bind('id', 2)->parameters);
-        $this->assertSame(['cris@example.test'], $statement->fetchAll(PDO::FETCH_COLUMN));
+        $this->assertSame(['bia@example.test'], $statement->fetchAll(PDO::FETCH_COLUMN));
     }
 
     /**
@@ -239,7 +239,7 @@ final class EngineTest extends TestCase
     {
         [$variable, $this->dialect, $this->quote] = match ($engine) {
             'mariadb' => ['TEST_MARIADB_DSN', new MariaDbDialect(), '`'],
-            'postgres' => ['TEST_POSTGRES_DSN', new PostgresDialect(), '"'],
+            'postgres' => ['TEST_POSTGRESQL_DSN', new PostgresDialect(), '"'],
         };
         $dsn = self::environment($variable);
 
