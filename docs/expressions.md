@@ -13,6 +13,7 @@ use Rak200\SqlBuilder\Common\Expr;
 - [Column references](#column-references)
 - [Literals and raw SQL](#literals-and-raw-sql)
 - [Binary operators (predicates and arithmetic)](#binary-operators-predicates-and-arithmetic)
+- [Value predicates](#value-predicates)
 - [Logical composition](#logical-composition)
 - [Arithmetic chains](#arithmetic-chains)
 - [Function calls and aggregates](#function-calls-and-aggregates)
@@ -93,6 +94,39 @@ Expr::binary('price', Math::Mul, 1.1);                      // (`price` * 1.1)
 Available `Binary` cases: `Eq`, `Ne`, `Gt`, `Lt`, `Ge`, `Le`, `Like`, `NotLike`, `In`, `NotIn`, `Is`, `IsNot`, `NullSafeEq`, `NullSafeNe`, `And`, `Or`, `Between`, `NotBetween`.
 
 Available `Math` cases: `Add`, `Sub`, `Mul`, `Div`, `Mod`.
+
+Three operators shape their right operand, inline and under `prepare()` alike:
+
+- `Is` and `IsNot` write `null`, `true` and `false` as the keywords `NULL`, `TRUE` and `FALSE`, never as a placeholder, which MariaDB and PostgreSQL reject. Any other operand renders as usual: SQLite compares any two values with `IS`.
+- `In` and `NotIn` take a PHP array as a list of values, one placeholder per item: `Expr::binary('id', Binary::In, [1, 2])` renders `` (`id` IN (?, ?)) ``.
+- `Between` and `NotBetween` take their bounds as `Expr::and($low, $high)`: `` (`x` BETWEEN ? AND ?) ``.
+
+A plain string on the right is still a column here. The [value predicates](#value-predicates) take a value instead.
+
+[↑ Back to top](#)
+
+## Value predicates
+
+`Expr::binary()` reads a plain string on either side as a column, so request data that happens to name a column compares that column with itself. The value predicates take a column, or any expression, first and a **value** second, and the value is always a value: bound under `prepare()`, quoted inline, a string included. Rendered with `prepare()`:
+
+```php
+Expr::eq('email', $input);                 // (`email` = ?)
+Expr::ne('status', 'banned');              // (`status` <> ?)
+Expr::lt('age', 18);                       // (`age` < ?), and le(), gt(), ge()
+Expr::like('name', 'A%');                  // (`name` LIKE ?), and notLike()
+Expr::in('id', [1, 2, 3]);                 // (`id` IN (?, ?, ?)): one placeholder per item
+Expr::notIn('role', ['guest']);            // (`role` NOT IN (?))
+Expr::in('id', $select);                   // (`id` IN (SELECT …))
+Expr::between('age', 18, 65);              // (`age` BETWEEN ? AND ?), and notBetween()
+Expr::isNull('deleted_at');                // (`deleted_at` IS NULL), never IS ?
+Expr::isNotNull('verified_at');            // (`verified_at` IS NOT NULL)
+Expr::eqColumn('o.user_id', 'u.id');       // (`o`.`user_id` = `u`.`id`): both sides columns
+```
+
+- **An expression on the value side is used as it is.** `Expr::eq('a', Expr::ref('b'))` compares two columns, `Expr::eq('id', Expr::param('id'))` keeps a key to rebind, and a `Select` becomes a subquery.
+- **`eq()` and `ne()` with `null`** render `IS NULL` and `IS NOT NULL`, the comparisons that can match: `= NULL` matches no row.
+- **An empty list** renders `(1 = 0)` for `in()`, which matches no row, and `(1 = 1)` for `notIn()`, which matches every row. MariaDB and PostgreSQL reject `IN ()`; only SQLite parses it.
+- **An array is a list only on the right of `IN` and `NOT IN`.** Anywhere else it is refused, bound or inline, since no placeholder can carry one.
 
 [↑ Back to top](#)
 

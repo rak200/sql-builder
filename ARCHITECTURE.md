@@ -80,7 +80,26 @@ PostgreSQL has no such syntax, so its dialect refuses an index there and points 
 **An inlined value is quoted only if the dialect knows what it is**: null, a bool, an int, a float,
 a string or a `Stringable`. Anything else raises `InvalidArgumentException` naming its type, because
 casting it to a string either fails or produces a literal that means something else, such as
-`'Array'`.
+`'Array'`. **A bound value is refused when it is an array**, for the same reason: no placeholder
+carries a list, and PDO would bind the string `Array`.
+
+## A value predicate's second operand is a value
+
+**`Expr::binary()` reads a plain string on either side as a column, and the value predicates,
+`Expr::eq()` through `Expr::isNull()`, read their second operand as a value**, so
+`Expr::eq('email', $input)` binds `$input` whatever it holds. Request data arrives as strings, and
+on `binary()` a string that names a column compares that column with itself. The predicates are
+factories over the same `Binary` expression, so every dialect renders them as it renders the
+operators.
+
+Three operators shape their right operand in the renderer, inline and in bind mode alike. `IS` and
+`IS NOT` write a null or boolean as its keyword, because MariaDB and PostgreSQL reject `IS ?`; any
+other operand still renders, since SQLite compares any two values with `IS`. `IN` and `NOT IN` take
+a PHP array as a list, one placeholder per item, and render an empty one as `(1 = 0)` or `(1 = 1)`,
+because only SQLite parses `IN ()`; the left operand is then not rendered at all, since a bound
+value whose placeholder was dropped would shift every value after it. `BETWEEN` and `NOT BETWEEN`
+take an `AND` of their bounds without its parentheses. The left operand always renders first: the
+binder records placeholders in the order they render.
 
 ## An identifier is quoted as the text it holds
 
