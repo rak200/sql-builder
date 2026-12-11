@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.0](https://github.com/rak200/sql-builder/compare/0.16.1...0.17.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* Sequence::nextVal() returns a NextValue each dialect spells, never NEXTVAL with backticks ([#105](https://github.com/rak200/sql-builder/issues/105))
+
+### Features
+
+* value predicates that always take a value, and IS, IN and BETWEEN that work under prepare() ([#97](https://github.com/rak200/sql-builder/issues/97)) ([ecbcf7f](https://github.com/rak200/sql-builder/commit/ecbcf7fd970be11bdeb8cf25512aa6ee41339089))
+
+
+### Bug Fixes
+
+* a cloned builder no longer shares its lists, and values() refuses named arguments ([#106](https://github.com/rak200/sql-builder/issues/106)) ([15e3759](https://github.com/rak200/sql-builder/commit/15e37591f804b40014536ddad3c98c4c8be40bc3))
+* an OFFSET alone, EXISTS and Binary::Regexp render what each engine accepts ([#104](https://github.com/rak200/sql-builder/issues/104)) ([2f14c5d](https://github.com/rak200/sql-builder/commit/2f14c5d1f41fd4e794a8e50823963e22cfe3b95a))
+* Sequence::nextVal() returns a NextValue each dialect spells, never NEXTVAL with backticks ([#105](https://github.com/rak200/sql-builder/issues/105)) ([5201d28](https://github.com/rak200/sql-builder/commit/5201d28b90d7577c86d624fa7ba6fdd137836f42))
+* the MariaDB and PostgreSQL dialects stop rendering DDL their engine rejects or rewrites ([#117](https://github.com/rak200/sql-builder/issues/117)) ([65437b9](https://github.com/rak200/sql-builder/commit/65437b90c1ef5a91b7949bf78245d7050169bff0))
+* the MariaDB dialects refuse FULL joins, which MariaDB runs as inner joins ([#99](https://github.com/rak200/sql-builder/issues/99)) ([1c56804](https://github.com/rak200/sql-builder/commit/1c5680480f5826282f82a3744444fe0bcbdba1ee))
+* the PostgreSQL dialects refuse what PostgreSQL rejects in INSERT, UPDATE, DELETE and views ([#101](https://github.com/rak200/sql-builder/issues/101)) ([ceb2a90](https://github.com/rak200/sql-builder/commit/ceb2a90d313e865030579bef7fae9d239cba53e0))
+* the PostgreSQL dialects render DDL in its own types, with identity columns and ALTER COLUMN ([#109](https://github.com/rak200/sql-builder/issues/109)) ([5a2de61](https://github.com/rak200/sql-builder/commit/5a2de6155f9a93b953544011d1ce53036a0bde71))
+
 ## [0.16.1](https://github.com/rak200/sql-builder/compare/0.16.0...0.16.1) (2026-12-10)
 
 
