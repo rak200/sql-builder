@@ -44,6 +44,7 @@
     }
   },
   "require-dev": {
+    "ext-pcov": "*",
     "rak200/coding-standard-php": "^0.8.0"
   },
   "scripts": {

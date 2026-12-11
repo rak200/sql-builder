@@ -39,7 +39,7 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  * @internal
  */
 #[CoversNothing] // what the cases render is the unit suite's to cover; these prove that it executes
-#[Group('databases')]
+#[Group('database')]
 final class EngineTest extends TestCase
 {
     private PDO $pdo;
