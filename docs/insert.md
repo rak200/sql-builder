@@ -30,7 +30,7 @@ Insert::create()
 // INSERT INTO `users` (`id`, `name`, `email`) VALUES (1, 'alice', 'a@example.com')
 ```
 
-`columns()` declares the column list (and fixes the row arity for subsequent `values()` calls). Scalar values are quoted automatically; `ExpressionInterface` arguments (raw SQL, function calls, sequences) pass through unchanged.
+`columns()` declares the column list (and fixes the row arity for subsequent `values()` calls). `values()` takes its values in column order, and refuses named arguments, which PHP would hand over in the order written without matching any to its column. Scalar values are quoted automatically; `ExpressionInterface` arguments (raw SQL, function calls, sequences) pass through unchanged.
 
 [↑ Back to top](#)
 
