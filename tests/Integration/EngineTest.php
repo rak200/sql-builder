@@ -39,7 +39,7 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  * @internal
  */
 #[CoversNothing] // what the cases render is the unit suite's to cover; these prove that it executes
-#[Group('database')]
+#[Group('databases')]
 final class EngineTest extends TestCase
 {
     private PDO $pdo;
@@ -239,7 +239,7 @@ final class EngineTest extends TestCase
     {
         [$variable, $this->dialect, $this->quote] = match ($engine) {
             'mariadb' => ['TEST_MARIADB_DSN', new MariaDbDialect(), '`'],
-            'postgres' => ['TEST_POSTGRESQL_DSN', new PostgresDialect(), '"'],
+            'postgres' => ['TEST_POSTGRES_DSN', new PostgresDialect(), '"'],
         };
         $dsn = self::environment($variable);
 
