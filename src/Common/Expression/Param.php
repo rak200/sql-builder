@@ -28,7 +28,7 @@ final class Param extends Expr
      *                          {@see PreparedStatement::bind()}
      */
     public function __construct(
-        /** The placeholder: an `int` is positional, a `string` is named. */
+        /** The key that names this value, which `PreparedStatement::bind()` rebinds wherever it appears. */
         public readonly int|string $key,
         /** The value bound when the placeholder is first emitted. */
         public readonly mixed $value = null

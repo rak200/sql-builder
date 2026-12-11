@@ -225,7 +225,7 @@ $archive = Insert::create()
     ->columns('id', 'name')
     ->select($selectQuery);
 
-// MySQL upsert with RETURNING (MariaDB, PostgreSQL, SQLite)
+// MariaDB upsert with RETURNING, on MariaDb105Dialect: PostgreSQL has no ON DUPLICATE KEY UPDATE
 $upsert = Insert::create()
     ->into('users')
     ->columns('id', 'email')
@@ -238,20 +238,23 @@ Scalar values are quoted automatically; `ExpressionInterface` arguments (e.g. `E
 
 #### Portable upsert — `onConflict()`
 
-`onConflict()` is the cross-dialect upsert API. On the default and Postgres dialects it renders the SQL-standard `ON CONFLICT (cols) DO UPDATE SET ...`; on MariaDB / MySQL it is automatically translated to `ON DUPLICATE KEY UPDATE`.
+`onConflict()` is the cross-dialect upsert clause. On the default and Postgres dialects it renders the SQL-standard `ON CONFLICT (cols) DO UPDATE SET ...`; on MariaDB / MySQL it is automatically translated to `ON DUPLICATE KEY UPDATE`. A reference to the incoming row is not translated: PostgreSQL and SQLite write it `EXCLUDED.col`, MariaDB writes it `VALUES(col)`, so a raw one is chosen per dialect.
 
 ```php
 use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dml\Insert;
+
+$incoming = $dialect instanceof MariaDbDialect ? 'VALUES(email)' : 'EXCLUDED.email';
 
 Insert::create()
     ->into('users')
     ->columns('id', 'email')
     ->values(1, 'a@example.com')
     ->onConflict('id')
-    ->doUpdate(['email' => Expr::raw('EXCLUDED.email')]);
-// Default/Postgres: ... ON CONFLICT (`id`) DO UPDATE SET `email` = EXCLUDED.email
-// MariaDB:          ... ON DUPLICATE KEY UPDATE `email` = EXCLUDED.email
+    ->doUpdate(['email' => Expr::raw($incoming)]);
+// Postgres: ... ON CONFLICT ("id") DO UPDATE SET "email" = EXCLUDED.email
+// MariaDB:  ... ON DUPLICATE KEY UPDATE `email` = VALUES(email)
 
 Insert::create()
     ->into('users')->columns('id')->values(1)
@@ -463,7 +466,7 @@ Expr::or($expr1, $expr2);                                    // (a OR b)
 Expr::not($expr);                                            // NOT (...)
 Expr::exists($subquery);                                     // EXISTS (SELECT ...)
 Expr::count('*');                                            // COUNT(*)
-Expr::func('COALESCE', Expr::ref('nickname'), 'guest');// COALESCE(`nickname`, 'guest')
+Expr::func('COALESCE', Expr::ref('nickname'), Expr::val('guest')); // COALESCE(`nickname`, 'guest')
 Expr::raw('NOW()');                                          // NOW()
 ```
 
@@ -484,7 +487,7 @@ Early development, **unstable**. The API may still break between `0.x` releases,
 - **Parameter binding:** opt-in `prepare(Dialect): PreparedStatement` on every DML builder. `Expr::param(int|string, mixed)` declares a value under a key, and existing `Expression\Value` instances auto-convert in bind mode. Every placeholder is `?` on every dialect, a key used twice is two placeholders carrying its first value, and `PreparedStatement::bind($key, $value)` rebinds all of them, so a statement runs again with new values on any engine and in either prepare mode.
 - **UUID columns:** `DataType::Uuid` for DDL plus `Expr::uuid(value)` / `Expr::uuidColumn(name)` for DML. PostgreSQL gets the native `UUID` type with `::uuid` casts on literals/parameters where the type can't be inferred; MariaDB stores as `BINARY(16)` with transparent `UNHEX(...)` / `HEX(...)` conversion at value and projection boundaries — same pattern as the schema simulation.
 - **Dialects:** abstract `Dialect` base with a permissive `DefaultDialect`, vendor dialects (`MariaDbDialect` / `MariaDb105Dialect`, `PostgresDialect` / `Postgres15Dialect`), one renderer class per component, runtime selection via `Dialect::fromDsn()`, opt-in per-call rendering via `toSql(Dialect)`. Vendor-specific feature gates (e.g. PostgreSQL rejects `ON DUPLICATE KEY UPDATE`, MariaDB <10.5 rejects `RETURNING`) raise `UnsupportedFeatureException`.
-- **Tests:** PHPUnit 13, with every test class naming what it covers. `composer test` runs the suite, and `composer coverage` and `composer mutation` hold its two floors.
+- **Tests:** PHPUnit 13, with every test class naming what it covers. `composer test` runs the suite, and `composer coverage` and `composer mutation` hold its two floors. The `database` group runs in CI against MariaDB and PostgreSQL, and skips on a machine without them.
 
 [↑ Back to top](#)
 

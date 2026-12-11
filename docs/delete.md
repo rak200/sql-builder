@@ -65,7 +65,7 @@ Delete::create()
     ->from('users', 'u')
     ->using('audit', 'a')
     ->where(Expr::binary('u.id', Binary::Eq, Expr::ref('a.user_id')))
-    ->andWhere(Expr::binary('a.action', Binary::Eq, 'banned'));
+    ->andWhere(Expr::eq('a.action', 'banned'));
 // DELETE FROM `users` AS `u` USING `audit` AS `a` WHERE ...
 ```
 
@@ -84,7 +84,7 @@ Delete::create()
 // DELETE FROM `users` WHERE ... ORDER BY `created_at` ASC LIMIT 100
 ```
 
-Supported on MySQL / MariaDB; rejected on PostgreSQL.
+Supported on MariaDB. PostgreSQL's DELETE has neither clause, and its dialects refuse both.
 
 [↑ Back to top](#)
 
