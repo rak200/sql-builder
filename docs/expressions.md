@@ -80,8 +80,8 @@ use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Operator\Math;
 
 Expr::binary('age', Binary::Ge, 18);                       // (`age` >= 18)
-Expr::binary('status', Binary::Ne, 'banned');              // (`status` <> 'banned')
-Expr::binary('email', Binary::Like, '%@example.com');      // (`email` LIKE '%@example.com')
+Expr::binary('status', Binary::Ne, Expr::val('banned'));  // (`status` <> 'banned')
+Expr::binary('email', Binary::Like, Expr::val('%@example.com')); // (`email` LIKE '%@example.com')
 
 // Null-safe comparisons (IS [NOT] DISTINCT FROM on Postgres/default,
 // <=> / NOT (<=>) on MariaDB)
@@ -165,7 +165,7 @@ Expr::mod('id', 16);          // (`id` % 16)
 ## Function calls and aggregates
 
 ```php
-Expr::func('COALESCE', Expr::ref('nickname'), 'guest');
+Expr::func('COALESCE', Expr::ref('nickname'), Expr::val('guest'));
 // COALESCE(`nickname`, 'guest')
 
 Expr::func('UPPER', 'name');

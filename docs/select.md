@@ -146,8 +146,8 @@ Select::create()
 Select::create()
     ->from('users')
     ->where(Expr::binary('active', Binary::Eq, 1))
-    ->andWhere(Expr::binary('role', Binary::Eq, 'admin'))
-    ->orWhere(Expr::binary('email', Binary::Like, '%@example.com'));
+    ->andWhere(Expr::eq('role', 'admin'))
+    ->orWhere(Expr::like('email', '%@example.com'));
 // WHERE (((`active` = 1) AND (`role` = 'admin')) OR (`email` LIKE '%@example.com'))
 ```
 
