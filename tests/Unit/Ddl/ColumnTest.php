@@ -66,13 +66,12 @@ final class ColumnTest extends TestCase
         $this->assertSame('`id` INT NOT NULL PRIMARY KEY', $sql);
     }
 
-    public function testSequenceDefaultEmitsNextvalExpression(): void
+    public function testSequenceDefaultEmitsTheNextValue(): void
     {
         $seq = Sequence::create('order_id_seq');
         $sql = (string) Column::create('id', DataType::BigInt)->nullable(false)->sequence($seq);
 
-        $this->assertStringContainsString('DEFAULT NEXTVAL(', $sql);
-        $this->assertStringContainsString('order_id_seq', $sql);
+        $this->assertSame('`id` BIGINT NOT NULL DEFAULT NEXT VALUE FOR `order_id_seq`', $sql);
     }
 
     public function testNameAndTypeCanChangeAfterCreation(): void

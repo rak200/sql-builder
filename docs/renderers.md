@@ -88,6 +88,7 @@ Thirty-seven methods, one per component. The renderer classes live under
 | `renderFunctionExpression()` | `Common\Expression\Func` | `Common\FunctionExpressionRenderer` | `functionExpressionRenderer()` |
 | `renderGroupingExpression()` | `Common\Expression\Grouping` | `Common\GroupingExpressionRenderer` | `groupingExpressionRenderer()` |
 | `renderExistsExpression()` | `Common\Expression\Exists` | `Common\ExistsExpressionRenderer` | `existsExpressionRenderer()` |
+| `renderNextValueExpression()` | `Common\Expression\NextValue` | `Common\NextValueExpressionRenderer` | `nextValueExpressionRenderer()` |
 | `renderSubqueryExpression()` | `Common\Expression\Subquery` | `Common\SubqueryExpressionRenderer` | `subqueryExpressionRenderer()` |
 | `renderSimpleIdentifier()` | `Common\Reference\Identifier` | `Common\SimpleIdentifierRenderer` | `simpleIdentifierRenderer()` |
 | `renderTableReference()` | `Common\Reference\Table` | `Common\TableReferenceRenderer` | `tableReferenceRenderer()` |
@@ -149,6 +150,7 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
 | `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form, and `DO UPDATE` without a conflict target |
 | `MergeRenderer` | refuses MERGE, which PostgreSQL implements from version 15 |
+| `NextValueExpressionRenderer` | writes `nextval('name')`, as PostgreSQL has no `NEXT VALUE FOR` |
 | `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for, and translates `MODIFY COLUMN` into `ALTER COLUMN` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT`, also new in 15 |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |

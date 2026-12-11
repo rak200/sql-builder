@@ -11,6 +11,7 @@ use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
 use Rak200\SqlBuilder\Common\Expression\Exists as ExistsExpression;
 use Rak200\SqlBuilder\Common\Expression\Func as FunctionExpression;
 use Rak200\SqlBuilder\Common\Expression\Grouping as GroupingExpression;
+use Rak200\SqlBuilder\Common\Expression\NextValue as NextValueExpression;
 use Rak200\SqlBuilder\Common\Expression\Param as ParameterExpression;
 use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
 use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
@@ -336,6 +337,9 @@ abstract class Dialect
     /** Render an EXISTS test. */
     abstract public function renderExistsExpression(ExistsExpression $component): string;
 
+    /** Render the next value of a sequence. */
+    abstract public function renderNextValueExpression(NextValueExpression $component): string;
+
     /** Render a subquery used as an expression. */
     abstract public function renderSubqueryExpression(SubqueryExpression $component): string;
 
@@ -371,6 +375,7 @@ abstract class Dialect
     {
         return match (true) {
             $expression instanceof ExistsExpression => $this->renderExistsExpression($expression),
+            $expression instanceof NextValueExpression => $this->renderNextValueExpression($expression),
             $expression instanceof WindowExpression => $this->renderWindowExpression($expression),
             $expression instanceof BinaryExpression => $this->renderBinaryExpression($expression),
             $expression instanceof UnaryExpression => $this->renderUnaryExpression($expression),

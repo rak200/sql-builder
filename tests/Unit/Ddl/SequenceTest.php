@@ -8,7 +8,6 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
@@ -103,15 +102,6 @@ final class SequenceTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         Sequence::create('s')->restart(1);
-    }
-
-    public function testNextValReturnsRawExpression(): void
-    {
-        $nextVal = Sequence::create('s')->nextVal();
-
-        $this->assertInstanceOf(RawExpression::class, $nextVal);
-        $this->assertStringContainsString('NEXTVAL', (string) $nextVal);
-        $this->assertStringContainsString('s', (string) $nextVal);
     }
 
     public function testNameCanChangeAfterCreation(): void

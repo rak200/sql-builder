@@ -97,6 +97,7 @@ Selected gates:
 | `MERGE` (SQL:2003) | ✅ | ❌ | ✅ | ❌ | ❌ |
 | `NULLS [NOT] DISTINCT` on UNIQUE | ✅ | ❌ | ✅ | ❌ | ❌ |
 | `SCHEMA` DDL (CREATE/DROP/ALTER) | ✅ | ✅ | ✅ | ❌ *(table-prefix sim)* | ❌ |
+| `Sequence::nextVal()` | ✅ *(`NEXT VALUE FOR`)* | ✅ *(`nextval()`)* | ✅ *(`nextval()`)* | ✅ *(`NEXT VALUE FOR`)* | ✅ *(`NEXT VALUE FOR`)* |
 | `LATERAL` joins | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `FULL JOIN` | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `ROLLUP` | ✅ | ✅ | ✅ | ✅ *(as `WITH ROLLUP`)* | ✅ *(as `WITH ROLLUP`)* |

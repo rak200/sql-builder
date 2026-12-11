@@ -6,7 +6,7 @@ namespace Rak200\SqlBuilder\Ddl;
 
 use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Expr as Expression;
-use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
+use Rak200\SqlBuilder\Common\Expression\NextValue;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Dialect\Dialect;
 
@@ -14,8 +14,8 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * DDL Sequence builder.
  *
  * Builds `CREATE SEQUENCE`, `ALTER SEQUENCE` and `DROP SEQUENCE` statements.
- * Use {@see nextVal()} to obtain a `NEXTVAL` expression suitable as a
- * column DEFAULT.
+ * Use {@see nextVal()} to obtain the sequence's next value, suitable as a
+ * column DEFAULT or in any expression, rendered by each dialect its own way.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  *
@@ -281,14 +281,14 @@ class Sequence implements ExpressionInterface
     }
 
     /**
-     * Return a {@see RawExpression} with NEXTVAL for this sequence.
+     * The next value of this sequence, which each dialect renders its own way.
+     *
+     * The default dialect and MariaDB write `NEXT VALUE FOR name`, PostgreSQL `nextval('name')`.
+     * The name is quoted when the expression renders, not when it is built.
      */
-    public function nextVal(): RawExpression
+    public function nextVal(): NextValue
     {
-        return Expression::raw(sprintf(
-            "NEXTVAL('%s')",
-            Dialect::default()->quoteIdentifier($this->name)
-        ));
+        return new NextValue($this->name);
     }
 
     /** Render this sequence with a specific dialect. */

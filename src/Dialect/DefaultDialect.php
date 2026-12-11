@@ -11,6 +11,7 @@ use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
 use Rak200\SqlBuilder\Common\Expression\Exists as ExistsExpression;
 use Rak200\SqlBuilder\Common\Expression\Func as FunctionExpression;
 use Rak200\SqlBuilder\Common\Expression\Grouping as GroupingExpression;
+use Rak200\SqlBuilder\Common\Expression\NextValue as NextValueExpression;
 use Rak200\SqlBuilder\Common\Expression\Param as ParameterExpression;
 use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
 use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
@@ -43,6 +44,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\ExistsExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\FunctionExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ParameterExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RawExpressionRenderer;
@@ -106,6 +108,7 @@ class DefaultDialect extends Dialect
     protected ?RawExpressionRenderer $rawExpressionRenderer = null;
     protected ?FunctionExpressionRenderer $functionExpressionRenderer = null;
     protected ?GroupingExpressionRenderer $groupingExpressionRenderer = null;
+    protected ?NextValueExpressionRenderer $nextValueExpressionRenderer = null;
     protected ?ExistsExpressionRenderer $existsExpressionRenderer = null;
     protected ?SubqueryExpressionRenderer $subqueryExpressionRenderer = null;
     protected ?SimpleIdentifierRenderer $simpleIdentifierRenderer = null;
@@ -347,6 +350,12 @@ class DefaultDialect extends Dialect
         return $this->existsExpressionRenderer()->render($component);
     }
 
+    /** Render the next value of a sequence through {@see nextValueExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderNextValueExpression(NextValueExpression $component): string
+    {
+        return $this->nextValueExpressionRenderer()->render($component);
+    }
+
     /** Render a subquery used as an expression through {@see subqueryExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderSubqueryExpression(SubqueryExpression $component): string
     {
@@ -559,6 +568,11 @@ class DefaultDialect extends Dialect
         return $this->existsExpressionRenderer ??= new ExistsExpressionRenderer($this);
     }
 
+    protected function nextValueExpressionRenderer(): NextValueExpressionRenderer
+    {
+        return $this->nextValueExpressionRenderer ??= new NextValueExpressionRenderer($this);
+    }
+
     protected function subqueryExpressionRenderer(): SubqueryExpressionRenderer
     {
         return $this->subqueryExpressionRenderer ??= new SubqueryExpressionRenderer($this);
@@ -615,6 +629,7 @@ class DefaultDialect extends Dialect
         $this->functionExpressionRenderer = null;
         $this->groupingExpressionRenderer = null;
         $this->existsExpressionRenderer = null;
+        $this->nextValueExpressionRenderer = null;
         $this->subqueryExpressionRenderer = null;
         $this->simpleIdentifierRenderer = null;
         $this->tableReferenceRenderer = null;

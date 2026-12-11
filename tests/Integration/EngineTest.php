@@ -14,6 +14,9 @@ use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
@@ -167,6 +170,30 @@ final class EngineTest extends TestCase
         $this->assertSame(['kept'], $this->rows(
             Select::create()->select("we{$quote}ird")->from('odd')->prepare($this->dialect)
         ));
+    }
+
+    /**
+     * A sequence's next value, in a query and as a column's DEFAULT. Each engine spells the call its
+     * own way, and neither resolved the name in backticks inside a string that rendered before (#51).
+     *
+     * The table is created and never written. Its sequence is temporary, as the tables are, and an
+     * INSERT on MariaDB does not find a temporary sequence named by a DEFAULT.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testASequenceGivesItsNextValue(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec('CREATE TEMPORARY SEQUENCE tickets');
+        $sequence = Sequence::create('tickets');
+        $next = Select::create()->select($sequence->nextVal())->prepare($this->dialect);
+
+        $this->assertSame([1], $this->rows($next));
+        $this->assertSame([2], $this->rows($next));
+
+        $column = Column::create('id', DataType::Int)->sequence($sequence)->toSql($this->dialect);
+        $this->pdo->exec("CREATE TEMPORARY TABLE queue ({$column})");
     }
 
     /**
