@@ -99,9 +99,10 @@ Thirty-seven methods, one per component. The renderer classes live under
 Two methods sit beside them and reach every renderer at once, because every renderer calls them:
 `quoteIdentifier()` and `quoteValue()`. The schema-simulation hooks, `resolveTableName()` and
 `resolveColumnReference()`, are overrides of the same kind, described in
-[Dialects](dialects.md#schema-simulation-mariadb). So is `unboundedLimit()`, the LIMIT an OFFSET
-given alone renders after: `-1` by default, for SQLite, the largest unsigned BIGINT on MariaDB, and
-none on PostgreSQL.
+[Dialects](dialects.md#schema-simulation-mariadb). So are two more: `unboundedLimit()`, the LIMIT an
+OFFSET given alone renders after, which is `-1` by default, for SQLite, the largest unsigned BIGINT
+on MariaDB, and none on PostgreSQL; and `columnType()`, the type name and length a column renders
+with, which PostgreSQL overrides.
 
 [↑ Back to top](#)
 
@@ -144,17 +145,18 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | Renderer | What it changes |
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `Binary::Regexp` as `~`, PostgreSQL's regular-expression match |
+| `ColumnRenderer` | renders `autoIncrement()` as an identity column, `NOT NULL` and without a `DEFAULT` |
 | `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
 | `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form, and `DO UPDATE` without a conflict target |
 | `MergeRenderer` | refuses MERGE, which PostgreSQL implements from version 15 |
-| `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for |
+| `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for, and translates `MODIFY COLUMN` into `ALTER COLUMN` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT`, also new in 15 |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
 | `ViewRenderer` | refuses `CREATE VIEW IF NOT EXISTS`, where `orReplace()` is the PostgreSQL form |
 
-`PostgresDialect` also overrides `quoteIdentifier()`, `quoteValue()` and `unboundedLimit()`. `Postgres15Dialect` puts the
-default `MergeRenderer` and `UniqueKeyRenderer` back.
+`PostgresDialect` also overrides `quoteIdentifier()`, `quoteValue()`, `unboundedLimit()` and
+`columnType()`. `Postgres15Dialect` puts the default `MergeRenderer` and `UniqueKeyRenderer` back.
 
 [↑ Back to top](#)
 

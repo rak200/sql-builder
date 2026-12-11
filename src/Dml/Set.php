@@ -160,6 +160,16 @@ final class Set implements ExpressionInterface
         return new PreparedStatement($sql, $binder->values(), $binder->positions());
     }
 
+    /**
+     * Copy the lists along with the builder, so that changing the copy leaves the original alone.
+     *
+     * The lists are collection objects, which PHP's own clone would share between the two.
+     */
+    public function __clone(): void
+    {
+        $this->orderBy = clone $this->orderBy;
+    }
+
     /** Render this statement in the default dialect. */
     public function __toString(): string
     {

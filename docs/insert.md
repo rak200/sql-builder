@@ -30,7 +30,7 @@ Insert::create()
 // INSERT INTO `users` (`id`, `name`, `email`) VALUES (1, 'alice', 'a@example.com')
 ```
 
-`columns()` declares the column list (and fixes the row arity for subsequent `values()` calls). Scalar values are quoted automatically; `ExpressionInterface` arguments (raw SQL, function calls, sequences) pass through unchanged.
+`columns()` declares the column list (and fixes the row arity for subsequent `values()` calls). `values()` takes its values in column order, and refuses named arguments, which PHP would hand over in the order written without matching any to its column. Scalar values are quoted automatically; `ExpressionInterface` arguments (raw SQL, function calls, sequences) pass through unchanged.
 
 [↑ Back to top](#)
 
@@ -73,21 +73,23 @@ Insert::create()
 
 ## Portable upsert — `onConflict()`
 
-The cross-dialect upsert API. Same call site renders differently per dialect.
+The cross-dialect upsert clause: the same call site renders `ON CONFLICT … DO UPDATE` on PostgreSQL and the default dialect, and is translated to `ON DUPLICATE KEY UPDATE` on MariaDB. The clause translates, but a reference to the incoming row does not. PostgreSQL and SQLite write it `EXCLUDED.email`, MariaDB writes it `VALUES(email)` and reads `EXCLUDED` as an unknown column, and a raw fragment renders as written, so it is chosen per dialect:
 
 ```php
+$incoming = $dialect instanceof MariaDbDialect ? 'VALUES(email)' : 'EXCLUDED.email';
+
 Insert::create()
     ->into('users')
     ->columns('id', 'email')
     ->values(1, 'a@example.com')
     ->onConflict('id')
-    ->doUpdate(['email' => Expr::raw('EXCLUDED.email')]);
+    ->doUpdate(['email' => Expr::raw($incoming)]);
 
-// Default / Postgres:
-//   ... ON CONFLICT (`id`) DO UPDATE SET `email` = EXCLUDED.email
+// Postgres:
+//   ... ON CONFLICT ("id") DO UPDATE SET "email" = EXCLUDED.email
 //
-// MariaDB / MySQL — translated automatically:
-//   ... ON DUPLICATE KEY UPDATE `email` = EXCLUDED.email
+// MariaDB — translated:
+//   ... ON DUPLICATE KEY UPDATE `email` = VALUES(email)
 ```
 
 `onConflict()` accepts a string (single column) or array (composite). Pass `[]` to omit the target list. `DO NOTHING` then covers any conflict on every engine. `DO UPDATE` needs a target on PostgreSQL, whose dialects refuse it without one; SQLite accepts a targetless `DO UPDATE` from 3.35, and MariaDB ignores the target, since `ON DUPLICATE KEY UPDATE` names none.
@@ -165,16 +167,19 @@ Insert::create()
 // parameters: [null, null]  (defaults; override per execution)
 ```
 
-Use named parameters when you want to reuse the same value in multiple positions:
+Give the parameter a key when the same value goes in several positions. Each appearance is a `?` of its own, carrying the key's first value, and `bind()` rebinds all of them at once:
 
 ```php
-Insert::create()
+$prepared = Insert::create()
     ->into('users')
     ->columns('id', 'created_by', 'updated_by')
     ->values(Expr::param('id', 1), Expr::param('user', 42), Expr::param('user'))
     ->prepare(new DefaultDialect());
-// sql:        ... VALUES (:id, :user, :user)
-// parameters: ['id' => 1, 'user' => 42]
+// sql:        ... VALUES (?, ?, ?)
+// parameters: [1, 42, 42]
+
+$prepared->bind('user', 7);
+// parameters: [1, 7, 7]
 ```
 
 See [Prepared statements](prepared-statements.md).
