@@ -53,8 +53,8 @@ Every renderable component — a statement, a clause, an expression, a DDL objec
 
 ## The `Dialect` contract
 
-Thirty-seven methods, one per component. The renderer classes live under
-`Rak200\SqlBuilder\Dialect\Renderer\`, and the components under `Rak200\SqlBuilder\`.
+One method per component. The renderer classes live under `Rak200\SqlBuilder\Dialect\Renderer\`, and
+the components under `Rak200\SqlBuilder\`.
 
 | Method | Renders | Default renderer | Accessor |
 |--------|---------|------------------|----------|
@@ -120,6 +120,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `BinaryExpressionRenderer` | spells `IS NOT DISTINCT FROM` as `a <=> b`, and `IS DISTINCT FROM` as `NOT (a <=> b)` |
 | `ColumnRenderer` | stores `DataType::Uuid` as `BINARY(16)` |
 | `DeleteRenderer` | refuses `USING` and `RETURNING` |
+| `ForeignKeyRenderer` | refuses `SET DEFAULT`, which MariaDB takes without an error and runs as `RESTRICT` |
 | `GroupingExpressionRenderer` | refuses `CUBE`, `GROUPING SETS`, and a `ROLLUP` that `WITH ROLLUP` cannot express |
 | `IndexRenderer` | renders `DROP INDEX name ON table`, and refuses `CASCADE` |
 | `InsertRenderer` | renders `onConflict()->doUpdate()` as `ON DUPLICATE KEY UPDATE`; refuses `doNothing()`, a conflict `WHERE` and `RETURNING` |
@@ -128,11 +129,13 @@ Each extends the default renderer of the same name and changes only what its eng
 | `OrderRenderer` | emulates `NULLS FIRST` / `NULLS LAST` with `expr IS NULL DESC` / `ASC` |
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is a database |
 | `SelectRenderer` | renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and refuses it beside `ORDER BY` |
+| `SequenceRenderer` | writes `NOCACHE` and `NOCYCLE`, and refuses DROP SEQUENCE's `CASCADE` and `RESTRICT` |
 | `TableRenderer` | refuses TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | refuses `FROM` and `RETURNING` |
 | `UuidInputExpressionRenderer` | converts the text UUID to bytes with `UNHEX(REPLACE(…, '-', ''))` |
 | `UuidOutputExpressionRenderer` | decodes the bytes with `HEX()` and restores the hyphens, keeping the alias, or the column's own name, after the call |
+| `ViewRenderer` | refuses `CREATE TEMPORARY VIEW` |
 
 `MariaDb105Dialect` swaps three of them for 10.5 and later. `DeleteRenderer105` and
 `InsertRenderer105` accept `RETURNING`, which MariaDB has taken on those statements since 10.5.
@@ -151,7 +154,8 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form, and `DO UPDATE` without a conflict target |
 | `MergeRenderer` | refuses MERGE, which PostgreSQL implements from version 15 |
 | `NextValueExpressionRenderer` | writes `nextval('name')`, as PostgreSQL has no `NEXT VALUE FOR` |
-| `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for, and translates `MODIFY COLUMN` into `ALTER COLUMN` |
+| `SequenceRenderer` | writes `noCache()` as `CACHE 1`, as PostgreSQL has no `NO CACHE` |
+| `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for, and a rename beside another operation; translates `MODIFY COLUMN` into `ALTER COLUMN` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT`, also new in 15 |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |

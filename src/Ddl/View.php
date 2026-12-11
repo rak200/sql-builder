@@ -109,7 +109,7 @@ class View implements ExpressionInterface
         return $this;
     }
 
-    /** Emit `CREATE TEMPORARY VIEW`. */
+    /** Emit `CREATE TEMPORARY VIEW`, which the MariaDB dialects refuse. */
     public function temporary(): static
     {
         $this->temporary = true;

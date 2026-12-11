@@ -22,7 +22,7 @@ enum ForeignKeyAction: string
     /** Set the foreign key columns to NULL when the parent row is deleted or updated. */
     case SET_NULL = 'SET NULL';
 
-    /** Set the foreign key columns to their column default when the parent row is deleted or updated. */
+    /** Set the foreign key columns to their column default when the parent row is deleted or updated. The MariaDB dialects refuse it. */
     case SET_DEFAULT = 'SET DEFAULT';
 
     /** Reject the operation immediately if a child row exists. */

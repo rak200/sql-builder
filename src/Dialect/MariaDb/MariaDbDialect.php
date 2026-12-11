@@ -8,6 +8,7 @@ use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer;
@@ -16,11 +17,13 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SelectRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ViewRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as DefaultBinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer as DefaultGroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer as DefaultJoinRenderer;
@@ -28,10 +31,13 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer as DefaultOrderRende
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as DefaultUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidOutputExpressionRenderer as DefaultUuidOutputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ForeignKeyRenderer as DefaultForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer as DefaultIndexRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SchemaRenderer as DefaultSchemaRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer as DefaultSequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as DefaultTableRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer as DefaultUniqueKeyRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ViewRenderer as DefaultViewRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\DeleteRenderer as DefaultDeleteRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer as DefaultInsertRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer as DefaultMergeRenderer;
@@ -54,15 +60,22 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   MariaDB's native `<=>` / `NOT (a <=> b)` (see {@see BinaryExpressionRenderer}).
  * - **DROP INDEX** requires the parent table (`DROP INDEX name ON table`)
  *   and does not accept `CASCADE`.
+ * - **Sequences** write `NOCACHE` and `NOCYCLE`, and DROP SEQUENCE accepts
+ *   neither `CASCADE` nor `RESTRICT` (see {@see SequenceRenderer}).
  * - **TRUNCATE TABLE** rejects PostgreSQL-only `RESTART IDENTITY` /
  *   `CONTINUE IDENTITY` and `CASCADE` / `RESTRICT`.
  * - **Feature gates**: PostgreSQL-only multi-table forms (`UPDATE ... FROM`,
  *   `DELETE ... USING`) are rejected, and `RETURNING` on INSERT/UPDATE/DELETE
  *   is rejected. Use {@see MariaDb105Dialect} for MariaDB ≥ 10.5, which
  *   accepts RETURNING on INSERT and DELETE.
- * - **What MariaDB has no form of**: `LATERAL` joins, `CUBE` and
- *   `GROUPING SETS` are rejected (see {@see JoinRenderer} and
- *   {@see GroupingExpressionRenderer}).
+ * - **What MariaDB has no form of**: `LATERAL` joins, `CUBE`,
+ *   `GROUPING SETS` and temporary views are rejected (see
+ *   {@see JoinRenderer}, {@see GroupingExpressionRenderer} and
+ *   {@see ViewRenderer}).
+ * - **What it runs as something else**: a `FULL` join, which it runs as an
+ *   inner join, and `SET DEFAULT` on a foreign key, which it runs as
+ *   `RESTRICT`, are rejected (see {@see JoinRenderer} and
+ *   {@see ForeignKeyRenderer}).
  * - **What it spells differently**: a GROUP BY that is one `ROLLUP` renders as
  *   `WITH ROLLUP` (see {@see SelectRenderer}), and `NULLS FIRST` /
  *   `NULLS LAST` are emulated with `expr IS NULL` (see {@see OrderRenderer}).
@@ -178,5 +191,20 @@ class MariaDbDialect extends DefaultDialect
     protected function groupingExpressionRenderer(): DefaultGroupingExpressionRenderer
     {
         return $this->groupingExpressionRenderer ??= new GroupingExpressionRenderer($this);
+    }
+
+    protected function viewRenderer(): DefaultViewRenderer
+    {
+        return $this->viewRenderer ??= new ViewRenderer($this);
+    }
+
+    protected function sequenceRenderer(): DefaultSequenceRenderer
+    {
+        return $this->sequenceRenderer ??= new SequenceRenderer($this);
+    }
+
+    protected function foreignKeyRenderer(): DefaultForeignKeyRenderer
+    {
+        return $this->foreignKeyRenderer ??= new ForeignKeyRenderer($this);
     }
 }

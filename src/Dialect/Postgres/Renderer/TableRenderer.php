@@ -17,6 +17,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * either statement, and creates an index only with a `CREATE INDEX` of its own. Build that with
  * {@see Index::create()} and render it after the table.
  *
+ * Refuses a rename beside another operation: PostgreSQL 17 takes `RENAME COLUMN` and `RENAME TO` only
+ * as the one operation of their ALTER TABLE.
+ *
  * Translates `modifyColumn()`, whose MODIFY COLUMN PostgreSQL has no form of, into ALTER COLUMN.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
@@ -35,6 +38,24 @@ class TableRenderer extends BaseTableRenderer
         throw new UnsupportedFeatureException(
             "PostgreSQL has no index inside CREATE or ALTER TABLE; create {$index->name} with Index::create() instead."
         );
+    }
+
+    /**
+     * Render ALTER TABLE, refusing a rename beside another operation.
+     *
+     * @throws UnsupportedFeatureException when a rename is not the only operation
+     */
+    protected function renderAlter(Table $component): string
+    {
+        $operations = array_column($component->alterOperations, 'type');
+
+        if (count($operations) > 1 && array_intersect(['RENAME COLUMN', 'RENAME TO'], $operations) !== []) {
+            throw new UnsupportedFeatureException(
+                'PostgreSQL takes a rename only as the one operation of its ALTER TABLE; give it a Table::alter() of its own.'
+            );
+        }
+
+        return parent::renderAlter($component);
     }
 
     /**
