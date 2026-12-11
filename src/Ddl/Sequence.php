@@ -205,7 +205,7 @@ class Sequence implements ExpressionInterface
         return $this;
     }
 
-    /** Emit `NO CACHE`; clears any prior `CACHE`. */
+    /** Emit `NO CACHE`, as the dialect spells it; clears any prior `CACHE`. */
     public function noCache(): static
     {
         $this->noCache = true;
@@ -222,7 +222,7 @@ class Sequence implements ExpressionInterface
         return $this;
     }
 
-    /** Emit `NO CYCLE` — stop generating values after reaching `MAXVALUE`. */
+    /** Emit `NO CYCLE`, as the dialect spells it — stop generating values after reaching `MAXVALUE`. */
     public function noCycle(): static
     {
         $this->cycle = false;

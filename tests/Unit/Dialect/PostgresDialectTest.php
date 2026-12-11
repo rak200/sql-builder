@@ -22,6 +22,7 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\DeleteRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\NextValueExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UpdateRenderer;
@@ -192,6 +193,7 @@ final class PostgresDialectTest extends TestCase
             'updateRenderer' => ['updateRenderer', UpdateRenderer::class],
             'deleteRenderer' => ['deleteRenderer', DeleteRenderer::class],
             'viewRenderer' => ['viewRenderer', ViewRenderer::class],
+            'sequenceRenderer' => ['sequenceRenderer', SequenceRenderer::class],
         ];
     }
 

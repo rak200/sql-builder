@@ -18,6 +18,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer105;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer;
@@ -27,12 +28,14 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SelectRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer105;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ViewRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Delete;
 use Rak200\SqlBuilder\Dml\Insert;
@@ -229,6 +232,9 @@ final class MariaDbDialectTest extends TestCase
             'joinRenderer' => ['joinRenderer', JoinRenderer::class],
             'orderRenderer' => ['orderRenderer', OrderRenderer::class],
             'groupingExpressionRenderer' => ['groupingExpressionRenderer', GroupingExpressionRenderer::class],
+            'viewRenderer' => ['viewRenderer', ViewRenderer::class],
+            'sequenceRenderer' => ['sequenceRenderer', SequenceRenderer::class],
+            'foreignKeyRenderer' => ['foreignKeyRenderer', ForeignKeyRenderer::class],
         ];
     }
 

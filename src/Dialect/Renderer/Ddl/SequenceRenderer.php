@@ -103,13 +103,25 @@ class SequenceRenderer implements ComponentRenderer
         if ($component->cache !== null) {
             $parts[] = 'CACHE ' . $component->cache;
         } elseif ($component->noCache) {
-            $parts[] = 'NO CACHE';
+            $parts[] = $this->renderNoCache();
         }
         if ($component->cycle !== null) {
-            $parts[] = $component->cycle ? 'CYCLE' : 'NO CYCLE';
+            $parts[] = $component->cycle ? 'CYCLE' : $this->renderNoCycle();
         }
 
         return Str::joinNatural($parts, ' ', ' ');
+    }
+
+    /** How the dialect writes `noCache()`. */
+    protected function renderNoCache(): string
+    {
+        return 'NO CACHE';
+    }
+
+    /** How the dialect writes `noCycle()`. */
+    protected function renderNoCycle(): string
+    {
+        return 'NO CYCLE';
     }
 
     protected function renderRestart(Sequence $component): string

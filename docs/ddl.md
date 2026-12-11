@@ -163,6 +163,8 @@ Table::alter('users')->modifyColumn(Column::create('email', DataType::VarChar)->
 
 A change PostgreSQL cannot cast automatically, such as `TEXT` to `INT`, needs a `USING` clause, which the builder does not render. Making a column an identity or a primary key through `modifyColumn()` is refused there, as each is an operation of its own.
 
+PostgreSQL also takes a rename only as the one operation of its `ALTER TABLE`, so its dialects refuse `renameColumn()` or `renameTo()` beside any other operation. Give each rename a `Table::alter()` of its own.
+
 [↑ Back to top](#)
 
 ## DROP / TRUNCATE TABLE
@@ -221,7 +223,7 @@ ForeignKey::create('fk_users_role_id')
 //   REFERENCES `roles` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
 ```
 
-`ForeignKeyAction` cases: `Cascade`, `Restrict`, `SetNull`, `SetDefault`, `NoAction`.
+`ForeignKeyAction` cases: `CASCADE`, `RESTRICT`, `SET_NULL`, `SET_DEFAULT`, `NO_ACTION`. The MariaDB dialects refuse `SET_DEFAULT`, which MariaDB takes without an error and runs as `RESTRICT`.
 
 ### Check
 
@@ -261,7 +263,7 @@ View::drop('active_users')->ifExists();
 // DROP VIEW IF EXISTS `active_users`
 ```
 
-`orReplace()` and `ifNotExists()` are mutually exclusive. `temporary()` emits `CREATE TEMPORARY VIEW`. The PostgreSQL dialects refuse `ifNotExists()` on a view, which PostgreSQL has no form of; `orReplace()` is the form it takes.
+`orReplace()` and `ifNotExists()` are mutually exclusive. `temporary()` emits `CREATE TEMPORARY VIEW`, which the MariaDB dialects refuse, as MariaDB has no temporary views. The PostgreSQL dialects refuse `ifNotExists()` on a view, which PostgreSQL has no form of; `orReplace()` is the form it takes.
 
 [↑ Back to top](#)
 
@@ -297,6 +299,8 @@ Each bound has its opposite, and setting one clears the other: `minValue()` and 
 Sequence::create('ticket_seq')->noMinValue()->maxValue(9999)->noCache()->noCycle();
 // CREATE SEQUENCE `ticket_seq` NO MINVALUE MAXVALUE 9999 NO CACHE NO CYCLE
 ```
+
+The last two change with the dialect: MariaDB takes `NOCACHE` and `NOCYCLE`, and PostgreSQL takes `CACHE 1` in place of `NO CACHE`. On DROP, the MariaDB dialects refuse `cascade()` and `restrict()`, which MariaDB rejects on a sequence.
 
 `nextVal()` returns a `NextValue` expression, suitable as a DEFAULT (`Column::sequence($seq)`) or in any other expression, which each dialect spells its own way: `` NEXT VALUE FOR `order_id_seq` `` on the default dialect and MariaDB, `nextval('"order_id_seq"')` on PostgreSQL, which has no `NEXT VALUE FOR`. The name is quoted when the expression renders, never bound.
 

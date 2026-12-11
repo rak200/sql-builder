@@ -39,9 +39,9 @@ $query->toSql(Dialect::fromDsn('pgsql://h/db'));
 | Dialect | Identifier quoting | Behaviour |
 |---------|-------------------|-----------|
 | `DefaultDialect` | backticks (`` ` ``) | Permissive baseline; accepts every feature the builders expose |
-| `PostgresDialect` | double quotes (`"`) | Postgres < 15; rejects `ON DUPLICATE KEY UPDATE`, `NULLS NOT DISTINCT`, `MERGE`, a targetless `ON CONFLICT DO UPDATE`, `CREATE VIEW IF NOT EXISTS`, and `ORDER BY` / `LIMIT` on UPDATE and DELETE; renders DDL with PostgreSQL's type names, identity columns and `ALTER COLUMN` |
+| `PostgresDialect` | double quotes (`"`) | Postgres < 15; rejects `ON DUPLICATE KEY UPDATE`, `NULLS NOT DISTINCT`, `MERGE`, a targetless `ON CONFLICT DO UPDATE`, `CREATE VIEW IF NOT EXISTS`, a rename beside another `ALTER TABLE` operation, and `ORDER BY` / `LIMIT` on UPDATE and DELETE; renders DDL with PostgreSQL's type names, identity columns and `ALTER COLUMN` |
 | `Postgres15Dialect` | double quotes (`"`) | Postgres 15+; re-enables `NULLS [NOT] DISTINCT` and `MERGE` |
-| `MariaDbDialect` | backticks (`` ` ``) | MariaDB / MySQL base; rejects `UPDATE ... FROM`, `DELETE ... USING`, `RETURNING`, `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`; rewrites null-safe operators to `<=>`; simulates schemas via name-prefix flattening |
+| `MariaDbDialect` | backticks (`` ` ``) | MariaDB / MySQL base; rejects `UPDATE ... FROM`, `DELETE ... USING`, `RETURNING`, `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`, temporary views, and `SET DEFAULT` on a foreign key; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`; rewrites null-safe operators to `<=>`; simulates schemas via name-prefix flattening |
 | `MariaDb105Dialect` | backticks (`` ` ``) | MariaDB 10.5+; re-enables `RETURNING` on INSERT and DELETE, and keeps refusing it on UPDATE, which MariaDB rejects through 11.8; otherwise inherits MariaDB behaviour |
 
 Every dialect quotes each part of a qualified name on its own and doubles its quote character inside
@@ -90,14 +90,20 @@ Selected gates:
 | Index inside `CREATE TABLE` / `ALTER TABLE` | ✅ | ❌ | ❌ | ✅ | ✅ |
 | `autoIncrement()` | ✅ | ✅ *(as an identity column)* | ✅ *(as an identity column)* | ✅ | ✅ |
 | `modifyColumn()` | ✅ | ✅ *(as `ALTER COLUMN`)* | ✅ *(as `ALTER COLUMN`)* | ✅ | ✅ |
+| A rename beside another `ALTER TABLE` operation | ✅ | ❌ | ❌ | ✅ | ✅ |
+| `SET DEFAULT` on a foreign key | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `UPDATE ... FROM` (multi-table) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `DELETE ... USING` (multi-table) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `ORDER BY` / `LIMIT` on UPDATE and DELETE | ✅ | ❌ | ❌ | ✅ | ✅ |
 | `CREATE VIEW IF NOT EXISTS` | ✅ | ❌ | ❌ | ✅ | ✅ |
+| `CREATE TEMPORARY VIEW` | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `MERGE` (SQL:2003) | ✅ | ❌ | ✅ | ❌ | ❌ |
 | `NULLS [NOT] DISTINCT` on UNIQUE | ✅ | ❌ | ✅ | ❌ | ❌ |
 | `SCHEMA` DDL (CREATE/DROP/ALTER) | ✅ | ✅ | ✅ | ❌ *(table-prefix sim)* | ❌ |
 | `Sequence::nextVal()` | ✅ *(`NEXT VALUE FOR`)* | ✅ *(`nextval()`)* | ✅ *(`nextval()`)* | ✅ *(`NEXT VALUE FOR`)* | ✅ *(`NEXT VALUE FOR`)* |
+| `Sequence::noCache()` | ✅ *(`NO CACHE`)* | ✅ *(`CACHE 1`)* | ✅ *(`CACHE 1`)* | ✅ *(`NOCACHE`)* | ✅ *(`NOCACHE`)* |
+| `Sequence::noCycle()` | ✅ *(`NO CYCLE`)* | ✅ *(`NO CYCLE`)* | ✅ *(`NO CYCLE`)* | ✅ *(`NOCYCLE`)* | ✅ *(`NOCYCLE`)* |
+| `CASCADE` / `RESTRICT` on `DROP SEQUENCE` | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `LATERAL` joins | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `FULL JOIN` | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `ROLLUP` | ✅ | ✅ | ✅ | ✅ *(as `WITH ROLLUP`)* | ✅ *(as `WITH ROLLUP`)* |
@@ -106,7 +112,7 @@ Selected gates:
 | `OFFSET` without `LIMIT` | ✅ *(after `LIMIT -1`)* | ✅ | ✅ | ✅ *(after the largest `LIMIT`)* | ✅ *(after the largest `LIMIT`)* |
 | `Binary::Regexp` | ✅ *(as `REGEXP`)* | ✅ *(as `~`)* | ✅ *(as `~`)* | ✅ *(as `REGEXP`)* | ✅ *(as `REGEXP`)* |
 
-**MariaDB's `WITH ROLLUP` covers the whole `GROUP BY`**, so a `ROLLUP` renders that way only when it is the entire clause and its items are plain expressions, and never beside `ORDER BY`, which MariaDB refuses (*Incorrect usage of CUBE/ROLLUP and ORDER BY*). **`NULLS FIRST` and `NULLS LAST` are emulated** by sorting on `expr IS NULL` first, `DESC` or `ASC`, so under `prepare()` a value in the expression binds twice. **A `FULL JOIN` is refused rather than rendered**: MariaDB has no full outer join and reads `FULL` as an alias for the table before it, so `a FULL JOIN b USING (id)` runs as an inner join and returns its rows without an error ([MDEV-13648](https://jira.mariadb.org/browse/MDEV-13648) tracks the join). The MariaDB columns were measured by executing each feature against MariaDB 11.8 and 13.1. 13.1 also accepts `RETURNING` on UPDATE, which no dialect here renders yet. **The PostgreSQL dialects refuse what PostgreSQL 17 rejects**: `DO UPDATE` without a conflict target, `IF NOT EXISTS` on a view, where `orReplace()` is its form, and `ORDER BY` or `LIMIT` on UPDATE and DELETE. A targetless `DO NOTHING` stays, as PostgreSQL accepts it.
+**MariaDB's `WITH ROLLUP` covers the whole `GROUP BY`**, so a `ROLLUP` renders that way only when it is the entire clause and its items are plain expressions, and never beside `ORDER BY`, which MariaDB refuses (*Incorrect usage of CUBE/ROLLUP and ORDER BY*). **`NULLS FIRST` and `NULLS LAST` are emulated** by sorting on `expr IS NULL` first, `DESC` or `ASC`, so under `prepare()` a value in the expression binds twice. **A `FULL JOIN` is refused rather than rendered**: MariaDB has no full outer join and reads `FULL` as an alias for the table before it, so `a FULL JOIN b USING (id)` runs as an inner join and returns its rows without an error ([MDEV-13648](https://jira.mariadb.org/browse/MDEV-13648) tracks the join). **`SET DEFAULT` on a foreign key is refused for the same reason**: MariaDB creates the constraint with no error and no warning, and records `RESTRICT`. The MariaDB columns were measured by executing each feature against MariaDB 11.8 and 13.1. 13.1 also accepts `RETURNING` on UPDATE, which no dialect here renders yet. **The PostgreSQL dialects refuse what PostgreSQL 17 rejects**: `DO UPDATE` without a conflict target, `IF NOT EXISTS` on a view, where `orReplace()` is its form, a rename that is not the one operation of its `ALTER TABLE`, and `ORDER BY` or `LIMIT` on UPDATE and DELETE. A targetless `DO NOTHING` stays, as PostgreSQL accepts it.
 
 [↑ Back to top](#)
 

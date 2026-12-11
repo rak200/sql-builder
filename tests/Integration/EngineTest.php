@@ -197,6 +197,23 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A sequence that preallocates nothing and stops at its bound. MariaDB writes both in one word,
+     * and PostgreSQL has no word for the first (#112, #113). The builder renders no temporary
+     * sequence, so the case makes it one.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testASequenceTakesNoCacheAndNoCycle(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $sequence = Sequence::create('tickets')->noCache()->noCycle();
+        $this->pdo->exec(str_replace('CREATE ', 'CREATE TEMPORARY ', $sequence->toSql($this->dialect)));
+
+        $this->assertSame([1], $this->rows(Select::create()->select($sequence->nextVal())->prepare($this->dialect)));
+    }
+
+    /**
      * The `UNION` payload #22 reported, which read another table through `prepare()` while the quoting
      * collapsed a doubled quote character. Escaped, it is one identifier, and no column has its name.
      *

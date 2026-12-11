@@ -144,6 +144,8 @@ final class SequenceTest extends TestCase
             'renderDrop' => ['renderDrop', [Sequence::drop('s')->ifExists()->cascade()], 'DROP SEQUENCE IF EXISTS `s` CASCADE'],
             'renderOptions' => ['renderOptions', [Sequence::create('s')->startWith(5)->incrementBy(2)->cache(10)], ' START WITH 5 INCREMENT BY 2 CACHE 10'],
             'renderRestart' => ['renderRestart', [Sequence::alter('s')->restart(9)], ' RESTART WITH 9'],
+            'renderNoCache' => ['renderNoCache', [], 'NO CACHE'],
+            'renderNoCycle' => ['renderNoCycle', [], 'NO CYCLE'],
         ];
     }
 

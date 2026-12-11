@@ -60,7 +60,7 @@ final class DropTruncateDialectTest extends TestCase
     }
 
     // -------------------------------------------------------------------
-    // MariaDB — DROP TABLE / DROP VIEW / DROP SEQUENCE follow the default
+    // MariaDB — DROP TABLE / DROP VIEW follow the default
     // -------------------------------------------------------------------
 
     public function testMariaDbDropTableCascadeStillEmitted(): void
