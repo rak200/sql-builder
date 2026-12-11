@@ -16,6 +16,11 @@ visibility: `public private(set)` for state the fluent methods change, and `publ
 value objects fixed at construction. A renderer, in this library or in a consumer's dialect, reads
 `$component->columns` directly, while a caller still goes through the methods that validate.
 
+**`clone` copies a builder with its lists.** `Select`, `Set` and `Table` keep their lists in
+collection objects, which PHP's clone shares, so each clones them in `__clone()`. A copy can then
+change without changing the builder it came from, which is what deriving a count query and a page
+query from one definition needs.
+
 **`__toString()` renders in the default dialect, and `toSql(Dialect)` renders in any.** The default
 is a process-wide singleton, `Dialect::default()`, so casting a builder to a string needs no setup.
 Targeting an engine is opt-in and per call, and `Dialect::fromDsn()` picks the dialect from the

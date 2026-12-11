@@ -118,12 +118,19 @@ final class Insert implements ExpressionInterface
      * Scalars are wrapped in {@see Expression::val()}; pre-built
      * `ExpressionInterface` instances pass through.
      *
+     * The values are positional. A named argument is refused: PHP hands named arguments over in
+     * the order they are written, so none would be matched to its column.
+     *
      * @throws InvalidArgumentException when the statement already has a SELECT
-     *                                  source, or when the row arity disagrees
-     *                                  with the declared columns / earlier rows
+     *                                  source, when a value is passed by name, or when the row
+     *                                  arity disagrees with the declared columns / earlier rows
      */
     public function values(mixed ...$row): static
     {
+        if (!array_is_list($row)) {
+            throw new InvalidArgumentException('INSERT values() takes its values in column order; a named argument would not be matched to its column.');
+        }
+
         if ($this->select !== null) {
             throw new InvalidArgumentException('INSERT cannot mix VALUES and SELECT.');
         }

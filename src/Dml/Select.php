@@ -454,6 +454,20 @@ final class Select implements ExpressionInterface
         return new PreparedStatement($sql, $binder->values(), $binder->positions());
     }
 
+    /**
+     * Copy the lists along with the builder, so that changing the copy leaves the original alone.
+     *
+     * The lists are collection objects, which PHP's own clone would share between the two.
+     */
+    public function __clone(): void
+    {
+        $this->ctes = clone $this->ctes;
+        $this->columns = clone $this->columns;
+        $this->joins = clone $this->joins;
+        $this->groupBy = clone $this->groupBy;
+        $this->orderBy = clone $this->orderBy;
+    }
+
     /** Render this statement in the default dialect. */
     public function __toString(): string
     {

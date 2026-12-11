@@ -1,0 +1,312 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Rak200\SqlBuilder\Tests\Integration;
+
+use PDO;
+use PDOException;
+use PDOStatement;
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
+use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dml\Insert;
+use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Update;
+use Rak200\SqlBuilder\Prepared\PreparedStatement;
+
+/**
+ * Statements executed on MariaDB and PostgreSQL, with PDO preparing on the server and emulating it.
+ *
+ * #22 and #29 found defects that showed only when a statement ran: a placeholder PostgreSQL received
+ * without its value, a key reused under MariaDB's native prepares, a named and a positional
+ * placeholder in one statement, a request string that closed its identifier. SQLite, the one engine
+ * {@see PdoSmokeTest} runs against, shows none of them, and the unit suite compares strings.
+ *
+ * An engine's DSN is read from `TEST_MARIADB_DSN` or `TEST_POSTGRES_DSN`, and its account from
+ * `TEST_DATABASE_USER` and `TEST_DATABASE_PASSWORD`. A case skips without its DSN, which is right on
+ * a machine with no engines; the pipeline's database job exports all four, runs this group alone,
+ * and fails on a skip. Every table a case writes is temporary, so a run leaves nothing behind in the
+ * database it is pointed at.
+ *
+ * @internal
+ */
+#[CoversNothing] // what the cases render is the unit suite's to cover; these prove that it executes
+#[Group('database')]
+final class EngineTest extends TestCase
+{
+    private PDO $pdo;
+
+    private Dialect $dialect;
+
+    /** The character that quotes an identifier on the engine the case runs on. */
+    private string $quote;
+
+    /**
+     * Positional values, the ones #22 found PostgreSQL receiving as NULL, written and read back.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testValuesBindInAnInsertAnUpdateAndASelect(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+
+        $this->assertSame(1, $this->change(
+            Insert::create()->into('users')->columns('id', 'email')->values(4, 'dan@example.test')
+                ->prepare($this->dialect)
+        ));
+        $this->assertSame(1, $this->change(
+            Update::create()->table('users')->set('email', 'eve@example.test')->where(Expr::eq('id', 4))
+                ->prepare($this->dialect)
+        ));
+
+        $this->assertSame(['eve@example.test'], $this->emails(Expr::eq('id', 4)));
+    }
+
+    /** @param 'mariadb'|'postgres' $engine */
+    #[DataProvider('engines')]
+    public function testAKeyBindsAndRebindsOnTheSameStatement(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $prepared = Select::create()->select('email')->from('users')
+            ->where(Expr::eq('id', Expr::param('id', 1)))
+            ->prepare($this->dialect)
+        ;
+        $statement = $this->prepare($prepared);
+
+        $statement->execute($prepared->parameters);
+        $this->assertSame(['ana@example.test'], $statement->fetchAll(PDO::FETCH_COLUMN));
+
+        $statement->execute($prepared->bind('id', 2)->parameters);
+        $this->assertSame(['bia@example.test'], $statement->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /**
+     * A named key used twice, which failed on MariaDB under native prepares while it rendered `:name`.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testAKeyUsedTwiceBindsBothPlaceholders(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $prepared = Select::create()->select('email')->from('users')
+            ->where(Expr::eq('email', Expr::param('email', 'ana@example.test')))
+            ->orWhere(Expr::eq('backup', Expr::param('email')))
+            ->orderBy('id')
+            ->prepare($this->dialect)
+        ;
+        $statement = $this->prepare($prepared);
+
+        $statement->execute($prepared->parameters);
+        $this->assertSame(['ana@example.test', 'bia@example.test'], $statement->fetchAll(PDO::FETCH_COLUMN));
+
+        $statement->execute($prepared->bind('email', 'bia@example.test')->parameters);
+        $this->assertSame(['bia@example.test'], $statement->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /**
+     * An integer key used twice, whose second placeholder #29 found binding NULL.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testARepeatedIntegerKeyCarriesItsFirstValue(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $prepared = Select::create()->select('email')->from('users')
+            ->where(Expr::binary('id', Binary::Ge, Expr::param(0, 2)))
+            ->andWhere(Expr::binary('id', Binary::Le, Expr::param(0)))
+            ->prepare($this->dialect)
+        ;
+        $statement = $this->prepare($prepared);
+
+        $statement->execute($prepared->parameters);
+        $this->assertSame(['bia@example.test'], $statement->fetchAll(PDO::FETCH_COLUMN));
+
+        $statement->execute($prepared->bind(0, 3)->parameters);
+        $this->assertSame(['cris@example.test'], $statement->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /**
+     * A key beside an anonymous value, which rendered a named and a positional placeholder that
+     * MariaDB and PostgreSQL refused together.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testAKeyAndAnInlineValueShareAStatement(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+
+        $this->assertSame(['bia@example.test'], $this->emails(Expr::and(
+            Expr::eq('id', Expr::param('id', 2)),
+            Expr::eq('email', 'bia@example.test'),
+        )));
+    }
+
+    /** @param 'mariadb'|'postgres' $engine */
+    #[DataProvider('engines')]
+    public function testANameHoldingTheQuoteCharacterRoundTrips(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $quote = $this->quote;
+        // Written by hand, the quote character doubled, so the library's quoting is not its own oracle.
+        $this->pdo->exec("CREATE TEMPORARY TABLE odd ({$quote}we{$quote}{$quote}ird{$quote} VARCHAR(8))");
+        $this->pdo->exec("INSERT INTO odd VALUES ('kept')");
+
+        $this->assertSame(['kept'], $this->rows(
+            Select::create()->select("we{$quote}ird")->from('odd')->prepare($this->dialect)
+        ));
+    }
+
+    /**
+     * The `UNION` payload #22 reported, which read another table through `prepare()` while the quoting
+     * collapsed a doubled quote character. Escaped, it is one identifier, and no column has its name.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testAStringCannotCloseItsIdentifier(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $quote = $this->quote;
+        $this->pdo->exec('CREATE TEMPORARY TABLE secrets (id INT, secret VARCHAR(8))');
+        $this->pdo->exec("INSERT INTO secrets VALUES (1, 'hunter2')");
+        $input = "email{$quote} AND 1=0) UNION SELECT id, secret FROM secrets WHERE ({$quote}secret{$quote} = {$quote}secret";
+
+        $prepared = Select::create()->select('id', 'email')->from('users')
+            ->where(Expr::binary('email', Binary::Eq, $input))
+            ->prepare($this->dialect)
+        ;
+
+        $this->expectException(PDOException::class);
+        $this->expectExceptionCode($engine === 'mariadb' ? '42S22' : '42703');
+
+        $this->rows($prepared);
+    }
+
+    /**
+     * The renderings shaped for these two engines: `IS NULL` as a keyword, which they require where
+     * SQLite accepts `IS ?`, a list bound item by item, an empty list as a constant condition, since
+     * neither parses `IN ()`, and `BETWEEN` without parentheses around its bounds.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testValuePredicatesExecute(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+
+        $this->assertSame(['ana@example.test', 'cris@example.test'], $this->emails(Expr::isNull('backup')));
+        $this->assertSame(['bia@example.test', 'cris@example.test'], $this->emails(Expr::in('id', [2, 3])));
+        $this->assertSame([], $this->emails(Expr::in('id', [])));
+        $this->assertSame(
+            ['ana@example.test', 'bia@example.test', 'cris@example.test'],
+            $this->emails(Expr::notIn('id', []))
+        );
+        $this->assertSame(['ana@example.test', 'bia@example.test'], $this->emails(Expr::between('id', 1, 2)));
+    }
+
+    /**
+     * Each engine with PDO preparing on the server, then emulating the prepare.
+     *
+     * @return iterable<string, array{'mariadb'|'postgres', bool}>
+     */
+    public static function engines(): iterable
+    {
+        foreach (['mariadb' => 'MariaDB', 'postgres' => 'PostgreSQL'] as $engine => $name) {
+            yield "{$name}, native prepares" => [$engine, false];
+
+            yield "{$name}, emulated prepares" => [$engine, true];
+        }
+    }
+
+    /**
+     * Connect to an engine in one prepare mode, or skip without its DSN, and seed the table the cases read.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    private function open(string $engine, bool $emulate): void
+    {
+        [$variable, $this->dialect, $this->quote] = match ($engine) {
+            'mariadb' => ['TEST_MARIADB_DSN', new MariaDbDialect(), '`'],
+            'postgres' => ['TEST_POSTGRES_DSN', new PostgresDialect(), '"'],
+        };
+        $dsn = self::environment($variable);
+
+        if ($dsn === null || $dsn === '') {
+            $this->markTestSkipped("{$variable} is not set, so there is no engine to run against.");
+        }
+
+        $this->pdo = new PDO($dsn, self::environment('TEST_DATABASE_USER'), self::environment('TEST_DATABASE_PASSWORD'), [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_EMULATE_PREPARES => $emulate,
+        ]);
+        // A driver that ignored the attribute would run both data sets in one mode, under two names.
+        $this->assertSame($emulate, $this->pdo->getAttribute(PDO::ATTR_EMULATE_PREPARES));
+
+        $this->pdo->exec('CREATE TEMPORARY TABLE users (id INT PRIMARY KEY, email VARCHAR(32) NOT NULL, backup VARCHAR(32))');
+        $this->pdo->exec(
+            'INSERT INTO users (id, email, backup) VALUES '
+            . "(1, 'ana@example.test', NULL), (2, 'bia@example.test', 'ana@example.test'), (3, 'cris@example.test', NULL)"
+        );
+    }
+
+    /**
+     * The emails of the users a condition selects, in id order.
+     *
+     * @return array<mixed>
+     */
+    private function emails(ExpressionInterface $condition): array
+    {
+        return $this->rows(Select::create()->select('email')->from('users')->where($condition)->orderBy('id')->prepare($this->dialect));
+    }
+
+    /**
+     * Run a statement and return the first column of every row it selects.
+     *
+     * @return array<mixed>
+     */
+    private function rows(PreparedStatement $prepared): array
+    {
+        $statement = $this->prepare($prepared);
+        $statement->execute($prepared->parameters);
+
+        return $statement->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    /** Run a statement and return how many rows it wrote. */
+    private function change(PreparedStatement $prepared): int
+    {
+        $statement = $this->prepare($prepared);
+        $statement->execute($prepared->parameters);
+
+        return $statement->rowCount();
+    }
+
+    /** Prepare a statement's SQL, failing the test rather than erroring when PDO hands back no statement. */
+    private function prepare(PreparedStatement $prepared): PDOStatement
+    {
+        $statement = $this->pdo->prepare($prepared->sql);
+        $this->assertInstanceOf(PDOStatement::class, $statement);
+
+        return $statement;
+    }
+
+    /** A variable from the environment, or null where it is not set. */
+    private static function environment(string $name): ?string
+    {
+        $value = getenv($name);
+
+        return $value === false ? null : $value;
+    }
+}

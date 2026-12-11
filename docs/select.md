@@ -11,7 +11,7 @@ use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 ```
 
-`Select::create()` returns a fluent builder. Every method returns `static` so you can chain freely. The builder is a thin state container — it does no rendering until you call `__toString()` or `toSql($dialect)`.
+`Select::create()` returns a fluent builder. Every method returns `static` so you can chain freely. The builder is a thin state container — it does no rendering until you call `__toString()` or `toSql($dialect)`. `clone` gives an independent copy, its columns, joins, groups, orders and CTEs included, so one definition can grow into several queries.
 
 ## Contents
 
@@ -146,8 +146,8 @@ Select::create()
 Select::create()
     ->from('users')
     ->where(Expr::binary('active', Binary::Eq, 1))
-    ->andWhere(Expr::binary('role', Binary::Eq, 'admin'))
-    ->orWhere(Expr::binary('email', Binary::Like, '%@example.com'));
+    ->andWhere(Expr::eq('role', 'admin'))
+    ->orWhere(Expr::like('email', '%@example.com'));
 // WHERE (((`active` = 1) AND (`role` = 'admin')) OR (`email` LIKE '%@example.com'))
 ```
 

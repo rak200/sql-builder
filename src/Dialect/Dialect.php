@@ -177,6 +177,18 @@ abstract class Dialect
     abstract public function quoteValue(mixed $value): string;
 
     /**
+     * The type a column renders with, its length included.
+     *
+     * Default: the `DataType` case's SQL name, with `(length)` when a length is set. A dialect
+     * whose engine names types differently overrides it, as PostgreSQL does; both the column
+     * definition and PostgreSQL's `ALTER COLUMN … TYPE` read it.
+     */
+    public function columnType(Column $column): string
+    {
+        return $column->length === null ? $column->type->value : $column->type->value . '(' . $column->length . ')';
+    }
+
+    /**
      * Resolve a table name before it is quoted.
      *
      * Returns the input unchanged on the default dialect; vendor dialects

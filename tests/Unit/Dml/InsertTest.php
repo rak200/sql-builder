@@ -300,4 +300,12 @@ final class InsertTest extends TestCase
 
         Insert::create()->into('t')->onConflict('a')->onConflictWhere(Expression::raw('TRUE'));
     }
+
+    public function testValuesPassedByNameAreRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('INSERT values() takes its values in column order; a named argument would not be matched to its column.');
+
+        Insert::create()->into('t')->columns('b', 'a')->values(...['a' => 1, 'b' => 2]);
+    }
 }

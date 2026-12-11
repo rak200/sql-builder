@@ -39,7 +39,7 @@ $query->toSql(Dialect::fromDsn('pgsql://h/db'));
 | Dialect | Identifier quoting | Behaviour |
 |---------|-------------------|-----------|
 | `DefaultDialect` | backticks (`` ` ``) | Permissive baseline; accepts every feature the builders expose |
-| `PostgresDialect` | double quotes (`"`) | Postgres < 15; rejects `ON DUPLICATE KEY UPDATE`, `NULLS NOT DISTINCT`, `MERGE`, a targetless `ON CONFLICT DO UPDATE`, `CREATE VIEW IF NOT EXISTS`, and `ORDER BY` / `LIMIT` on UPDATE and DELETE |
+| `PostgresDialect` | double quotes (`"`) | Postgres < 15; rejects `ON DUPLICATE KEY UPDATE`, `NULLS NOT DISTINCT`, `MERGE`, a targetless `ON CONFLICT DO UPDATE`, `CREATE VIEW IF NOT EXISTS`, and `ORDER BY` / `LIMIT` on UPDATE and DELETE; renders DDL with PostgreSQL's type names, identity columns and `ALTER COLUMN` |
 | `Postgres15Dialect` | double quotes (`"`) | Postgres 15+; re-enables `NULLS [NOT] DISTINCT` and `MERGE` |
 | `MariaDbDialect` | backticks (`` ` ``) | MariaDB / MySQL base; rejects `UPDATE ... FROM`, `DELETE ... USING`, `RETURNING`, `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`; rewrites null-safe operators to `<=>`; simulates schemas via name-prefix flattening |
 | `MariaDb105Dialect` | backticks (`` ` ``) | MariaDB 10.5+; re-enables `RETURNING` on INSERT and DELETE, and keeps refusing it on UPDATE, which MariaDB rejects through 11.8; otherwise inherits MariaDB behaviour |
@@ -88,6 +88,8 @@ Selected gates:
 | `RETURNING` on INSERT / DELETE | ✅ | ✅ | ✅ | ❌ | ✅ |
 | `RETURNING` on UPDATE | ✅ | ✅ | ✅ | ❌ | ❌ |
 | Index inside `CREATE TABLE` / `ALTER TABLE` | ✅ | ❌ | ❌ | ✅ | ✅ |
+| `autoIncrement()` | ✅ | ✅ *(as an identity column)* | ✅ *(as an identity column)* | ✅ | ✅ |
+| `modifyColumn()` | ✅ | ✅ *(as `ALTER COLUMN`)* | ✅ *(as `ALTER COLUMN`)* | ✅ | ✅ |
 | `UPDATE ... FROM` (multi-table) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `DELETE ... USING` (multi-table) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `ORDER BY` / `LIMIT` on UPDATE and DELETE | ✅ | ❌ | ❌ | ✅ | ✅ |
@@ -180,7 +182,7 @@ $dialect->resolveColumnReference('reporting.events.id'); // → 'reporting_event
 Adding support for a new vendor is additive — no need to touch any builder.
 
 1. Create `src/Dialect/<Vendor>/<Vendor>Dialect.php` extending `DefaultDialect` (or another existing dialect).
-2. If the vendor uses different identifier quoting or string escaping, override `quoteIdentifier()` and `quoteValue()` on the dialect itself.
+2. If the vendor uses different identifier quoting or string escaping, override `quoteIdentifier()` and `quoteValue()` on the dialect itself, and `columnType()` if it names column types differently, as `PostgresDialect` does.
 3. For each component whose rendering deviates, create a renderer in `src/Dialect/<Vendor>/Renderer/` extending the matching default renderer, then override the protected `xxxRenderer()` accessor on the dialect to wire it in.
 4. Add unit tests under `tests/Unit/Dialect/` — both vendor-specific assertions and a dialect-propagation case to make sure nested expressions inherit the dialect.
 5. Register the scheme in `src/Dialect/Dsn/DsnParser.php` if you want DSN-based selection.
