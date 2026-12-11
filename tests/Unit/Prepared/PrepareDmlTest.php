@@ -155,7 +155,7 @@ final class PrepareDmlTest extends TestCase
         ;
 
         $this->assertSame(
-            'SELECT * FROM `users` WHERE EXISTS ((SELECT * FROM `orders` WHERE (`user_id` = ?)))',
+            'SELECT * FROM `users` WHERE EXISTS (SELECT * FROM `orders` WHERE (`user_id` = ?))',
             $stmt->sql
         );
         $this->assertSame([7], $stmt->parameters);

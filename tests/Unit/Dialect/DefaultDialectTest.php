@@ -251,7 +251,7 @@ final class DefaultDialectTest extends TestCase
             'raw expression' => [static fn (DefaultDialect $d): string => $d->renderRawExpression(new Raw('NOW()')), 'NOW()'],
             'function expression' => [static fn (DefaultDialect $d): string => $d->renderFunctionExpression(new Func('lower', 'email')), 'LOWER(`email`)'],
             'grouping expression' => [static fn (DefaultDialect $d): string => $d->renderGroupingExpression(new Grouping(GroupingMode::Rollup, 'a', 'b')), 'ROLLUP (`a`, `b`)'],
-            'exists expression' => [static fn (DefaultDialect $d): string => $d->renderExistsExpression(new Exists(new Subquery($select))), 'EXISTS ((SELECT `id` FROM `users`))'],
+            'exists expression' => [static fn (DefaultDialect $d): string => $d->renderExistsExpression(new Exists(new Subquery($select))), 'EXISTS (SELECT `id` FROM `users`)'],
             'next value expression' => [static fn (DefaultDialect $d): string => $d->renderNextValueExpression(new NextValue('s')), 'NEXT VALUE FOR `s`'],
             'subquery expression' => [static fn (DefaultDialect $d): string => $d->renderProjection(new Subquery($select, 'sq')), '(SELECT `id` FROM `users`) AS `sq`'],
             'simple identifier' => [static fn (DefaultDialect $d): string => $d->renderSimpleIdentifier(new Identifier('account_id')), '`account_id`'],
@@ -365,7 +365,7 @@ final class DefaultDialectTest extends TestCase
         $select = Select::create()->select('id')->from('users');
 
         return [
-            'exists' => [new Exists(new Subquery($select)), 'EXISTS ((SELECT "id" FROM "users"))'],
+            'exists' => [new Exists(new Subquery($select)), 'EXISTS (SELECT "id" FROM "users")'],
             'window expression' => [new WindowExpression(new Func('ROW_NUMBER'), Window::create()->orderBy('b')), 'ROW_NUMBER() OVER (ORDER BY "b" ASC)'],
             'next value' => [new NextValue('s'), "nextval('\"s\"')"],
             'binary' => [new BinaryExpression(new ColumnReference('a'), BinaryOperator::Eq, new Value(1)), '("a" = 1)'],

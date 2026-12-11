@@ -117,9 +117,12 @@ class SelectRenderer implements ComponentRenderer
         return Str::joinNatural($rendered, ', ', ' ORDER BY ');
     }
 
+    /** Render LIMIT and OFFSET; an OFFSET given alone gets the dialect's unbounded LIMIT first. */
     protected function renderLimitOffset(Select $component): string
     {
-        return Str::wrap((string) $component->limit, ' LIMIT ')
+        $limit = $component->limit ?? ($component->offset === null ? null : $this->dialect->unboundedLimit());
+
+        return Str::wrap((string) $limit, ' LIMIT ')
              . Str::wrap((string) $component->offset, ' OFFSET ');
     }
 

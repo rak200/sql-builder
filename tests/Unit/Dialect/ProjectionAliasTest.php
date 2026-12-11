@@ -143,8 +143,8 @@ final class ProjectionAliasTest extends TestCase
             'exists' => [
                 $default,
                 static fn () => Expression::exists($select())->as('found'),
-                'EXISTS ((SELECT `id` FROM `t`)) AS `found`',
-                'EXISTS ((SELECT `id` FROM `t`))',
+                'EXISTS (SELECT `id` FROM `t`) AS `found`',
+                'EXISTS (SELECT `id` FROM `t`)',
             ],
             'subquery' => [$default, static fn () => Expression::subquery($select(), 'sq'), '(SELECT `id` FROM `t`) AS `sq`', '(SELECT `id` FROM `t`)'],
             'uuid input' => [$default, static fn () => Expression::uuid(Expression::val('u-1'))->as('u'), "'u-1' AS `u`", "'u-1'"],

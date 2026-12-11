@@ -60,9 +60,11 @@ class SetRenderer implements ComponentRenderer
         return ' ORDER BY ' . implode(', ', $rendered);
     }
 
+    /** Render LIMIT and OFFSET; an OFFSET given alone gets the dialect's unbounded LIMIT first. */
     protected function renderLimitOffset(Set $component): string
     {
-        $sql = $component->limit !== null ? ' LIMIT ' . $component->limit : '';
+        $limit = $component->limit ?? ($component->offset === null ? null : $this->dialect->unboundedLimit());
+        $sql = $limit !== null ? ' LIMIT ' . $limit : '';
 
         if ($component->offset !== null) {
             $sql .= ' OFFSET ' . $component->offset;
