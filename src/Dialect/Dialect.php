@@ -226,6 +226,20 @@ abstract class Dialect
         return $name;
     }
 
+    /**
+     * The LIMIT an OFFSET given alone renders after, or null when an OFFSET can stand alone.
+     *
+     * SQLite and MariaDB parse OFFSET only after a LIMIT, and each takes a different unbounded one:
+     * SQLite reads `-1` as no limit, and MariaDB rejects a negative limit but takes the largest
+     * unsigned BIGINT. Default: `-1`, for SQLite, which `fromDsn('sqlite:…')` maps to this dialect.
+     *
+     * @return null|string the limit as it renders, or null to render the OFFSET alone
+     */
+    public function unboundedLimit(): ?string
+    {
+        return '-1';
+    }
+
     // --- DML ----------------------------------------------------------------
 
     /** Render a SELECT statement. */

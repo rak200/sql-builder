@@ -187,7 +187,7 @@ final class ExpressionTest extends TestCase
         $expr = Expression::exists($sub);
 
         $this->assertInstanceOf(ExistsExpression::class, $expr);
-        $this->assertSame("EXISTS (({$sub}))", (string) $expr);
+        $this->assertSame("EXISTS ({$sub})", (string) $expr);
     }
 
     public function testNotNegatesANormalizedExpression(): void

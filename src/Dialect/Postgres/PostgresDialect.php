@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\DeleteRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
@@ -17,6 +18,7 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ViewRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as DefaultBinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as DefaultUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as DefaultTableRenderer;
@@ -71,6 +73,12 @@ class PostgresDialect extends DefaultDialect
                 'Cannot quote a value of type ' . get_debug_type($value) . '.'
             ),
         };
+    }
+
+    /** None: PostgreSQL takes an OFFSET alone, and rejects both `-1` and the largest unsigned BIGINT. */
+    public function unboundedLimit(): ?string
+    {
+        return null;
     }
 
     /**
@@ -153,5 +161,10 @@ class PostgresDialect extends DefaultDialect
     protected function uuidInputExpressionRenderer(): DefaultUuidInputExpressionRenderer
     {
         return $this->uuidInputExpressionRenderer ??= new UuidInputExpressionRenderer($this);
+    }
+
+    protected function binaryExpressionRenderer(): DefaultBinaryExpressionRenderer
+    {
+        return $this->binaryExpressionRenderer ??= new BinaryExpressionRenderer($this);
     }
 }

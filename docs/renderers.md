@@ -99,7 +99,10 @@ Thirty-seven methods, one per component. The renderer classes live under
 Two methods sit beside them and reach every renderer at once, because every renderer calls them:
 `quoteIdentifier()` and `quoteValue()`. The schema-simulation hooks, `resolveTableName()` and
 `resolveColumnReference()`, are overrides of the same kind, described in
-[Dialects](dialects.md#schema-simulation-mariadb).
+[Dialects](dialects.md#schema-simulation-mariadb). So are two more: `unboundedLimit()`, the LIMIT an
+OFFSET given alone renders after, which is `-1` by default, for SQLite, the largest unsigned BIGINT
+on MariaDB, and none on PostgreSQL; and `columnType()`, the type name and length a column renders
+with, which PostgreSQL overrides.
 
 [↑ Back to top](#)
 
@@ -133,7 +136,7 @@ Each extends the default renderer of the same name and changes only what its eng
 `MariaDb105Dialect` swaps three of them for 10.5 and later. `DeleteRenderer105` and
 `InsertRenderer105` accept `RETURNING`, which MariaDB has taken on those statements since 10.5.
 `UpdateRenderer105` still refuses it, because MariaDB rejects `RETURNING` on UPDATE through 11.8.
-Each refuses everything else its parent does.
+Each refuses everything else its parent does. Both dialects also override `unboundedLimit()`.
 
 ### PostgreSQL
 
@@ -141,6 +144,7 @@ Each refuses everything else its parent does.
 
 | Renderer | What it changes |
 |----------|-----------------|
+| `BinaryExpressionRenderer` | spells `Binary::Regexp` as `~`, PostgreSQL's regular-expression match |
 | `ColumnRenderer` | renders `autoIncrement()` as an identity column, `NOT NULL` and without a `DEFAULT` |
 | `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
 | `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form, and `DO UPDATE` without a conflict target |
@@ -151,8 +155,8 @@ Each refuses everything else its parent does.
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
 | `ViewRenderer` | refuses `CREATE VIEW IF NOT EXISTS`, where `orReplace()` is the PostgreSQL form |
 
-`PostgresDialect` also overrides `quoteIdentifier()` and `quoteValue()`. `Postgres15Dialect` puts the
-default `MergeRenderer` and `UniqueKeyRenderer` back.
+`PostgresDialect` also overrides `quoteIdentifier()`, `quoteValue()`, `unboundedLimit()` and
+`columnType()`. `Postgres15Dialect` puts the default `MergeRenderer` and `UniqueKeyRenderer` back.
 
 [↑ Back to top](#)
 

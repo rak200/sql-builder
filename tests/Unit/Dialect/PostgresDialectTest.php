@@ -16,6 +16,7 @@ use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\DeleteRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
@@ -179,6 +180,7 @@ final class PostgresDialectTest extends TestCase
     public static function postgresAccessorProvider(): array
     {
         return [
+            'binaryExpressionRenderer' => ['binaryExpressionRenderer', BinaryExpressionRenderer::class],
             'insertRenderer' => ['insertRenderer', InsertRenderer::class],
             'uniqueKeyRenderer' => ['uniqueKeyRenderer', UniqueKeyRenderer::class],
             'tableRenderer' => ['tableRenderer', TableRenderer::class],
