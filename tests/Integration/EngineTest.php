@@ -19,6 +19,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Set;
 use Rak200\SqlBuilder\Dml\Update;
 use Rak200\SqlBuilder\Prepared\PreparedStatement;
 
@@ -214,6 +215,43 @@ final class EngineTest extends TestCase
             $this->emails(Expr::notIn('id', []))
         );
         $this->assertSame(['ana@example.test', 'bia@example.test'], $this->emails(Expr::between('id', 1, 2)));
+    }
+
+    /**
+     * An OFFSET without a LIMIT, in a query and on a combined result. MariaDB parses it only after a
+     * LIMIT, and PostgreSQL rejects the one MariaDB takes (#54).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testAnOffsetAloneSkipsItsRows(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $first = Select::create()->select('email')->from('users')->where(Expr::eq('id', 1));
+        $others = Select::create()->select('email')->from('users')->where(Expr::ne('id', 1));
+
+        $this->assertSame(['cris@example.test'], $this->rows(
+            Select::create()->select('email')->from('users')->orderBy('id')->offset(2)->prepare($this->dialect)
+        ));
+        $this->assertSame(['bia@example.test', 'cris@example.test'], $this->rows(
+            Set::create($first)->union($others)->orderBy('email')->offset(1)->prepare($this->dialect)
+        ));
+    }
+
+    /**
+     * A regular expression, spelled `~` on PostgreSQL, which has no `REGEXP` (#57).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testARegularExpressionMatches(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+
+        $this->assertSame(
+            ['ana@example.test', 'cris@example.test'],
+            $this->emails(Expr::binary('email', Binary::Regexp, Expr::val('^(ana|cris)@')))
+        );
     }
 
     /**

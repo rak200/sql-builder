@@ -122,6 +122,24 @@ final class PdoSmokeTest extends TestCase
         $this->assertSame(['name' => 'alice', 'amount' => 9.99], $rows[0] ?? null);
     }
 
+    public function testSelectWithExistsExecutes(): void
+    {
+        // SQLite rejects the doubled parentheses, EXISTS ((SELECT ...)), that other engines accept.
+        $orders = Select::create()->select('id')->from('orders', 'o')->where(Expr::eqColumn('o.user_id', 'u.id'));
+
+        $sql = (string) Select::create()->select('name')->from('users', 'u')->where(Expr::exists($orders))->orderBy('id');
+
+        $this->assertSame(['alice', 'bob'], $this->query($sql)->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    public function testSelectWithAnOffsetAloneExecutes(): void
+    {
+        // SQLite parses OFFSET only after a LIMIT.
+        $sql = (string) Select::create()->select('name')->from('users')->orderBy('id')->offset(2);
+
+        $this->assertSame(['carol'], $this->query($sql)->fetchAll(PDO::FETCH_COLUMN));
+    }
+
     public function testSelectWithCteExecutes(): void
     {
         $active = Select::create()->select('id', 'name')->from('users')
