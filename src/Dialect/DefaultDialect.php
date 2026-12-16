@@ -620,7 +620,8 @@ class DefaultDialect extends Dialect
     private static function quoteFloat(float $value): string
     {
         if (!is_finite($value)) {
-            throw new InvalidArgumentException("Cannot quote {$value}: a float literal must be finite.");
+            // var_export(), as interpolating NAN warns from PHP 8.5.
+            throw new InvalidArgumentException('Cannot quote ' . var_export($value, true) . ': a float literal must be finite.');
         }
 
         $literal = sprintf('%.*H', -1, $value);
