@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Rak200\SqlBuilder\Dialect\Sqlite\Renderer;
+
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer as BaseSetRenderer;
+use Rak200\SqlBuilder\Dml\Select;
+
+/**
+ * SQLite set operation renderer.
+ *
+ * Renders each operand without the parentheses other engines take, which SQLite rejects as a syntax
+ * error. An operand with a WITH, an ORDER BY, a LIMIT or an OFFSET of its own needs something in
+ * their place, as SQLite takes those only once, around the whole set: it becomes
+ * `SELECT * FROM (…)`.
+ *
+ * @author rak200 <rak.ricardo@windowslive.com>
+ */
+class SetRenderer extends BaseSetRenderer
+{
+    /** One operand, bare, or inside a SELECT that carries its own clauses. */
+    protected function renderOperand(Select $query): string
+    {
+        $sql = $this->dialect->renderSelect($query);
+        $bare = $query->ctes->isEmpty() && $query->orderBy->isEmpty() && $query->limit === null && $query->offset === null;
+
+        return $bare ? $sql : 'SELECT * FROM (' . $sql . ')';
+    }
+}

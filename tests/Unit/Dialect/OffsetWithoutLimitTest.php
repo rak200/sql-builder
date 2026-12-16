@@ -16,6 +16,7 @@ use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 
@@ -52,10 +53,15 @@ final class OffsetWithoutLimitTest extends TestCase
         $bareSet = '(SELECT "id" FROM "a") UNION (SELECT "id" FROM "b") OFFSET 5';
 
         return [
-            'default, for SQLite' => [
+            'default' => [
                 static fn (): Dialect => new DefaultDialect(),
                 'SELECT `id` FROM `t` LIMIT -1 OFFSET 5',
                 '(SELECT `id` FROM `a`) UNION (SELECT `id` FROM `b`) LIMIT -1 OFFSET 5',
+            ],
+            'SQLite' => [
+                static fn (): Dialect => new SqliteDialect(),
+                'SELECT `id` FROM `t` LIMIT -1 OFFSET 5',
+                'SELECT `id` FROM `a` UNION SELECT `id` FROM `b` LIMIT -1 OFFSET 5',
             ],
             'MariaDB' => [static fn (): Dialect => new MariaDbDialect(), $maxSelect, $maxSet],
             'MariaDB 10.5' => [static fn (): Dialect => new MariaDb105Dialect(), $maxSelect, $maxSet],

@@ -69,7 +69,7 @@ Delete::create()
 // DELETE FROM `users` AS `u` USING `audit` AS `a` WHERE ...
 ```
 
-`using()` may be called multiple times for additional reference tables. On `MariaDbDialect` (base) the USING clause is rejected with `UnsupportedFeatureException`.
+`using()` may be called multiple times for additional reference tables. On `MariaDbDialect` (base) the USING clause is rejected with `UnsupportedFeatureException`, and the SQLite dialect rejects it too: a subquery in `WHERE` is SQLite's form.
 
 [↑ Back to top](#)
 
@@ -84,7 +84,7 @@ Delete::create()
 // DELETE FROM `users` WHERE ... ORDER BY `created_at` ASC LIMIT 100
 ```
 
-Supported on MariaDB. PostgreSQL's DELETE has neither clause, and its dialects refuse both.
+Supported on MariaDB. PostgreSQL's DELETE has neither clause, and its dialects refuse both. SQLite has them only in a build compiled with `SQLITE_ENABLE_UPDATE_DELETE_LIMIT`, so its dialect refuses both as well.
 
 [↑ Back to top](#)
 

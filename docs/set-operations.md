@@ -5,6 +5,8 @@
 ```php
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
+use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
+use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 ```
@@ -19,7 +21,7 @@ use Rak200\SqlBuilder\Dml\Set;
 - [Chaining](#chaining)
 - [ORDER BY / LIMIT / OFFSET on the combined result](#order-by--limit--offset-on-the-combined-result)
 - [Set as a CTE body](#set-as-a-cte-body)
-- [SQLite caveat](#sqlite-caveat)
+- [On SQLite](#on-sqlite)
 - [Prepared statements](#prepared-statements)
 
 [↑ Back to top](#)
@@ -112,9 +114,25 @@ Select::create()
 
 [↑ Back to top](#)
 
-## SQLite caveat
+## On SQLite
 
-SQLite's parser rejects the parenthesised form `(SELECT...) UNION (SELECT...)` that the library emits — every other major engine (PostgreSQL, MariaDB, MySQL) accepts it. This is a SQLite quirk, not a library bug. The integration smoke tests under `tests/Integration/` document and work around it.
+SQLite rejects an operand in parentheses, so the SQLite dialect renders each one bare:
+
+```php
+Set::create($active)->union($inactive)->toSql(new SqliteDialect());
+// SELECT `id` FROM `users` WHERE (`active` = 1) UNION SELECT `id` FROM `users` WHERE (`active` = 0)
+```
+
+An operand with a `WITH`, an `ORDER BY`, a `LIMIT` or an `OFFSET` of its own cannot go bare, since SQLite would reject the clause there or apply it to the whole set. The dialect renders such an operand as a subquery instead, which keeps the clause its own:
+
+```php
+$newest = Select::create()->select('id')->from('users')->orderBy('created_at', Direction::DESC)->limit(10);
+
+Set::create($newest)->union($inactive)->toSql(new SqliteDialect());
+// SELECT * FROM (SELECT `id` FROM `users` ORDER BY `created_at` DESC LIMIT 10) UNION SELECT `id` FROM ...
+```
+
+Bare, the operators apply strictly left to right: SQLite gives `INTERSECT` no precedence over `UNION` and `EXCEPT`.
 
 [↑ Back to top](#)
 

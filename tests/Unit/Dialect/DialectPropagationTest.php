@@ -16,6 +16,7 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Merge;
 use Rak200\SqlBuilder\Dml\Select;
@@ -301,6 +302,28 @@ final class DialectPropagationTest extends TestCase
         $this->assertStringContainsString("'user''s email'", $sql);
         $this->assertStringNotContainsString('ON CONFLICT', $sql);
         $this->assertStringNotContainsString('"', $sql);
+    }
+
+    public function testSqliteReachesEveryNestedPart(): void
+    {
+        $flagged = Select::create()->select('id')->from('a')->where(Expression::binary('flag', BinaryOperator::NullSafeEq, true));
+        $paths = Select::create()->select('id')->from('b')->where(Expression::eq('path', 'C:\dir'))->limit(1);
+
+        $sql = Insert::create()
+            ->into('t')
+            ->columns('id')
+            ->select(Select::create()->with('s', Set::create($flagged)->union($paths))->select('id')->from('s'))
+            ->onConflict('id')
+            ->doNothing()
+            ->toSql(new SqliteDialect())
+        ;
+
+        $this->assertSame(
+            'INSERT INTO `t` (`id`) WITH `s` AS (SELECT `id` FROM `a` WHERE (`flag` IS 1) UNION '
+            . "SELECT * FROM (SELECT `id` FROM `b` WHERE (`path` = 'C:\\dir') LIMIT 1)) "
+            . 'SELECT `id` FROM `s` WHERE TRUE ON CONFLICT (`id`) DO NOTHING',
+            $sql
+        );
     }
 
     public function testDefaultDialectStillMatchesToString(): void

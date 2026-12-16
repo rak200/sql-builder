@@ -101,9 +101,9 @@ Two methods sit beside them and reach every renderer at once, because every rend
 `quoteIdentifier()` and `quoteValue()`. The schema-simulation hooks, `resolveTableName()` and
 `resolveColumnReference()`, are overrides of the same kind, described in
 [Dialects](dialects.md#schema-simulation-mariadb). So are two more: `unboundedLimit()`, the LIMIT an
-OFFSET given alone renders after, which is `-1` by default, for SQLite, the largest unsigned BIGINT
-on MariaDB, and none on PostgreSQL; and `columnType()`, the type name and length a column renders
-with, which PostgreSQL overrides.
+OFFSET given alone renders after, which is `-1` by default and on SQLite, the largest unsigned
+BIGINT on MariaDB, and none on PostgreSQL; and `columnType()`, the type name and length a column
+renders with, which PostgreSQL and SQLite override.
 
 [↑ Back to top](#)
 
@@ -163,6 +163,35 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 
 `PostgresDialect` also overrides `quoteIdentifier()`, `quoteValue()`, `unboundedLimit()` and
 `columnType()`. `Postgres15Dialect` puts the default `MergeRenderer` and `UniqueKeyRenderer` back.
+
+### SQLite
+
+`SqliteDialect` wires these in, from `Rak200\SqlBuilder\Dialect\Sqlite\Renderer\`:
+
+| Renderer | What it changes |
+|----------|-----------------|
+| `BinaryExpressionRenderer` | spells `IS NOT DISTINCT FROM` as `IS`, and `IS DISTINCT FROM` as `IS NOT` |
+| `ColumnRenderer` | renders `autoIncrement()` as `AUTOINCREMENT`, and refuses it on a column that is not the whole primary key or that has a default; makes a primary key `NOT NULL`; puts a default that is not a literal in parentheses |
+| `DeleteRenderer` | refuses `USING`, `ORDER BY` and `LIMIT` |
+| `ForeignKeyRenderer` | refuses a parent table named with a schema |
+| `GroupingExpressionRenderer` | refuses `ROLLUP`, `CUBE` and `GROUPING SETS` |
+| `IndexRenderer` | moves the table's schema to the index name, and refuses DROP INDEX's `CASCADE` |
+| `InsertRenderer` | gives an INSERT … SELECT that has `ON CONFLICT` a `WHERE TRUE` when the SELECT has no WHERE; refuses `ON DUPLICATE KEY UPDATE` |
+| `JoinRenderer` | refuses a `LATERAL` join |
+| `MergeRenderer` | refuses MERGE |
+| `NextValueExpressionRenderer` | refuses `nextVal()`, as SQLite has no sequences |
+| `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is an attached database |
+| `SequenceRenderer` | refuses every sequence statement |
+| `SetRenderer` | renders each operand bare, and one with a `WITH`, `ORDER BY`, `LIMIT` or `OFFSET` as `SELECT * FROM (…)` |
+| `TableRenderer` | makes the columns of a primary key `NOT NULL` and moves a one-column key onto its auto-increment column; renders TRUNCATE as `DELETE FROM`; refuses an index inside CREATE or ALTER TABLE, more than one ALTER operation, `MODIFY COLUMN`, `ADD` and `DROP CONSTRAINT`, an added primary key, a new name with a schema, TRUNCATE's `RESTART IDENTITY`, and `CASCADE` and `RESTRICT` on DROP and TRUNCATE |
+| `UnaryExpressionRenderer` | refuses `ANY`, `SOME` and `ALL` |
+| `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
+| `UpdateRenderer` | refuses `ORDER BY` and `LIMIT` |
+| `ViewRenderer` | refuses `orReplace()`, `WITH CHECK OPTION`, and DROP VIEW's `CASCADE` and `RESTRICT` |
+
+`SqliteDialect` also overrides `quoteValue()` and `columnType()`. Three default renderers keep the
+step it changes in a protected method of its own: `SetRenderer::renderOperand()`,
+`InsertRenderer::renderSource()` and `ColumnRenderer::renderDefault()`.
 
 [↑ Back to top](#)
 

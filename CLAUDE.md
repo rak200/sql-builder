@@ -14,7 +14,7 @@ Guidance for Claude Code when working in this repository.
 **rak200/sql-builder** is a PHP 8.4+ library that builds SQL strings through a fluent, typed API:
 DML (SELECT, set operations, INSERT, UPDATE, DELETE, MERGE) and DDL (tables, views, sequences,
 indexes, schemas, constraints). It produces SQL and executes nothing. A dialect decides how each
-builder renders, so one builder targets MariaDB, PostgreSQL or the permissive default. Why it is
+builder renders, so one builder targets MariaDB, PostgreSQL, SQLite or the permissive default. Why it is
 shaped this way is [ARCHITECTURE.md](ARCHITECTURE.md); what each class does is
 [docs/](docs/README.md).
 
@@ -29,7 +29,7 @@ src/
 │   └── Enum/          # operators, sort, JoinType, ForeignKeyAction, CheckOption, GroupingMode
 ├── Dml/               # Select, Set, Insert, Update, Delete, Merge, MergeClause, Cte
 ├── Ddl/               # Table, Column, View, Sequence, Index, Schema, and the constraints
-├── Dialect/           # Dialect, DefaultDialect, the MariaDb and Postgres dialects, Dsn/
+├── Dialect/           # Dialect, DefaultDialect, the MariaDb, Postgres and Sqlite dialects, Dsn/
 │   └── Renderer/      # one renderer per component: Common/, Dml/, Ddl/
 └── Prepared/          # PreparedStatement, Binder
 tests/

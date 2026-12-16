@@ -41,9 +41,7 @@ class InsertRenderer implements ComponentRenderer
             $this->dialect->quoteIdentifier($this->dialect->resolveTableName($component->table))
         );
         $sql .= $this->renderColumnList($component);
-        $sql .= $component->select !== null
-            ? ' ' . $this->dialect->renderSelect($component->select)
-            : ' VALUES ' . $this->renderRows($component);
+        $sql .= ' ' . $this->renderSource($component);
         $sql .= $this->renderOnDuplicateKeyUpdate($component);
         $sql .= $this->renderOnConflict($component);
         $sql .= $this->renderReturning($component);
@@ -62,6 +60,14 @@ class InsertRenderer implements ComponentRenderer
             ' (',
             ')'
         );
+    }
+
+    /** The rows to insert: the SELECT that yields them, or a VALUES list. */
+    protected function renderSource(Insert $component): string
+    {
+        return $component->select !== null
+            ? $this->dialect->renderSelect($component->select)
+            : 'VALUES ' . $this->renderRows($component);
     }
 
     protected function renderRows(Insert $component): string
