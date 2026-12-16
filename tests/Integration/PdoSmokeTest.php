@@ -460,6 +460,21 @@ final class PdoSmokeTest extends TestCase
         $this->assertSame([], $this->column(Select::create()->select('id')->from('rep.events')));
     }
 
+    /**
+     * An index named with a dot keeps it, in the database its table is in (#128). Split at the dot,
+     * the name was refused as an index in another database than its table's.
+     */
+    public function testAnIndexNameKeepsItsDot(): void
+    {
+        $this->pdo->exec("ATTACH DATABASE ':memory:' AS `rep`");
+        $this->pdo->exec(Table::create('rep.events')->column(Column::create('kind', DataType::Text))->toSql($this->dialect));
+        $this->pdo->exec(Index::create('main.ix')->table('rep.events')->columns(['kind'])->toSql($this->dialect));
+        $this->assertSame(['main.ix'], $this->column("SELECT `name` FROM `rep`.sqlite_master WHERE `type` = 'index'"));
+
+        $this->pdo->exec(Index::drop('main.ix')->table('rep.events')->toSql($this->dialect));
+        $this->assertSame([], $this->column("SELECT `name` FROM `rep`.sqlite_master WHERE `type` = 'index'"));
+    }
+
     public function testAFullJoinExecutes(): void
     {
         $version = $this->query('SELECT sqlite_version()')->fetchColumn();

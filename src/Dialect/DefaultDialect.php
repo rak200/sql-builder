@@ -145,6 +145,12 @@ class DefaultDialect extends Dialect
         return $this->quoteParts($identifier, '`');
     }
 
+    /** Quote one identifier whole in backticks, a dot in it kept as part of the name and a backtick doubled. */
+    public function quoteSingleIdentifier(string $identifier): string
+    {
+        return $this->quotePart($identifier, '`');
+    }
+
     /**
      * Quote a value, escaping backslashes as well as single quotes.
      *
@@ -404,21 +410,28 @@ class DefaultDialect extends Dialect
     }
 
     /**
-     * Quote each `.`-separated part of a name in `$quote`, and leave a part that is exactly `*` bare.
-     *
-     * The quote character inside a part is doubled, the escape every engine here reads, so a part
-     * is quoted as the text it holds and no name can end its own quoting. Collapsing a doubled
-     * quote instead, to accept a name that arrived already quoted, is what let a string operand
-     * close its identifier and carry SQL through a prepared statement with nothing bound.
+     * Quote each `.`-separated part of a name in `$quote` through {@see quotePart()}, and leave a part
+     * that is exactly `*` bare.
      */
     protected function quoteParts(string $identifier, string $quote): string
     {
         return implode('.', array_map(
-            static fn (string $part): string => $part === '*'
-                ? $part
-                : $quote . str_replace($quote, $quote . $quote, $part) . $quote,
+            fn (string $part): string => $part === '*' ? $part : $this->quotePart($part, $quote),
             explode('.', $identifier)
         ));
+    }
+
+    /**
+     * Quote one identifier in `$quote`, whatever it holds, dots included.
+     *
+     * The quote character inside it is doubled, the escape every engine here reads, so the identifier
+     * is quoted as the text it holds and cannot end its own quoting. Collapsing a doubled quote
+     * instead, to accept a name that arrived already quoted, is what let a string operand close its
+     * identifier and carry SQL through a prepared statement with nothing bound.
+     */
+    protected function quotePart(string $identifier, string $quote): string
+    {
+        return $quote . str_replace($quote, $quote . $quote, $identifier) . $quote;
     }
 
     // --- Renderer factories (override-points) -----------------------------

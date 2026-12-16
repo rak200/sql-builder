@@ -27,7 +27,7 @@ Each DDL builder has factory methods for the statement variant it can emit:
 |---------|-----------|-------|
 | `Table` | `create()`, `alter()`, `drop()`, `truncate()` | CREATE / ALTER queue operations; DROP / TRUNCATE carry modifiers |
 | `View` | `create()`, `drop()` | |
-| `Index` | `create()`, `drop()` | DROP on MariaDB requires parent table — set via `->table()`; on PostgreSQL and SQLite the table's schema reaches the index |
+| `Index` | `create()`, `drop()` | The name is one identifier, dots included; the schema goes on `->table()`, which DROP on MariaDB requires |
 | `Sequence` | `create()`, `alter()`, `drop()` | `alter()` enables `restart()` |
 | `Schema` | `create()`, `alter()`, `drop()` | On MariaDB simulated as table-name prefixing — see [Dialects](dialects.md) |
 
@@ -364,6 +364,13 @@ Index::drop('idx_users_email')->ifExists()->cascade();
 // DROP INDEX IF EXISTS `idx_users_email` CASCADE
 ```
 
+**An index's name is one identifier**, quoted whole, a dot in it included. An index lives in its table's schema, so the schema goes on `table()`, and each dialect writes it where its engine takes it:
+
+```php
+Index::create('rep.ix')->table('events')->columns(['kind']);
+// CREATE INDEX `rep.ix` ON `events` (`kind`)
+```
+
 **MariaDB** requires `DROP INDEX` to name the parent table:
 
 ```php
@@ -373,17 +380,17 @@ Index::drop('idx_users_email')->table('users');
 
 Without `->table()`, MariaDB's renderer throws. MariaDB also rejects `cascade()` on `DROP INDEX`.
 
-**SQLite** puts an index's schema on the index, not on its table, since the index lives in the database its table does. The SQLite dialect moves it there, on CREATE and on DROP, and refuses `cascade()`. An index already named with its table's schema keeps it, and one named with another schema is refused, as SQLite would index a table of the same name in the index's database:
+**SQLite** takes an index's schema before the index's name and rejects one before its table, since the index lives in the database its table does. The SQLite dialect moves the table's schema there, on CREATE and on DROP, and refuses `cascade()`:
 
 ```php
 Index::create('ix_kind')->table('rep.events')->columns(['kind'])->toSql(new SqliteDialect());
 // CREATE INDEX `rep`.`ix_kind` ON `events` (`kind`)
 ```
 
-**PostgreSQL** keeps an index in its table's schema, but takes the schema on the table in CREATE INDEX, where the index's name cannot carry one, and on the index in DROP INDEX, which names no table. Dropped by its name alone, an index is looked for along the search path, where an index of the same name in another schema can come first. So the PostgreSQL dialects put the schema where each statement takes it, from either the index or its table, and refuse an index named with another schema than its table's:
+**PostgreSQL** keeps an index in its table's schema. It takes the schema on the table in CREATE INDEX, where the index's name cannot carry one, and before the index's name in DROP INDEX, which names no table. Dropped by its name alone, an index is looked for along the search path, where an index of the same name in another schema can come first. So the PostgreSQL dialects write the table's schema before the index's name on DROP:
 
 ```php
-Index::create('rep.ix_kind')->table('events')->columns(['kind'])->toSql(new PostgresDialect());
+Index::create('ix_kind')->table('rep.events')->columns(['kind'])->toSql(new PostgresDialect());
 // CREATE INDEX "ix_kind" ON "rep"."events" ("kind")
 
 Index::drop('ix_kind')->table('rep.events')->toSql(new PostgresDialect());

@@ -161,6 +161,20 @@ final class MariaDbDialectTest extends TestCase
         $this->assertSame('ALTER TABLE `orders` ADD INDEX `idx_user` (`user_id`)', $sql);
     }
 
+    /** An index's name is one identifier, a dot in it included, wherever MariaDB names it (#128). */
+    public function testAnIndexNameIsOneIdentifier(): void
+    {
+        $dialect = new MariaDbDialect();
+
+        $this->assertSame('CREATE INDEX `rep.ix` ON `rep_t` (`a`)', Index::create('rep.ix')->table('rep.t')->columns(['a'])->toSql($dialect));
+        $this->assertSame('DROP INDEX `rep.ix` ON `rep_t`', Index::drop('rep.ix')->table('rep.t')->toSql($dialect));
+        $this->assertSame(
+            'CREATE TABLE `rep_t` (`a` INT NULL, INDEX `rep.ix` (`a`))',
+            Table::create('rep.t')->column(Column::create('a', DataType::Int))->index(Index::create('rep.ix')->columns(['a']))->toSql($dialect)
+        );
+        $this->assertSame('ALTER TABLE `rep_t` ADD INDEX `rep.ix` (`a`)', Table::alter('rep.t')->index(Index::create('rep.ix')->columns(['a']))->toSql($dialect));
+    }
+
     public function testDeleteWithReturningRejectedOnBaseDialect(): void
     {
         $this->expectException(UnsupportedFeatureException::class);

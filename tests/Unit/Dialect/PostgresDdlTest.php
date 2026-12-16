@@ -247,13 +247,9 @@ final class PostgresDdlTest extends TestCase
 
         $this->assertSame('CREATE INDEX "ix" ON "t" ("a")', Index::create('ix')->table('t')->columns(['a'])->toSql($dialect));
         $this->assertSame('CREATE UNIQUE INDEX "ix" ON "rep"."t" ("a")', Index::create('ix')->table('rep.t')->columns(['a'])->unique()->toSql($dialect));
-        $this->assertSame('CREATE INDEX "ix" ON "rep"."t" ("a")', Index::create('rep.ix')->table('rep.t')->columns(['a'])->toSql($dialect));
-        $this->assertSame('CREATE INDEX "ix" ON "rep"."t" ("a")', Index::create('rep.ix')->table('t')->columns(['a'])->toSql($dialect));
         $this->assertSame('DROP INDEX "ix"', Index::drop('ix')->toSql($dialect));
         $this->assertSame('DROP INDEX "ix"', Index::drop('ix')->table('t')->toSql($dialect));
         $this->assertSame('DROP INDEX IF EXISTS "rep"."ix" CASCADE', Index::drop('ix')->table('rep.t')->ifExists()->cascade()->toSql($dialect));
-        $this->assertSame('DROP INDEX "rep"."ix"', Index::drop('rep.ix')->table('rep.t')->toSql($dialect));
-        $this->assertSame('DROP INDEX "rep"."ix"', Index::drop('rep.ix')->toSql($dialect));
         $this->assertSame('DROP INDEX "app"."rep"."ix"', Index::drop('ix')->table('app.rep.t')->toSql($dialect));
     }
 
@@ -271,31 +267,21 @@ final class PostgresDdlTest extends TestCase
     }
 
     /**
-     * An index named with another schema than its table's: PostgreSQL cannot create it there, and
-     * DROP would find the index of that name in the other schema.
+     * An index's name is one identifier, a dot in it included, and its schema comes from its table
+     * alone (#128). Split at the dot, the name indexed another table, or was refused.
      *
-     * @param Closure(): Index $index
+     * @param Closure(): Dialect $dialect
      */
-    #[DataProvider('foreignIndexProvider')]
-    public function testAnIndexNamedWithAnotherSchemaIsRefused(Closure $index): void
+    #[DataProvider('postgresProvider')]
+    public function testAnIndexNameIsOneIdentifier(Closure $dialect): void
     {
-        $this->expectException(UnsupportedFeatureException::class);
-        $this->expectExceptionMessage("PostgreSQL keeps an index in its table's schema, so main.ix cannot index rep.t.");
+        $dialect = $dialect();
 
-        $index()->toSql(new PostgresDialect());
-    }
-
-    /**
-     * An index whose name and table give different schemas, on CREATE and on DROP.
-     *
-     * @return array<string, array{Closure(): Index}>
-     */
-    public static function foreignIndexProvider(): array
-    {
-        return [
-            'create' => [static fn (): Index => Index::create('main.ix')->table('rep.t')->columns(['a'])],
-            'drop' => [static fn (): Index => Index::drop('main.ix')->table('rep.t')],
-        ];
+        $this->assertSame('CREATE INDEX "rep.ix" ON "t" ("a")', Index::create('rep.ix')->table('t')->columns(['a'])->toSql($dialect));
+        $this->assertSame('CREATE INDEX "main.ix" ON "rep"."t" ("a")', Index::create('main.ix')->table('rep.t')->columns(['a'])->toSql($dialect));
+        $this->assertSame('DROP INDEX "rep.ix"', Index::drop('rep.ix')->toSql($dialect));
+        $this->assertSame('DROP INDEX "rep"."main.ix"', Index::drop('main.ix')->table('rep.t')->toSql($dialect));
+        $this->assertSame('DROP INDEX "a""b.c"', Index::drop('a"b.c')->toSql($dialect));
     }
 
     public function testRenderingLeavesTheIndexAsItWas(): void
@@ -305,7 +291,7 @@ final class PostgresDdlTest extends TestCase
         $created->toSql(new PostgresDialect());
         $dropped->toSql(new PostgresDialect());
 
-        $this->assertSame('CREATE INDEX `rep`.`ix` ON `t` (`a`)', (string) $created);
+        $this->assertSame('CREATE INDEX `rep.ix` ON `t` (`a`)', (string) $created);
         $this->assertSame('DROP INDEX `ix`', (string) $dropped);
     }
 

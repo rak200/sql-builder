@@ -44,11 +44,11 @@ overrides. The default dialect's `__clone()` drops its cached renderers for the 
 - **It refuses.** A feature the engine lacks raises `UnsupportedFeatureException` at render time,
   not when the builder method is called, because a builder does not know which dialect will render
   it. PostgreSQL refuses `ON DUPLICATE KEY UPDATE`, and MariaDB refuses MERGE.
-- **It changes a primitive.** Quoting belongs to the dialect, not to a renderer: `quoteIdentifier()`
-  and `quoteValue()` are overridden on the dialect, and every renderer that calls them follows.
-  SQLite's dialect keeps the default's backticks, though SQLite reads the standard double quotes:
-  SQLite takes a double-quoted name that matches no column for a string, so a misspelled column
-  would compare as a constant instead of failing.
+- **It changes a primitive.** Quoting belongs to the dialect, not to a renderer: `quoteIdentifier()`,
+  `quoteSingleIdentifier()` and `quoteValue()` are overridden on the dialect, and every renderer that
+  calls them follows. SQLite's dialect keeps the default's backticks, though SQLite reads the standard
+  double quotes: SQLite takes a double-quoted name that matches no column for a string, so a
+  misspelled column would compare as a constant instead of failing.
 - **It simulates.** MariaDB has no schema namespace inside a database, because `SCHEMA` there is a
   `DATABASE`. Its dialect flattens `schema.table` to `schema_table` through `resolveTableName()` and
   `resolveColumnReference()`, and refuses the schema DDL that would create, drop or rename a
@@ -129,6 +129,12 @@ The price is that a name arriving already quoted is quoted again: `` `id` `` nam
 name holds two backticks. The quoting used to collapse a doubled quote character to accept such a
 name, and that collapse is what let a request string close its identifier and read another table
 through a prepared statement with nothing bound.
+
+**An index's name is one identifier, a `.` in it included.** An index lives in its table's schema on
+MariaDB, PostgreSQL and SQLite, so its name never carries one: `quoteSingleIdentifier()` quotes it
+whole, `rep.ix` as `` `rep.ix` ``. The schema comes from the index's table, and each dialect writes it
+where its engine takes it: on the table in PostgreSQL's CREATE INDEX, before the index's name in its
+DROP INDEX and in SQLite, and into the flattened table name on MariaDB.
 
 ## An alias renders where it is a projection
 

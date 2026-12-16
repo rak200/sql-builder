@@ -149,6 +149,15 @@ final class DefaultDialectTest extends TestCase
         $this->assertSame('`a"b`', $dialect->quoteIdentifier('a"b'));
     }
 
+    public function testQuoteSingleIdentifierQuotesTheWholeName(): void
+    {
+        $dialect = Dialect::default();
+        $this->assertSame('`name`', $dialect->quoteSingleIdentifier('name'));
+        $this->assertSame('`rep.ix`', $dialect->quoteSingleIdentifier('rep.ix'));
+        $this->assertSame('`*`', $dialect->quoteSingleIdentifier('*'));
+        $this->assertSame('`a``b.c`', $dialect->quoteSingleIdentifier('a`b.c'));
+    }
+
     public function testAStringOperandStaysOneIdentifierThroughPrepare(): void
     {
         $prepared = Select::create()->select('id')->from('users')

@@ -63,6 +63,12 @@ class PostgresDialect extends DefaultDialect
         return $this->quoteParts($identifier, '"');
     }
 
+    /** Quote one identifier whole in double quotes, a dot in it kept as part of the name and a double quote doubled. */
+    public function quoteSingleIdentifier(string $identifier): string
+    {
+        return $this->quotePart($identifier, '"');
+    }
+
     /** Quote a string escaping only the single quote, as a standard Postgres string does, and any other value as the default dialect does. */
     public function quoteValue(mixed $value): string
     {
