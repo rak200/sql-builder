@@ -42,16 +42,17 @@ use Stringable;
 #[CoversClass(TableRenderer::class)]
 final class PostgresDialectTest extends TestCase
 {
+    /** A Stringable is a string, so its backslash stays literal where the default dialect doubles it. */
     public function testQuoteValueQuotesAStringable(): void
     {
         $value = new class implements Stringable {
             public function __toString(): string
             {
-                return "it's";
+                return "it's C:\\dir";
             }
         };
 
-        $this->assertSame("'it''s'", new PostgresDialect()->quoteValue($value));
+        $this->assertSame("'it''s C:\\dir'", new PostgresDialect()->quoteValue($value));
     }
 
     public function testQuoteValueRefusesWhatItCannotQuote(): void
@@ -237,6 +238,7 @@ final class PostgresDialectTest extends TestCase
 
         $this->assertSame('7', $dialect->quoteValue(7));
         $this->assertSame('1.5', $dialect->quoteValue(1.5));
+        $this->assertSame('2.0', $dialect->quoteValue(2.0));
         $this->assertSame('TRUE', $dialect->quoteValue(true));
         $this->assertSame('FALSE', $dialect->quoteValue(false));
     }

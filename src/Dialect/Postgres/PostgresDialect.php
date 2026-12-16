@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\Postgres;
 
-use InvalidArgumentException;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
@@ -60,23 +59,14 @@ class PostgresDialect extends DefaultDialect
         return $this->quoteParts($identifier, '"');
     }
 
-    /** Quote a value, escaping only the single quote, as a standard Postgres string does. */
+    /** Quote a string escaping only the single quote, as a standard Postgres string does, and any other value as the default dialect does. */
     public function quoteValue(mixed $value): string
     {
-        return match (true) {
-            $value === null => 'NULL',
-            is_int($value) => (string) $value,
-            is_float($value) => (string) $value,
-            is_bool($value) => $value ? 'TRUE' : 'FALSE',
-            is_string($value), $value instanceof Stringable => "'" . str_replace(
-                "'",
-                "''",
-                mb_convert_encoding((string) $value, 'UTF-8', 'UTF-8')
-            ) . "'",
-            default => throw new InvalidArgumentException(
-                'Cannot quote a value of type ' . get_debug_type($value) . '.'
-            ),
-        };
+        if (is_string($value) || $value instanceof Stringable) {
+            return "'" . str_replace("'", "''", mb_convert_encoding((string) $value, 'UTF-8', 'UTF-8')) . "'";
+        }
+
+        return parent::quoteValue($value);
     }
 
     /** None: PostgreSQL takes an OFFSET alone, and rejects both `-1` and the largest unsigned BIGINT. */
