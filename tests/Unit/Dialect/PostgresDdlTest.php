@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
@@ -19,6 +20,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as BaseColumnRenderer;
@@ -36,6 +38,7 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  */
 #[CoversClass(PostgresDialect::class)]
 #[CoversClass(ColumnRenderer::class)]
+#[CoversClass(IndexRenderer::class)]
 #[CoversClass(SequenceRenderer::class)]
 #[CoversClass(TableRenderer::class)]
 #[CoversClass(BaseColumnRenderer::class)]
@@ -229,6 +232,81 @@ final class PostgresDdlTest extends TestCase
             'two columns' => [static fn (): Table => Table::alter('t')->renameColumn('a', 'b')->renameColumn('c', 'd')],
             'a column and the table' => [static fn (): Table => Table::alter('t')->renameColumn('a', 'b')->renameTo('u')],
         ];
+    }
+
+    /**
+     * PostgreSQL keeps an index in its table's schema. CREATE takes the schema on the table, as the
+     * index's name cannot carry one, and DROP, which names no table, takes it on the index (#122).
+     *
+     * @param Closure(): Dialect $dialect
+     */
+    #[DataProvider('postgresProvider')]
+    public function testAnIndexTakesTheSchemaOfItsTable(Closure $dialect): void
+    {
+        $dialect = $dialect();
+
+        $this->assertSame('CREATE INDEX "ix" ON "t" ("a")', Index::create('ix')->table('t')->columns(['a'])->toSql($dialect));
+        $this->assertSame('CREATE UNIQUE INDEX "ix" ON "rep"."t" ("a")', Index::create('ix')->table('rep.t')->columns(['a'])->unique()->toSql($dialect));
+        $this->assertSame('CREATE INDEX "ix" ON "rep"."t" ("a")', Index::create('rep.ix')->table('rep.t')->columns(['a'])->toSql($dialect));
+        $this->assertSame('CREATE INDEX "ix" ON "rep"."t" ("a")', Index::create('rep.ix')->table('t')->columns(['a'])->toSql($dialect));
+        $this->assertSame('DROP INDEX "ix"', Index::drop('ix')->toSql($dialect));
+        $this->assertSame('DROP INDEX "ix"', Index::drop('ix')->table('t')->toSql($dialect));
+        $this->assertSame('DROP INDEX IF EXISTS "rep"."ix" CASCADE', Index::drop('ix')->table('rep.t')->ifExists()->cascade()->toSql($dialect));
+        $this->assertSame('DROP INDEX "rep"."ix"', Index::drop('rep.ix')->table('rep.t')->toSql($dialect));
+        $this->assertSame('DROP INDEX "rep"."ix"', Index::drop('rep.ix')->toSql($dialect));
+        $this->assertSame('DROP INDEX "app"."rep"."ix"', Index::drop('ix')->table('app.rep.t')->toSql($dialect));
+    }
+
+    /**
+     * Both PostgreSQL dialects.
+     *
+     * @return array<string, array{Closure(): Dialect}>
+     */
+    public static function postgresProvider(): array
+    {
+        return [
+            'PostgresDialect' => [static fn (): Dialect => new PostgresDialect()],
+            'Postgres15Dialect' => [static fn (): Dialect => new Postgres15Dialect()],
+        ];
+    }
+
+    /**
+     * An index named with another schema than its table's: PostgreSQL cannot create it there, and
+     * DROP would find the index of that name in the other schema.
+     *
+     * @param Closure(): Index $index
+     */
+    #[DataProvider('foreignIndexProvider')]
+    public function testAnIndexNamedWithAnotherSchemaIsRefused(Closure $index): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage("PostgreSQL keeps an index in its table's schema, so main.ix cannot index rep.t.");
+
+        $index()->toSql(new PostgresDialect());
+    }
+
+    /**
+     * An index whose name and table give different schemas, on CREATE and on DROP.
+     *
+     * @return array<string, array{Closure(): Index}>
+     */
+    public static function foreignIndexProvider(): array
+    {
+        return [
+            'create' => [static fn (): Index => Index::create('main.ix')->table('rep.t')->columns(['a'])],
+            'drop' => [static fn (): Index => Index::drop('main.ix')->table('rep.t')],
+        ];
+    }
+
+    public function testRenderingLeavesTheIndexAsItWas(): void
+    {
+        $created = Index::create('rep.ix')->table('t')->columns(['a']);
+        $dropped = Index::drop('ix')->table('rep.t');
+        $created->toSql(new PostgresDialect());
+        $dropped->toSql(new PostgresDialect());
+
+        $this->assertSame('CREATE INDEX `rep`.`ix` ON `t` (`a`)', (string) $created);
+        $this->assertSame('DROP INDEX `ix`', (string) $dropped);
     }
 
     public function testTheOtherDialectsKeepTheirDdl(): void

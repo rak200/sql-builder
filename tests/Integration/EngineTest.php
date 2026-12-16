@@ -16,6 +16,7 @@ use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
@@ -313,6 +314,55 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * An index created and dropped in a schema off the search path, beside an index of the same name
+     * on it, with the schema given on the index or on its table (#122). Rendered without it, the DROP
+     * removed the other index and reported success. PostgreSQL runs DDL inside a transaction, and the
+     * case rolls it back, so the schemas leave nothing behind.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('postgres')]
+    public function testAnIndexIsCreatedAndDroppedInItsTablesSchema(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->beginTransaction();
+
+        try {
+            $this->pdo->exec('CREATE SCHEMA sqlb_kept');
+            $this->pdo->exec('CREATE SCHEMA sqlb_path');
+            $this->pdo->exec('SET LOCAL search_path = sqlb_path');
+            $this->pdo->exec('CREATE TABLE sqlb_kept.t (a INT)');
+            $this->pdo->exec('CREATE TABLE sqlb_path.t (a INT)');
+            $this->pdo->exec('CREATE INDEX ix ON sqlb_path.t (a)');
+
+            $this->pdo->exec(Index::create('ix')->table('sqlb_kept.t')->columns(['a'])->toSql($this->dialect));
+            $this->assertSame(['sqlb_kept.ix', 'sqlb_path.ix'], $this->indexes());
+
+            $this->pdo->exec(Index::drop('ix')->table('sqlb_kept.t')->toSql($this->dialect));
+            $this->assertSame(['sqlb_path.ix'], $this->indexes());
+
+            $this->pdo->exec(Index::create('sqlb_kept.ix')->table('sqlb_kept.t')->columns(['a'])->toSql($this->dialect));
+            $this->assertSame(['sqlb_kept.ix', 'sqlb_path.ix'], $this->indexes());
+
+            $this->pdo->exec(Index::drop('sqlb_kept.ix')->toSql($this->dialect));
+            $this->assertSame(['sqlb_path.ix'], $this->indexes());
+        } finally {
+            $this->pdo->rollBack();
+        }
+    }
+
+    /**
+     * PostgreSQL alone, for a case only its dialect renders. DDL binds nothing, so one prepare mode is
+     * enough.
+     *
+     * @return iterable<string, array{'postgres', bool}>
+     */
+    public static function postgres(): iterable
+    {
+        yield 'PostgreSQL' => ['postgres', false];
+    }
+
+    /**
      * Connect to an engine in one prepare mode, or skip without its DSN, and seed the table the cases read.
      *
      * @param 'mariadb'|'postgres' $engine
@@ -362,6 +412,19 @@ final class EngineTest extends TestCase
     {
         $statement = $this->prepare($prepared);
         $statement->execute($prepared->parameters);
+
+        return $statement->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    /**
+     * The indexes in the schemas a case created, as `schema.index`, in order.
+     *
+     * @return array<mixed>
+     */
+    private function indexes(): array
+    {
+        $statement = $this->pdo->query("SELECT schemaname || '.' || indexname FROM pg_indexes WHERE schemaname IN ('sqlb_kept', 'sqlb_path') ORDER BY 1");
+        $this->assertInstanceOf(PDOStatement::class, $statement);
 
         return $statement->fetchAll(PDO::FETCH_COLUMN);
     }
