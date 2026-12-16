@@ -214,6 +214,16 @@ final class PdoSmokeTest extends TestCase
         $this->assertSame([2, 3], $this->column(Set::create($ids(1, 2))->union($ids(3))->orderBy('id')->offset(1)));
     }
 
+    public function testAChainOfSetOperationsRunsLeftToRight(): void
+    {
+        // #120: SQLite gives the three operators one precedence, so the bare chain agrees with the grouped one other engines run.
+        $user = static fn (int $id): Select => Select::create()->select('name')->from('users')->where(Expr::eq('id', $id));
+
+        $this->assertSame(['bob'], $this->column(Set::create($user(1))->union($user(2))->intersect($user(2))));
+        $this->assertSame([], $this->column(Set::create($user(1))->except($user(1))->intersect($user(2))));
+        $this->assertSame(['carol'], $this->column(Set::create($user(1))->union($user(2))->intersect($user(2))->union($user(3))->intersect($user(3))));
+    }
+
     public function testASetOperandKeepsItsOwnClauses(): void
     {
         $newest = static fn (int $active): Select => Select::create()->select('id')->from('users')

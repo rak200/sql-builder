@@ -66,7 +66,7 @@ Set::create($premiumUsers)->intersect($activeUsers);
 
 ## Chaining
 
-Operators can be mixed and chained. The result is evaluated left-to-right (every dialect follows the standard precedence: `INTERSECT` binds tighter than `UNION`/`EXCEPT`, but parentheses around each operand make that moot here).
+Operators can be mixed and chained, and a chain is evaluated left to right on every dialect. The standard, PostgreSQL and MariaDB give `INTERSECT` precedence over `UNION` and `EXCEPT`, which the parentheses around each operand do not change, so the running result goes in parentheses of its own before an `INTERSECT` that follows either of them:
 
 ```php
 Set::create($a)
@@ -74,8 +74,10 @@ Set::create($a)
     ->union($c, all: true)
     ->except($d)
     ->intersect($e);
-// (SELECT ...) UNION (SELECT ...) UNION ALL (SELECT ...) EXCEPT (SELECT ...) INTERSECT (SELECT ...)
+// ((SELECT ...) UNION (SELECT ...) UNION ALL (SELECT ...) EXCEPT (SELECT ...)) INTERSECT (SELECT ...)
 ```
+
+Without them, PostgreSQL and MariaDB would intersect `$d` with `$e` first, and return other rows with no error.
 
 [↑ Back to top](#)
 
@@ -132,7 +134,7 @@ Set::create($newest)->union($inactive)->toSql(new SqliteDialect());
 // SELECT * FROM (SELECT `id` FROM `users` ORDER BY `created_at` DESC LIMIT 10) UNION SELECT `id` FROM ...
 ```
 
-Bare, the operators apply strictly left to right: SQLite gives `INTERSECT` no precedence over `UNION` and `EXCEPT`.
+Bare, the operators apply strictly left to right: SQLite gives `INTERSECT` no precedence over `UNION` and `EXCEPT`. So the dialect also leaves out the parentheses other engines need before an `INTERSECT`, which SQLite would reject, and a chain returns the same rows as on the others.
 
 [↑ Back to top](#)
 

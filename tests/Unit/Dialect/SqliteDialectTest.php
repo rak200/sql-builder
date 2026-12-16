@@ -131,6 +131,14 @@ final class SqliteDialectTest extends TestCase
         $this->assertSame('SELECT `id` FROM `a` UNION SELECT `id` FROM `b` EXCEPT SELECT `id` FROM `c` ORDER BY `id` ASC LIMIT 5', $set->toSql(new SqliteDialect()));
     }
 
+    /** SQLite already evaluates a chain left to right, and rejects the parentheses other engines need before an INTERSECT. */
+    public function testAChainRendersAsWritten(): void
+    {
+        $set = Set::create(self::ids('a'))->union(self::ids('b'))->intersect(self::ids('c'));
+
+        $this->assertSame('SELECT `id` FROM `a` UNION SELECT `id` FROM `b` INTERSECT SELECT `id` FROM `c`', $set->toSql(new SqliteDialect()));
+    }
+
     /** @param Closure(): Select $operand */
     #[DataProvider('wrappedOperandProvider')]
     public function testASetOperandWithClausesOfItsOwnIsWrapped(Closure $operand, string $sql): void

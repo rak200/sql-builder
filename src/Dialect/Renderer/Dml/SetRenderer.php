@@ -14,6 +14,10 @@ use Rak200\SqlBuilder\Dml\Set;
  * Renders a {@see Set} (UNION/EXCEPT/INTERSECT) statement with optional
  * ORDER BY, LIMIT and OFFSET on the combined result.
  *
+ * A chain is evaluated left to right. The standard, PostgreSQL and MariaDB give `INTERSECT` precedence
+ * over `UNION` and `EXCEPT`, and the parentheses around each operand do not change that, so the running
+ * result goes in parentheses of its own before an `INTERSECT` that follows either of them.
+ *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
 class SetRenderer implements ComponentRenderer
@@ -35,16 +39,38 @@ class SetRenderer implements ComponentRenderer
         return $sql;
     }
 
+    /** The operands joined by their operators, the running result grouped before an INTERSECT that would bind tighter. */
     protected function renderOperations(Set $component): string
     {
         $sql = '';
+        $loose = false; // whether the running result has a UNION or an EXCEPT outside parentheses
 
         foreach ($component->operations as $index => $operation) {
             $query = $this->renderOperand($operation['query']);
-            $sql .= $index === 0 ? $query : ' ' . $operation['type'] . ' ' . $query;
+
+            if ($index === 0) {
+                $sql = $query;
+
+                continue;
+            }
+
+            if ($operation['type'] !== Set::INTERSECT) {
+                $loose = true;
+            } elseif ($loose) {
+                $sql = $this->renderRunningResult($sql);
+                $loose = false;
+            }
+
+            $sql .= ' ' . $operation['type'] . ' ' . $query;
         }
 
         return $sql;
+    }
+
+    /** The running result in parentheses, so the INTERSECT that follows applies to all of it. */
+    protected function renderRunningResult(string $sql): string
+    {
+        return '(' . $sql . ')';
     }
 
     /** One operand, in parentheses, which keep its own ORDER BY and LIMIT apart from the set's. */
