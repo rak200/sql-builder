@@ -15,6 +15,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * in, and SQLite takes that name before the index and rejects it before the table. Refuses `CASCADE`
  * on DROP INDEX, which SQLite has no form of.
  *
+ * An index already named with its table's schema keeps it. One named with another schema is refused:
+ * SQLite would look for the table in the index's database, and index a table of the same name there.
+ *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
 class IndexRenderer extends BaseIndexRenderer
@@ -44,8 +47,17 @@ class IndexRenderer extends BaseIndexRenderer
             return $index;
         }
 
+        $schema = substr($index->table, 0, $dot);
+        $named = strrpos($index->name, '.');
+
+        if ($named !== false && substr($index->name, 0, $named) !== $schema) {
+            throw new UnsupportedFeatureException(
+                "SQLite keeps an index in its table's database, so {$index->name} cannot index {$index->table}."
+            );
+        }
+
         return (clone $index)
-            ->name(substr($index->table, 0, $dot + 1) . $index->name)
+            ->name($named === false ? $schema . '.' . $index->name : $index->name)
             ->table(substr($index->table, $dot + 1))
         ;
     }
