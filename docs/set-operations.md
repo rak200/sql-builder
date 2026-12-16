@@ -6,6 +6,7 @@
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
@@ -21,6 +22,7 @@ use Rak200\SqlBuilder\Dml\Set;
 - [Chaining](#chaining)
 - [ORDER BY / LIMIT / OFFSET on the combined result](#order-by--limit--offset-on-the-combined-result)
 - [Set as a CTE body](#set-as-a-cte-body)
+- [On MariaDB](#on-mariadb)
 - [On SQLite](#on-sqlite)
 - [Prepared statements](#prepared-statements)
 
@@ -113,6 +115,21 @@ Select::create()
     ->from('numbers');
 // WITH RECURSIVE `numbers` (`n`) AS ((SELECT ...) UNION ALL (SELECT ...)) SELECT `n` FROM `numbers`
 ```
+
+[↑ Back to top](#)
+
+## On MariaDB
+
+MariaDB parses no `WITH` inside an operand in parentheses, wherever the operand stands in the set. The MariaDB dialects read an operand with a `WITH` of its own from a derived table instead, which MariaDB requires to be named:
+
+```php
+$counted = Select::create()->with('c', Select::create()->select(Expr::val(1)->as('n')))->select('n')->from('c');
+
+Set::create($counted)->union(Select::create()->select(Expr::val(2)->as('n')))->toSql(new MariaDbDialect());
+// (SELECT * FROM (WITH `c` AS (SELECT 1 AS `n`) SELECT `n` FROM `c`) AS `operand`) UNION (SELECT 2 AS `n`)
+```
+
+A derived table needs distinct column names, so such an operand cannot select two columns of one name.
 
 [↑ Back to top](#)
 

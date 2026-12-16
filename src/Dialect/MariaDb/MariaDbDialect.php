@@ -18,6 +18,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SequenceRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SetRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer;
@@ -42,6 +43,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\DeleteRenderer as DefaultDeleteRender
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer as DefaultInsertRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer as DefaultMergeRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer as DefaultSelectRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer as DefaultSetRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRenderer;
 
 /**
@@ -176,6 +178,11 @@ class MariaDbDialect extends DefaultDialect
     protected function selectRenderer(): DefaultSelectRenderer
     {
         return $this->selectRenderer ??= new SelectRenderer($this);
+    }
+
+    protected function setRenderer(): DefaultSetRenderer
+    {
+        return $this->setRenderer ??= new SetRenderer($this);
     }
 
     protected function joinRenderer(): DefaultJoinRenderer

@@ -346,6 +346,23 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A set operand with a WITH of its own, first and then last. MariaDB parses no WITH inside a
+     * parenthesized operand, so its dialects read one from a derived table (#127).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testASetOperandWithAWithOfItsOwnRuns(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $user = static fn (int $id): Select => Select::create()->select('email')->from('users')->where(Expr::eq('id', $id));
+        $kept = Select::create()->with('kept', $user(1))->select('email')->from('kept');
+
+        $this->assertSame(['ana@example.test', 'bia@example.test'], $this->rows(Set::create($kept)->union($user(2))->orderBy('email')->prepare($this->dialect)));
+        $this->assertSame(['ana@example.test', 'bia@example.test'], $this->rows(Set::create($user(2))->union($kept)->orderBy('email')->prepare($this->dialect)));
+    }
+
+    /**
      * Each engine with PDO preparing on the server, then emulating the prepare.
      *
      * @return iterable<string, array{'mariadb'|'postgres', bool}>
