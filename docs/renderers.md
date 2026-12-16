@@ -175,7 +175,7 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | `DeleteRenderer` | refuses `USING`, `ORDER BY` and `LIMIT` |
 | `ForeignKeyRenderer` | refuses a parent table named with a schema |
 | `GroupingExpressionRenderer` | refuses `ROLLUP`, `CUBE` and `GROUPING SETS` |
-| `IndexRenderer` | moves the table's schema to the index name, and refuses DROP INDEX's `CASCADE` |
+| `IndexRenderer` | moves the table's schema to the index name, refusing an index named with another schema, and refuses DROP INDEX's `CASCADE` |
 | `InsertRenderer` | gives an INSERT … SELECT that has `ON CONFLICT` a `WHERE TRUE` when the SELECT has no WHERE; refuses `ON DUPLICATE KEY UPDATE` |
 | `JoinRenderer` | refuses a `LATERAL` join |
 | `MergeRenderer` | refuses MERGE |

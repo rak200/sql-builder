@@ -372,7 +372,7 @@ Index::drop('idx_users_email')->table('users');
 
 Without `->table()`, MariaDB's renderer throws. MariaDB also rejects `cascade()` on `DROP INDEX`.
 
-**SQLite** puts an index's schema on the index, not on its table, since the index lives in the database its table does. The SQLite dialect moves it there, on CREATE and on DROP, and refuses `cascade()`:
+**SQLite** puts an index's schema on the index, not on its table, since the index lives in the database its table does. The SQLite dialect moves it there, on CREATE and on DROP, and refuses `cascade()`. An index already named with its table's schema keeps it, and one named with another schema is refused, as SQLite would index a table of the same name in the index's database:
 
 ```php
 Index::create('ix_kind')->table('rep.events')->columns(['kind'])->toSql(new SqliteDialect());

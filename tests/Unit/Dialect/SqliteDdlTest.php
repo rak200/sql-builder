@@ -219,6 +219,15 @@ final class SqliteDdlTest extends TestCase
         $this->assertSame('DROP INDEX IF EXISTS `rep`.`ix`', Index::drop('ix')->table('rep.t')->ifExists()->toSql($dialect));
     }
 
+    public function testAnIndexNamedWithItsSchemaKeepsIt(): void
+    {
+        $dialect = new SqliteDialect();
+
+        $this->assertSame('CREATE INDEX `rep`.`ix` ON `t` (`a`)', Index::create('rep.ix')->table('rep.t')->columns(['a'])->toSql($dialect));
+        $this->assertSame('CREATE INDEX `rep`.`ix` ON `t` (`a`)', Index::create('rep.ix')->table('t')->columns(['a'])->toSql($dialect));
+        $this->assertSame('DROP INDEX `rep`.`ix`', Index::drop('rep.ix')->table('rep.t')->toSql($dialect));
+    }
+
     public function testRenderingLeavesTheIndexAsItWas(): void
     {
         $index = Index::create('ix')->table('rep.t')->columns(['a']);
@@ -316,6 +325,14 @@ final class SqliteDdlTest extends TestCase
             'TRUNCATE CASCADE' => [static fn (Dialect $d): string => Table::truncate('t')->cascade()->toSql($d), sprintf($noCascade, 'empties a table with DELETE, which')],
             'TRUNCATE RESTRICT' => [static fn (Dialect $d): string => Table::truncate('t')->restrict()->toSql($d), sprintf($noCascade, 'empties a table with DELETE, which')],
             'DROP INDEX CASCADE' => [static fn (Dialect $d): string => Index::drop('ix')->cascade()->toSql($d), 'SQLite DROP INDEX does not support CASCADE.'],
+            'an index in another schema than its table' => [
+                static fn (Dialect $d): string => Index::create('main.ix')->table('rep.t')->columns(['a'])->toSql($d),
+                "SQLite keeps an index in its table's database, so main.ix cannot index rep.t.",
+            ],
+            'dropping an index in another schema than its table' => [
+                static fn (Dialect $d): string => Index::drop('main.ix')->table('rep.t')->toSql($d),
+                "SQLite keeps an index in its table's database, so main.ix cannot index rep.t.",
+            ],
             'CREATE OR REPLACE VIEW' => [
                 static fn (Dialect $d): string => $view()->orReplace()->toSql($d),
                 'SQLite does not support CREATE OR REPLACE VIEW; drop the view first, or use ifNotExists().',
