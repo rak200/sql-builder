@@ -325,6 +325,26 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A chain evaluated left to right, as documented. PostgreSQL and MariaDB give INTERSECT precedence
+     * over UNION and EXCEPT, and rendered without the running result in parentheses, each of these
+     * chains returned rows it should not (#120).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testAChainOfSetOperationsRunsLeftToRight(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $user = static fn (int $id): Select => Select::create()->select('email')->from('users')->where(Expr::eq('id', $id));
+
+        $this->assertSame(['bia@example.test'], $this->rows(Set::create($user(1))->union($user(2))->intersect($user(2))->prepare($this->dialect)));
+        $this->assertSame([], $this->rows(Set::create($user(1))->except($user(1))->intersect($user(2))->prepare($this->dialect)));
+        $this->assertSame(['cris@example.test'], $this->rows(
+            Set::create($user(1))->union($user(2))->intersect($user(2))->union($user(3))->intersect($user(3))->prepare($this->dialect)
+        ));
+    }
+
+    /**
      * Each engine with PDO preparing on the server, then emulating the prepare.
      *
      * @return iterable<string, array{'mariadb'|'postgres', bool}>

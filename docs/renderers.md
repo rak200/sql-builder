@@ -183,16 +183,16 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | `NextValueExpressionRenderer` | refuses `nextVal()`, as SQLite has no sequences |
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is an attached database |
 | `SequenceRenderer` | refuses every sequence statement |
-| `SetRenderer` | renders each operand bare, and one with a `WITH`, `ORDER BY`, `LIMIT` or `OFFSET` as `SELECT * FROM (…)` |
+| `SetRenderer` | renders each operand bare, and one with a `WITH`, `ORDER BY`, `LIMIT` or `OFFSET` as `SELECT * FROM (…)`; leaves the running result without parentheses before an `INTERSECT`, as SQLite already evaluates a chain left to right |
 | `TableRenderer` | makes the columns of a primary key `NOT NULL` and moves a one-column key onto its auto-increment column; renders TRUNCATE as `DELETE FROM`; refuses an index inside CREATE or ALTER TABLE, more than one ALTER operation, `MODIFY COLUMN`, `ADD` and `DROP CONSTRAINT`, an added primary key, a new name with a schema, TRUNCATE's `RESTART IDENTITY`, and `CASCADE` and `RESTRICT` on DROP and TRUNCATE |
 | `UnaryExpressionRenderer` | refuses `ANY`, `SOME` and `ALL` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT` |
 | `ViewRenderer` | refuses `orReplace()`, `WITH CHECK OPTION`, and DROP VIEW's `CASCADE` and `RESTRICT` |
 
-`SqliteDialect` also overrides `quoteValue()` and `columnType()`. Three default renderers keep the
-step it changes in a protected method of its own: `SetRenderer::renderOperand()`,
-`InsertRenderer::renderSource()` and `ColumnRenderer::renderDefault()`.
+`SqliteDialect` also overrides `quoteValue()` and `columnType()`. Three default renderers keep each
+step it changes in a protected method of its own: `SetRenderer::renderOperand()` and
+`renderRunningResult()`, `InsertRenderer::renderSource()` and `ColumnRenderer::renderDefault()`.
 
 [↑ Back to top](#)
 

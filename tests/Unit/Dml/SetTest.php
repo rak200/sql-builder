@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dml;
 
+use Closure;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -73,7 +74,58 @@ final class SetTest extends TestCase
 
         $sql = (string) Set::create($a)->union($b)->except($c)->intersect($d);
 
-        $this->assertSame("({$a}) UNION ({$b}) EXCEPT ({$c}) INTERSECT ({$d})", $sql);
+        $this->assertSame("(({$a}) UNION ({$b}) EXCEPT ({$c})) INTERSECT ({$d})", $sql);
+    }
+
+    /**
+     * The running result goes in parentheses before an INTERSECT that follows a UNION or an EXCEPT, the
+     * one place the standard's precedence would reorder the chain, and nowhere else (#120).
+     *
+     * @param Closure(): Set $chain
+     */
+    #[DataProvider('chainProvider')]
+    public function testAChainIsEvaluatedLeftToRight(Closure $chain, string $sql): void
+    {
+        $this->assertSame($sql, (string) $chain());
+    }
+
+    /**
+     * Chains, and the SQL each renders as.
+     *
+     * @return array<string, array{Closure(): Set, string}>
+     */
+    public static function chainProvider(): array
+    {
+        return [
+            'INTERSECT after UNION' => [
+                static fn (): Set => Set::create(self::ids('a'))->union(self::ids('b'))->intersect(self::ids('c')),
+                '((SELECT `id` FROM `a`) UNION (SELECT `id` FROM `b`)) INTERSECT (SELECT `id` FROM `c`)',
+            ],
+            'INTERSECT after UNION ALL' => [
+                static fn (): Set => Set::create(self::ids('a'))->union(self::ids('b'), all: true)->intersect(self::ids('c')),
+                '((SELECT `id` FROM `a`) UNION ALL (SELECT `id` FROM `b`)) INTERSECT (SELECT `id` FROM `c`)',
+            ],
+            'INTERSECT after EXCEPT' => [
+                static fn (): Set => Set::create(self::ids('a'))->except(self::ids('b'))->intersect(self::ids('c')),
+                '((SELECT `id` FROM `a`) EXCEPT (SELECT `id` FROM `b`)) INTERSECT (SELECT `id` FROM `c`)',
+            ],
+            'INTERSECT after INTERSECT' => [
+                static fn (): Set => Set::create(self::ids('a'))->intersect(self::ids('b'))->intersect(self::ids('c')),
+                '(SELECT `id` FROM `a`) INTERSECT (SELECT `id` FROM `b`) INTERSECT (SELECT `id` FROM `c`)',
+            ],
+            'UNION after INTERSECT' => [
+                static fn (): Set => Set::create(self::ids('a'))->intersect(self::ids('b'))->union(self::ids('c')),
+                '(SELECT `id` FROM `a`) INTERSECT (SELECT `id` FROM `b`) UNION (SELECT `id` FROM `c`)',
+            ],
+            'two INTERSECTs after a UNION' => [
+                static fn (): Set => Set::create(self::ids('a'))->union(self::ids('b'))->intersect(self::ids('c'))->intersect(self::ids('d')),
+                '((SELECT `id` FROM `a`) UNION (SELECT `id` FROM `b`)) INTERSECT (SELECT `id` FROM `c`) INTERSECT (SELECT `id` FROM `d`)',
+            ],
+            'an INTERSECT after each UNION' => [
+                static fn (): Set => Set::create(self::ids('a'))->union(self::ids('b'))->intersect(self::ids('c'))->union(self::ids('d'))->intersect(self::ids('e')),
+                '(((SELECT `id` FROM `a`) UNION (SELECT `id` FROM `b`)) INTERSECT (SELECT `id` FROM `c`) UNION (SELECT `id` FROM `d`)) INTERSECT (SELECT `id` FROM `e`)',
+            ],
+        ];
     }
 
     public function testOrderByLimitOffsetApplyToCombinedResult(): void
@@ -158,6 +210,7 @@ final class SetTest extends TestCase
         return [
             'renderOperations' => ['renderOperations', [$set], '(SELECT `id` FROM `a`) UNION (SELECT `id` FROM `b`)'],
             'renderOperand' => ['renderOperand', [Select::create()->select('id')->from('a')->limit(1)], '(SELECT `id` FROM `a` LIMIT 1)'],
+            'renderRunningResult' => ['renderRunningResult', ['(SELECT 1) UNION (SELECT 2)'], '((SELECT 1) UNION (SELECT 2))'],
             'renderOrderBy' => ['renderOrderBy', [$set], ' ORDER BY `id` ASC'],
             'renderLimitOffset' => ['renderLimitOffset', [$set], ' LIMIT 3 OFFSET 1'],
         ];
@@ -181,6 +234,11 @@ final class SetTest extends TestCase
     }
 
     private function selectFrom(string $table): Select
+    {
+        return Select::create()->select('id')->from($table);
+    }
+
+    private static function ids(string $table): Select
     {
         return Select::create()->select('id')->from($table);
     }
