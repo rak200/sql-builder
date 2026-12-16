@@ -437,8 +437,77 @@ final class DefaultDialectTest extends TestCase
         $this->assertSame('CUSTOM', new DefaultDialect()->renderExpression($custom));
     }
 
-    public function testQuoteValueRendersAFloat(): void
+    /**
+     * A float keeps a decimal point or an exponent, so no engine reads it as an integer, and every digit
+     * it needs to read back as itself (#121).
+     */
+    #[DataProvider('floatProvider')]
+    public function testQuoteValueRendersAFloatThatReadsBackAsItself(float $value, string $literal): void
     {
-        $this->assertSame('1.5', new DefaultDialect()->quoteValue(1.5));
+        $this->assertSame($literal, new DefaultDialect()->quoteValue($value));
+        $this->assertSame($value, (float) $literal);
+    }
+
+    /**
+     * Floats, and the literal each one renders as.
+     *
+     * @return iterable<string, array{float, string}>
+     */
+    public static function floatProvider(): iterable
+    {
+        yield 'a fraction' => [1.5, '1.5'];
+
+        yield 'a whole number' => [2.0, '2.0'];
+
+        yield 'a negative whole number' => [-3.0, '-3.0'];
+
+        yield 'negative zero' => [-0.0, '-0.0'];
+
+        yield 'a sum that 0.3 does not read back as' => [0.1 + 0.2, '0.30000000000000004'];
+
+        yield 'seventeen significant digits' => [123456789012345678.0, '1.2345678901234568E+17'];
+
+        yield 'a large exponent' => [1e20, '1.0E+20'];
+
+        yield 'a small exponent' => [1.5e-7, '1.5E-7'];
+    }
+
+    /** The precision settings shorten a string cast and var_export(), and the literal neither. */
+    public function testQuoteValueRendersAFloatWhateverThePrecisionSettings(): void
+    {
+        $precision = (string) ini_get('precision');
+        $serializePrecision = (string) ini_get('serialize_precision');
+        ini_set('precision', '5');
+        ini_set('serialize_precision', '5');
+
+        try {
+            $this->assertSame('0.30000000000000004', new DefaultDialect()->quoteValue(0.1 + 0.2));
+        } finally {
+            ini_set('precision', $precision);
+            ini_set('serialize_precision', $serializePrecision);
+        }
+    }
+
+    #[DataProvider('nonFiniteProvider')]
+    public function testQuoteValueRefusesANonFiniteFloat(float $value, string $message): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        new DefaultDialect()->quoteValue($value);
+    }
+
+    /**
+     * The floats no engine reads as a literal.
+     *
+     * @return iterable<string, array{float, string}>
+     */
+    public static function nonFiniteProvider(): iterable
+    {
+        yield 'infinity' => [INF, 'Cannot quote INF: a float literal must be finite.'];
+
+        yield 'negative infinity' => [-INF, 'Cannot quote -INF: a float literal must be finite.'];
+
+        yield 'not a number' => [NAN, 'Cannot quote NAN: a float literal must be finite.'];
     }
 }

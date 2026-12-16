@@ -60,6 +60,7 @@ Select::create()->select(...Column::fromArray(['id', 'u.name' => 'user_name']))-
 
 ```php
 Expr::val(42);          // 42
+Expr::val(2.0);         // 2.0
 Expr::val('hello');     // 'hello'
 Expr::val(null);        // NULL
 Expr::val(true);        // TRUE
@@ -67,7 +68,7 @@ Expr::raw('NOW()');     // NOW()                  (passes through verbatim, no q
 Expr::raw('CURRENT_TIMESTAMP - INTERVAL 1 DAY');
 ```
 
-`val()` runs the value through the dialect's `quoteValue()` — string escaping differs between MariaDB (backslash-escapes) and Postgres and SQLite (standard-conforming), and SQLite writes a boolean as `1` or `0`. `raw()` is the escape hatch when no factory exists for what you need.
+`val()` runs the value through the dialect's `quoteValue()` — string escaping differs between MariaDB (backslash-escapes) and Postgres and SQLite (standard-conforming), and SQLite writes a boolean as `1` or `0`. A float keeps a decimal point or an exponent, so `7 / 2.0` divides as decimals on every engine, and every digit it needs to read back as itself: `0.1 + 0.2` renders as `0.30000000000000004`. `INF` and `NAN` are refused. `raw()` is the escape hatch when no factory exists for what you need.
 
 > ⚠️ **Never interpolate user input into `raw()`** — that's a SQL injection vulnerability. Use [parameters](#prepared-statement-parameters) instead.
 

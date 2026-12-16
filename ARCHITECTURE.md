@@ -93,6 +93,12 @@ casting it to a string either fails or produces a literal that means something e
 `'Array'`. **A bound value is refused when it is an array**, for the same reason: no placeholder
 carries a list, and PDO would bind the string `Array`.
 
+**An inlined float keeps a decimal point or an exponent, and every digit it needs to read back as
+itself.** PHP's string cast drops a zero fraction, so `2.0` became `2`, which PostgreSQL and SQLite
+then divide by as an integer; it also stops at the `precision` setting's 14 digits, which writes
+`0.1 + 0.2` as `0.3`. The literal is the shortest that reads back as the same double, which reads
+neither setting nor the locale. INF and NAN have no literal that every engine reads, and are refused.
+
 ## A value predicate's second operand is a value
 
 **`Expr::binary()` reads a plain string on either side as a column, and the value predicates,
