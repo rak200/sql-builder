@@ -67,7 +67,7 @@ Expr::raw('NOW()');     // NOW()                  (passes through verbatim, no q
 Expr::raw('CURRENT_TIMESTAMP - INTERVAL 1 DAY');
 ```
 
-`val()` runs the value through the dialect's `quoteValue()` — string escaping differs between MariaDB (backslash-escapes) and Postgres (standard-conforming). `raw()` is the escape hatch when no factory exists for what you need.
+`val()` runs the value through the dialect's `quoteValue()` — string escaping differs between MariaDB (backslash-escapes) and Postgres and SQLite (standard-conforming), and SQLite writes a boolean as `1` or `0`. `raw()` is the escape hatch when no factory exists for what you need.
 
 > ⚠️ **Never interpolate user input into `raw()`** — that's a SQL injection vulnerability. Use [parameters](#prepared-statement-parameters) instead.
 
@@ -84,7 +84,7 @@ Expr::binary('status', Binary::Ne, Expr::val('banned'));  // (`status` <> 'banne
 Expr::binary('email', Binary::Like, Expr::val('%@example.com')); // (`email` LIKE '%@example.com')
 
 // Null-safe comparisons (IS [NOT] DISTINCT FROM on Postgres/default,
-// <=> / NOT (<=>) on MariaDB)
+// <=> / NOT (<=>) on MariaDB, IS / IS NOT on SQLite)
 Expr::binary('a', Binary::NullSafeEq, null);                // (`a` IS NOT DISTINCT FROM NULL)
 
 // Arithmetic with the dedicated Math operator
@@ -103,7 +103,7 @@ Three operators shape their right operand, inline and under `prepare()` alike:
 
 A plain string on the right is still a column here. The [value predicates](#value-predicates) take a value instead.
 
-`Regexp` renders `REGEXP` on MariaDB and the default dialect, and `~` on PostgreSQL, which has no `REGEXP`. The match is not the same everywhere: `~` is case-sensitive, MariaDB's `REGEXP` follows the collation, which is case-insensitive by default, and SQLite runs `REGEXP` only where the application registers a `regexp()` function.
+`Regexp` renders `REGEXP` on MariaDB, SQLite and the default dialect, and `~` on PostgreSQL, which has no `REGEXP`. The match is not the same everywhere: `~` is case-sensitive, MariaDB's `REGEXP` follows the collation, which is case-insensitive by default, and SQLite runs `REGEXP` only where the application registers a `regexp()` function.
 
 [↑ Back to top](#)
 
@@ -142,7 +142,7 @@ Expr::not($a);           // NOT (a)
 
 `and()` / `or()` are left-associative and accept any number of operands. Anything implementing `ExpressionInterface` works.
 
-`not()` is one case of `Expr::unary()`, which applies any `Unary` operator (`Rak200\SqlBuilder\Common\Enum\Operator\Unary`) to one operand and returns an `Expression\Unary`. The cases are `Not`, `Exists`, `All`, `Any`, `Some`, `Minus`, `Plus`, `BitwiseNot` and `Distinct`.
+`not()` is one case of `Expr::unary()`, which applies any `Unary` operator (`Rak200\SqlBuilder\Common\Enum\Operator\Unary`) to one operand and returns an `Expression\Unary`. The cases are `Not`, `Exists`, `All`, `Any`, `Some`, `Minus`, `Plus`, `BitwiseNot` and `Distinct`. The SQLite dialect refuses `All`, `Any` and `Some`, which SQLite has no form of: compare with a subquery that selects a `MIN()` or a `MAX()` instead.
 
 ```php
 Expr::unary(Unary::Minus, Expr::ref('balance'));   // - (`balance`)
@@ -269,7 +269,7 @@ Expr::groupingSets(['region', 'product'], ['region'], []);
 // GROUPING SETS ((`region`, `product`), (`region`), ())
 ```
 
-All three return an `Expression\Grouping`, whose `GroupingMode` (`Rollup`, `Cube` or `Sets`) names the extension. The MariaDB dialects render only a `ROLLUP` that is the whole `GROUP BY`, as `WITH ROLLUP`, and refuse the rest ([Dialects](dialects.md#vendor-specific-feature-gates)). The `[]` in `groupingSets()` emits the grand-total grouping `()`. Use them inside `Select::groupBy()`:
+All three return an `Expression\Grouping`, whose `GroupingMode` (`Rollup`, `Cube` or `Sets`) names the extension. The MariaDB dialects render only a `ROLLUP` that is the whole `GROUP BY`, as `WITH ROLLUP`, and refuse the rest, and the SQLite dialect refuses all three ([Dialects](dialects.md#vendor-specific-feature-gates)). The `[]` in `groupingSets()` emits the grand-total grouping `()`. Use them inside `Select::groupBy()`:
 
 ```php
 Select::create()
@@ -282,16 +282,17 @@ Select::create()
 
 ## UUID wrappers
 
-UUIDs need transformation on engines that store them differently (PostgreSQL has native `UUID`, MariaDB simulates with `BINARY(16)`). Two wrappers handle the round trip transparently:
+UUIDs need transformation on engines that store them differently (PostgreSQL has native `UUID`, MariaDB simulates with `BINARY(16)`, SQLite keeps the text). Two wrappers handle the round trip transparently:
 
 ```php
 // Value-side: marks a value as destined for a UUID column.
-// Postgres adds `::uuid` cast on literals; MariaDB converts with UNHEX(REPLACE(..., '-', '')).
+// Postgres adds `::uuid` cast on literals; MariaDB converts with UNHEX(REPLACE(..., '-', ''));
+// SQLite: pass-through.
 Expr::uuid('aaaa-bbbb-cccc-dddd');
 Expr::uuid(Expr::param('id'));   // also recurses through parameter placeholders
 
 // Column-side: marks a column projection as UUID-typed.
-// Postgres: pass-through. MariaDB: decodes with HEX() and restores the hyphens,
+// Postgres, SQLite: pass-through. MariaDB: decodes with HEX() and restores the hyphens,
 // putting the alias, or the column's own name, after the call so the projected
 // column name stays intact.
 Expr::uuidColumn('id');

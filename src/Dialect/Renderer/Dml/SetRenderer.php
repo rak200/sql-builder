@@ -7,6 +7,7 @@ namespace Rak200\SqlBuilder\Dialect\Renderer\Dml;
 use InvalidArgumentException;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
+use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 
 /**
@@ -39,11 +40,17 @@ class SetRenderer implements ComponentRenderer
         $sql = '';
 
         foreach ($component->operations as $index => $operation) {
-            $query = '(' . $this->dialect->renderSelect($operation['query']) . ')';
+            $query = $this->renderOperand($operation['query']);
             $sql .= $index === 0 ? $query : ' ' . $operation['type'] . ' ' . $query;
         }
 
         return $sql;
+    }
+
+    /** One operand, in parentheses, which keep its own ORDER BY and LIMIT apart from the set's. */
+    protected function renderOperand(Select $query): string
+    {
+        return '(' . $this->dialect->renderSelect($query) . ')';
     }
 
     protected function renderOrderBy(Set $component): string

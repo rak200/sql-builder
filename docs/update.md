@@ -74,7 +74,7 @@ Update::create()
 // UPDATE `users` AS `u` SET `name` = `a`.`new_name` FROM `audit` AS `a` WHERE ...
 ```
 
-`from()` may be called multiple times for additional reference tables. On `MariaDbDialect` (base) the FROM clause is rejected with `UnsupportedFeatureException`.
+`from()` may be called multiple times for additional reference tables. On `MariaDbDialect` (base) the FROM clause is rejected with `UnsupportedFeatureException`. SQLite takes it from 3.33.
 
 [↑ Back to top](#)
 
@@ -90,7 +90,7 @@ Update::create()
 // UPDATE `users` SET `processed` = 1 WHERE ... ORDER BY `priority` DESC LIMIT 100
 ```
 
-Supported on MariaDB. PostgreSQL's UPDATE has neither clause, and its dialects refuse both.
+Supported on MariaDB. PostgreSQL's UPDATE has neither clause, and its dialects refuse both. SQLite has them only in a build compiled with `SQLITE_ENABLE_UPDATE_DELETE_LIMIT`, so its dialect refuses both as well.
 
 [↑ Back to top](#)
 

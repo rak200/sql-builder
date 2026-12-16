@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\Renderer\Ddl;
 
+use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
@@ -28,7 +29,7 @@ class ColumnRenderer implements ComponentRenderer
         $sql .= $this->renderNullability($component);
 
         if ($component->default !== null) {
-            $sql .= ' DEFAULT ' . $this->dialect->renderExpression($component->default);
+            $sql .= ' DEFAULT ' . $this->renderDefault($component->default);
         }
 
         if ($component->autoIncrement) {
@@ -62,6 +63,12 @@ class ColumnRenderer implements ComponentRenderer
     protected function renderNullability(Column $component): string
     {
         return $component->nullable ? ' NULL' : ' NOT NULL';
+    }
+
+    /** The value after `DEFAULT`, rendered as any other expression. */
+    protected function renderDefault(ExpressionInterface $default): string
+    {
+        return $this->dialect->renderExpression($default);
     }
 
     /** MySQL's `AUTO_INCREMENT`, which the default dialect and MariaDB take. */

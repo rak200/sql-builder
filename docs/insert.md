@@ -4,6 +4,7 @@
 
 ```php
 use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
 ```
@@ -73,7 +74,7 @@ Insert::create()
 
 ## Portable upsert — `onConflict()`
 
-The cross-dialect upsert clause: the same call site renders `ON CONFLICT … DO UPDATE` on PostgreSQL and the default dialect, and is translated to `ON DUPLICATE KEY UPDATE` on MariaDB. The clause translates, but a reference to the incoming row does not. PostgreSQL and SQLite write it `EXCLUDED.email`, MariaDB writes it `VALUES(email)` and reads `EXCLUDED` as an unknown column, and a raw fragment renders as written, so it is chosen per dialect:
+The cross-dialect upsert clause: the same call site renders `ON CONFLICT … DO UPDATE` on PostgreSQL, SQLite and the default dialect, and is translated to `ON DUPLICATE KEY UPDATE` on MariaDB. The clause translates, but a reference to the incoming row does not. PostgreSQL and SQLite write it `EXCLUDED.email`, MariaDB writes it `VALUES(email)` and reads `EXCLUDED` as an unknown column, and a raw fragment renders as written, so it is chosen per dialect:
 
 ```php
 $incoming = $dialect instanceof MariaDbDialect ? 'VALUES(email)' : 'EXCLUDED.email';
@@ -94,6 +95,20 @@ Insert::create()
 
 `onConflict()` accepts a string (single column) or array (composite). Pass `[]` to omit the target list. `DO NOTHING` then covers any conflict on every engine. `DO UPDATE` needs a target on PostgreSQL, whose dialects refuse it without one; SQLite accepts a targetless `DO UPDATE` from 3.35, and MariaDB ignores the target, since `ON DUPLICATE KEY UPDATE` names none.
 
+On SQLite, an `INSERT … SELECT` with an upsert clause needs a `WHERE` in the SELECT, or SQLite reads the `ON` of `ON CONFLICT` as a join's. The SQLite dialect adds `WHERE TRUE` to a SELECT that has none:
+
+```php
+Insert::create()
+    ->into('users')
+    ->columns('id', 'email')
+    ->select(Select::create()->select('id', 'email')->from('staging_users'))
+    ->onConflict('id')
+    ->doUpdate(['email' => Expr::raw('EXCLUDED.email')])
+    ->toSql(new SqliteDialect());
+// INSERT INTO `users` (`id`, `email`) SELECT `id`, `email` FROM `staging_users` WHERE TRUE
+//   ON CONFLICT (`id`) DO UPDATE SET `email` = EXCLUDED.email
+```
+
 ### `DO NOTHING`
 
 ```php
@@ -106,7 +121,7 @@ Insert::create()
 // MariaDB:  UnsupportedFeatureException — use INSERT IGNORE manually
 ```
 
-### `WHERE` filter on the conflict action (Postgres-only)
+### `WHERE` filter on the conflict action
 
 ```php
 Insert::create()
@@ -115,8 +130,8 @@ Insert::create()
     ->onConflict('id')
     ->doUpdate(['last_login' => Expr::raw('EXCLUDED.last_login')])
     ->onConflictWhere(Expr::raw('users.last_login < EXCLUDED.last_login'));
-// Postgres: ... ON CONFLICT (`id`) DO UPDATE SET ... WHERE users.last_login < ...
-// MariaDB:  UnsupportedFeatureException
+// Postgres, SQLite: ... ON CONFLICT (`id`) DO UPDATE SET ... WHERE users.last_login < ...
+// MariaDB:          UnsupportedFeatureException
 ```
 
 [↑ Back to top](#)
@@ -131,7 +146,7 @@ Insert::create()
     ->columns('id', 'email')
     ->values(1, 'a@example.com')
     ->onDuplicateKeyUpdate('email', Expr::raw('VALUES(email)'));
-// ... ON DUPLICATE KEY UPDATE `email` = VALUES(email)   (rejected on Postgres)
+// ... ON DUPLICATE KEY UPDATE `email` = VALUES(email)   (rejected on Postgres and SQLite)
 ```
 
 Mixing `onConflict()` and `onDuplicateKeyUpdate()` on the same statement throws — pick one.
@@ -140,7 +155,7 @@ Mixing `onConflict()` and `onDuplicateKeyUpdate()` on the same statement throws 
 
 ## RETURNING
 
-Supported on PostgreSQL, MariaDB ≥ 10.5, and SQLite ≥ 3.35.
+Supported on PostgreSQL, MariaDB ≥ 10.5, and SQLite ≥ 3.35, which rejects a qualified `t.*` there.
 
 ```php
 Insert::create()

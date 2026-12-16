@@ -31,7 +31,7 @@ same DSN that PDO connects with.
 **Every renderable component has a renderer class of its own.** `DefaultDialect` composes them
 through one protected accessor each, and a dialect for another engine overrides only the accessors
 whose component renders differently there. [`docs/renderers.md`](docs/renderers.md) lists the ones
-MariaDB and PostgreSQL swap.
+MariaDB, PostgreSQL and SQLite swap.
 
 **A renderer renders nested parts through its dialect, never through another renderer**, and
 `renderExpression()` sends any expression to its renderer by type. A statement therefore renders in
@@ -46,6 +46,9 @@ overrides. The default dialect's `__clone()` drops its cached renderers for the 
   it. PostgreSQL refuses `ON DUPLICATE KEY UPDATE`, and MariaDB refuses MERGE.
 - **It changes a primitive.** Quoting belongs to the dialect, not to a renderer: `quoteIdentifier()`
   and `quoteValue()` are overridden on the dialect, and every renderer that calls them follows.
+  SQLite's dialect keeps the default's backticks, though SQLite reads the standard double quotes:
+  SQLite takes a double-quoted name that matches no column for a string, so a misspelled column
+  would compare as a constant instead of failing.
 - **It simulates.** MariaDB has no schema namespace inside a database, because `SCHEMA` there is a
   `DATABASE`. Its dialect flattens `schema.table` to `schema_table` through `resolveTableName()` and
   `resolveColumnReference()`, and refuses the schema DDL that would create, drop or rename a
@@ -56,7 +59,9 @@ overrides. The default dialect's `__clone()` drops its cached renderers for the 
 **A version is a dialect too.** `MariaDb105Dialect` accepts `RETURNING` through renderers of its
 own, and `Postgres15Dialect` accepts MERGE and `NULLS [NOT] DISTINCT` by putting back the default
 renderers its parent swapped out. `fromDsn()` reads the version from the DSN's query string, and it
-falls back to the closest dialect rather than refusing a DSN it does not recognise.
+falls back to the closest dialect rather than refusing a DSN it does not recognise. `SqliteDialect`
+reads no version: it renders for SQLite 3.39 and later, and an older SQLite rejects what it lacks
+with an error of its own rather than running something else.
 
 ## Prepared statements bind through a clone
 
@@ -77,7 +82,7 @@ has the table.
 
 **A table renders as a single statement, its indexes included.** Inside `CREATE TABLE` and
 `ALTER TABLE ... ADD`, an index is `[UNIQUE] INDEX name (columns)`, which MariaDB accepts.
-PostgreSQL has no such syntax, so its dialect refuses an index there and points at
+PostgreSQL and SQLite have no such syntax, so their dialects refuse an index there and point at
 `Index::create()`, which renders the index as a statement of its own.
 
 ## A value is quoted or refused

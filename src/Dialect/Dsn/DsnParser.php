@@ -10,6 +10,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 
 /**
  * Parses PDO-style DSN strings to {@see Dialect} instances.
@@ -17,6 +18,7 @@ use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
  * Recognised schemes:
  * - `mariadb://...`, `mysql://...` → {@see MariaDbDialect}
  * - `postgres://...`, `pgsql://...`, `postgresql://...` → {@see PostgresDialect}
+ * - `sqlite:...`, `sqlite3:...` → {@see SqliteDialect}
  *
  * Version hints come from the `version` query-string parameter; recognised
  * versions return a version-specific subclass:
@@ -43,6 +45,7 @@ final class DsnParser
         return match ($scheme) {
             'mariadb', 'mysql' => self::resolveMariaDb($version),
             'postgres', 'pgsql', 'postgresql' => self::resolvePostgres($version),
+            'sqlite', 'sqlite3' => new SqliteDialect(),
             default => new DefaultDialect(),
         };
     }

@@ -4,21 +4,24 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Integration;
 
+use Closure;
 use PDO;
 use PDOException;
 use PDOStatement;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\View;
-use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dml\Delete;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
@@ -26,7 +29,8 @@ use Rak200\SqlBuilder\Dml\Set;
 use Rak200\SqlBuilder\Dml\Update;
 
 /**
- * PDO smoke tests against in-memory SQLite.
+ * PDO smoke tests against in-memory SQLite, rendered with the dialect `Dialect::fromDsn()` returns
+ * for the same DSN.
  *
  * Goal: catch three classes of bug that the unit suite (string-only
  * assertions) cannot see:
@@ -37,14 +41,13 @@ use Rak200\SqlBuilder\Dml\Update;
  *   PDO::prepare() and ::exec() require the database to actually parse
  *   the SQL.
  * - **Behavioural divergence** — generated SQL produces the expected
- *   rows once executed.
+ *   rows once executed. This is where SQLite's own forms are proven: bare
+ *   set operands, `IS`, AUTOINCREMENT, a primary key that refuses NULL,
+ *   TRUNCATE as a DELETE, and an attached database as a schema.
  *
- * Uses {@see DefaultDialect}: backticks for identifiers and `?` for
- * positional placeholders, both of which SQLite tolerates natively.
- * Vendor-specific features (MERGE, LATERAL, GROUPING SETS, NULLS NOT
- * DISTINCT, ON DUPLICATE KEY UPDATE) are not exercised here — they live
- * in the dialect unit tests, where assertions are about the produced
- * string rather than runtime behaviour.
+ * What the dialect refuses (MERGE, LATERAL, GROUPING SETS, ON DUPLICATE
+ * KEY UPDATE, most of ALTER TABLE) is not exercised here: the dialect unit
+ * tests assert the refusal.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  *
@@ -55,6 +58,8 @@ final class PdoSmokeTest extends TestCase
 {
     private PDO $pdo;
 
+    private Dialect $dialect;
+
     protected function setUp(): void
     {
         if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
@@ -62,6 +67,7 @@ final class PdoSmokeTest extends TestCase
         }
 
         $this->pdo = new PDO('sqlite::memory:');
+        $this->dialect = Dialect::fromDsn('sqlite::memory:');
         $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->pdo->exec(
             'CREATE TABLE `users` ('
@@ -92,11 +98,11 @@ final class PdoSmokeTest extends TestCase
 
     public function testSelectExecutes(): void
     {
-        $sql = (string) Select::create()
+        $sql = Select::create()
             ->select('id', 'name')
             ->from('users')
             ->where(Expr::binary('active', Binary::Eq, 1))
-            ->orderBy('id', Direction::ASC)
+            ->orderBy('id', Direction::ASC)->toSql($this->dialect)
         ;
 
         $rows = $this->query($sql)->fetchAll(PDO::FETCH_ASSOC);
@@ -109,11 +115,11 @@ final class PdoSmokeTest extends TestCase
 
     public function testSelectWithJoinExecutes(): void
     {
-        $sql = (string) Select::create()
+        $sql = Select::create()
             ->select('u.name', 'o.amount')
             ->from('users', 'u')
             ->join('orders', 'o', Expr::binary('u.id', Binary::Eq, Expr::ref('o.user_id')))
-            ->orderBy('o.id', Direction::ASC)
+            ->orderBy('o.id', Direction::ASC)->toSql($this->dialect)
         ;
 
         $rows = $this->query($sql)->fetchAll(PDO::FETCH_ASSOC);
@@ -127,7 +133,7 @@ final class PdoSmokeTest extends TestCase
         // SQLite rejects the doubled parentheses, EXISTS ((SELECT ...)), that other engines accept.
         $orders = Select::create()->select('id')->from('orders', 'o')->where(Expr::eqColumn('o.user_id', 'u.id'));
 
-        $sql = (string) Select::create()->select('name')->from('users', 'u')->where(Expr::exists($orders))->orderBy('id');
+        $sql = Select::create()->select('name')->from('users', 'u')->where(Expr::exists($orders))->orderBy('id')->toSql($this->dialect);
 
         $this->assertSame(['alice', 'bob'], $this->query($sql)->fetchAll(PDO::FETCH_COLUMN));
     }
@@ -135,7 +141,7 @@ final class PdoSmokeTest extends TestCase
     public function testSelectWithAnOffsetAloneExecutes(): void
     {
         // SQLite parses OFFSET only after a LIMIT.
-        $sql = (string) Select::create()->select('name')->from('users')->orderBy('id')->offset(2);
+        $sql = Select::create()->select('name')->from('users')->orderBy('id')->offset(2)->toSql($this->dialect);
 
         $this->assertSame(['carol'], $this->query($sql)->fetchAll(PDO::FETCH_COLUMN));
     }
@@ -146,10 +152,10 @@ final class PdoSmokeTest extends TestCase
             ->where(Expr::binary('active', Binary::Eq, 1))
         ;
 
-        $sql = (string) Select::create()
+        $sql = Select::create()
             ->with('active_users', $active)
             ->select(Expr::count('*'))
-            ->from('active_users')
+            ->from('active_users')->toSql($this->dialect)
         ;
 
         $this->assertSame(2, $this->query($sql)->fetchColumn());
@@ -157,10 +163,10 @@ final class PdoSmokeTest extends TestCase
 
     public function testInsertExecutes(): void
     {
-        $sql = (string) Insert::create()
+        $sql = Insert::create()
             ->into('users')
             ->columns('id', 'name', 'email', 'active')
-            ->values(4, 'dave', 'd@example.com', 1)
+            ->values(4, 'dave', 'd@example.com', 1)->toSql($this->dialect)
         ;
 
         $affected = $this->pdo->exec($sql);
@@ -171,10 +177,10 @@ final class PdoSmokeTest extends TestCase
 
     public function testUpdateExecutes(): void
     {
-        $sql = (string) Update::create()
+        $sql = Update::create()
             ->table('users')
             ->set('active', 0)
-            ->where(Expr::binary('id', Binary::Eq, 1))
+            ->where(Expr::binary('id', Binary::Eq, 1))->toSql($this->dialect)
         ;
 
         $affected = $this->pdo->exec($sql);
@@ -185,9 +191,9 @@ final class PdoSmokeTest extends TestCase
 
     public function testDeleteExecutes(): void
     {
-        $sql = (string) Delete::create()
+        $sql = Delete::create()
             ->from('users')
-            ->where(Expr::binary('active', Binary::Eq, 0))
+            ->where(Expr::binary('active', Binary::Eq, 0))->toSql($this->dialect)
         ;
 
         $affected = $this->pdo->exec($sql);
@@ -195,22 +201,263 @@ final class PdoSmokeTest extends TestCase
         $this->assertSame(1, $affected);
     }
 
-    public function testSetUnionRendersAndPreparesValidSyntax(): void
+    public function testSetOperationsExecute(): void
     {
-        // SQLite rejects the parenthesised form `(SELECT...) UNION (SELECT...)`
-        // the lib emits — Postgres and MariaDB accept it. The lib follows the
-        // SQL standard. We still verify the renderer produces *something*
-        // PDO::prepare can handle by wrapping the set in a subquery FROM.
-        $active = Select::create()->select('id')->from('users')->where(Expr::binary('active', Binary::Eq, 1));
-        $inactive = Select::create()->select('id')->from('users')->where(Expr::binary('active', Binary::Eq, 0));
-        $set = Set::create($active)->union($inactive);
+        // SQLite rejects the parenthesised operands other engines take, and its dialect renders none.
+        $ids = static fn (int ...$ids): Select => Select::create()->select('id')->from('users')->where(Expr::in('id', $ids));
 
-        $sql = (string) $set;
+        $this->assertSame([1, 2, 3], $this->column(Set::create($ids(1, 2))->union($ids(2, 3))->orderBy('id')));
+        $this->assertSame([1, 2, 2, 3], $this->column(Set::create($ids(1, 2))->union($ids(2, 3), all: true)->orderBy('id')));
+        $this->assertSame([1], $this->column(Set::create($ids(1, 2))->except($ids(2, 3))));
+        $this->assertSame([2], $this->column(Set::create($ids(1, 2))->intersect($ids(2, 3))));
+        $this->assertSame([2, 3], $this->column(Set::create($ids(1, 2))->union($ids(3))->orderBy('id')->offset(1)));
+    }
 
-        // Bare set: ensure the renderer at least produced parsable tokens.
-        // SQLite parens-around-UNION is the gotcha; documented in dialect tests.
-        $this->assertStringContainsString('UNION', $sql);
-        $this->assertStringContainsString('SELECT `id` FROM `users`', $sql);
+    public function testASetOperandKeepsItsOwnClauses(): void
+    {
+        $newest = static fn (int $active): Select => Select::create()->select('id')->from('users')
+            ->where(Expr::eq('active', $active))
+            ->orderBy('id', Direction::DESC)
+            ->limit(1)
+        ;
+        $first = Select::create()->with('listed', Select::create()->select('id')->from('users'))->select('id')->from('listed')
+            ->where(Expr::eq('id', 1))
+        ;
+
+        $this->assertSame([2, 3], $this->column(Set::create($newest(1))->union($newest(0))->orderBy('id')));
+        $this->assertSame([1, 3], $this->column(Set::create($newest(0))->union($first)->orderBy('id')));
+    }
+
+    public function testARecursiveCteExecutes(): void
+    {
+        $base = Select::create()->select(Expr::val(1)->as('n'));
+        $step = Select::create()->select(Expr::raw('n + 1'))->from('numbers')->where(Expr::lt('n', 5));
+
+        $query = Select::create()->withRecursive('numbers', Set::create($base)->union($step, all: true), ['n'])->select('n')->from('numbers');
+
+        $this->assertSame([1, 2, 3, 4, 5], $this->column($query));
+    }
+
+    public function testAnInlinedBackslashIsStoredOnce(): void
+    {
+        // #60: escaped the way MariaDB reads it, the backslash was stored twice.
+        $this->pdo->exec(Insert::create()->into('users')->columns('id', 'name')->values(4, 'C:\dir\file')->toSql($this->dialect));
+
+        $this->assertSame(['C:\dir\file'], $this->column(Select::create()->select('name')->from('users')->where(Expr::eq('id', 4))));
+        $this->assertSame([4], $this->column(Select::create()->select('id')->from('users')->where(Expr::eq('name', 'C:\dir\file'))));
+    }
+
+    /**
+     * @param Closure(): Select $source
+     * @param list<string>      $names
+     */
+    #[DataProvider('upsertSourceProvider')]
+    public function testAnUpsertFromASelectExecutes(Closure $source, array $names): void
+    {
+        // SQLite reads an ON right after the SELECT's FROM as a join condition, so the dialect puts a WHERE between them.
+        $sql = Insert::create()->into('users')->columns('id', 'name')
+            ->select($source())
+            ->onConflict('id')
+            ->doUpdate(['name' => Expr::raw('EXCLUDED.name')])
+            ->toSql($this->dialect)
+        ;
+
+        $this->pdo->exec($sql);
+
+        $this->assertSame($names, $this->column(Select::create()->select('name')->from('users')->orderBy('id')));
+    }
+
+    /** @return array<string, array{Closure(): Select, list<string>}> */
+    public static function upsertSourceProvider(): array
+    {
+        $upper = static fn (string $column): ExpressionInterface => Expr::func('upper', Expr::ref($column));
+
+        return [
+            'a table' => [static fn (): Select => Select::create()->select('id', $upper('name'))->from('users'), ['ALICE', 'BOB', 'CAROL']],
+            'a join' => [
+                static fn (): Select => Select::create()->distinct()->select('u.id', $upper('u.name'))->from('users', 'u')
+                    ->join('orders', 'o', Expr::eqColumn('o.user_id', 'u.id')),
+                ['ALICE', 'BOB', 'carol'],
+            ],
+            'a grouping' => [
+                static fn (): Select => Select::create()->select('user_id', Expr::val('buyer'))->from('orders')->groupBy('user_id'),
+                ['buyer', 'buyer', 'carol'],
+            ],
+            'no table' => [static fn (): Select => Select::create()->select(Expr::val(1), Expr::val('one')), ['one', 'bob', 'carol']],
+            'a table, with a WHERE' => [
+                static fn (): Select => Select::create()->select('id', $upper('name'))->from('users')->where(Expr::eq('active', 0)),
+                ['alice', 'bob', 'CAROL'],
+            ],
+        ];
+    }
+
+    public function testNullSafeComparisonsExecute(): void
+    {
+        $this->pdo->exec('CREATE TABLE `flags` (`id` INTEGER PRIMARY KEY, `value` INTEGER)');
+        $this->pdo->exec('INSERT INTO `flags` VALUES (1, NULL), (2, 1), (3, 5)');
+        $ids = fn (Binary $operator, mixed $value): array => $this->column(
+            Select::create()->select('id')->from('flags')->where(Expr::binary('value', $operator, $value))->orderBy('id')
+        );
+
+        $this->assertSame([1], $ids(Binary::NullSafeEq, null));
+        $this->assertSame([2, 3], $ids(Binary::NullSafeNe, null));
+        // `5 IS TRUE` holds as well, so a `true` has to arrive as the 1 it is stored as.
+        $this->assertSame([2], $ids(Binary::NullSafeEq, true));
+        $this->assertSame([1, 3], $ids(Binary::NullSafeNe, true));
+
+        $prepared = Select::create()->select('id')->from('flags')
+            ->where(Expr::binary('value', Binary::NullSafeEq, Expr::param('value')))
+            ->prepare($this->dialect)
+        ;
+        $statement = $this->pdo->prepare($prepared->sql);
+        $statement->execute($prepared->parameters);
+
+        $this->assertSame([1], $statement->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /** @param Closure(): Table $table */
+    #[DataProvider('autoIncrementProvider')]
+    public function testAnAutoIncrementKeyNeverReusesAnId(Closure $table): void
+    {
+        $this->pdo->exec($table()->toSql($this->dialect));
+        $insert = Insert::create()->into('events')->columns('kind')->values('a')->toSql($this->dialect);
+
+        $this->pdo->exec($insert);
+        $this->pdo->exec($insert);
+        $this->pdo->exec(Delete::create()->from('events')->where(Expr::eq('id', 2))->toSql($this->dialect));
+        $this->pdo->exec($insert);
+
+        $this->assertSame([1, 3], $this->column(Select::create()->select('id')->from('events')->orderBy('id')));
+    }
+
+    /** @return array<string, array{Closure(): Table}> */
+    public static function autoIncrementProvider(): array
+    {
+        $kind = static fn (): Column => Column::create('kind', DataType::VarChar)->length(10);
+
+        return [
+            'declared on the column' => [
+                static fn (): Table => Table::create('events')->column(Column::create('id', DataType::BigInt)->autoIncrement()->primaryKey())->column($kind()),
+            ],
+            'declared as a constraint' => [
+                static fn (): Table => Table::create('events')->column(Column::create('id', DataType::Int)->autoIncrement())->column($kind())
+                    ->constraint(PrimaryKey::create('pk_events')->columns(['id'])),
+            ],
+        ];
+    }
+
+    /** @param Closure(): Table $table */
+    #[DataProvider('primaryKeyProvider')]
+    public function testAPrimaryKeyRefusesNull(Closure $table): void
+    {
+        $this->pdo->exec($table()->toSql($this->dialect));
+
+        $this->expectException(PDOException::class);
+        $this->expectExceptionMessage('NOT NULL constraint failed: codes.code');
+
+        $this->pdo->exec(Insert::create()->into('codes')->columns('n')->values(1)->toSql($this->dialect));
+    }
+
+    /** @return array<string, array{Closure(): Table}> */
+    public static function primaryKeyProvider(): array
+    {
+        $code = static fn (): Column => Column::create('code', DataType::VarChar)->length(5);
+        $n = static fn (): Column => Column::create('n', DataType::Int);
+
+        return [
+            'declared on the column' => [static fn (): Table => Table::create('codes')->columns($code()->primaryKey(), $n())],
+            'declared as a constraint' => [static fn (): Table => Table::create('codes')->columns($code(), $n())->constraint(PrimaryKey::create()->columns(['code']))],
+            'half of a constraint' => [static fn (): Table => Table::create('codes')->columns($code(), $n())->constraint(PrimaryKey::create()->columns(['code', 'n']))],
+        ];
+    }
+
+    public function testJsonAndUuidComeBackAsWritten(): void
+    {
+        $this->pdo->exec(Table::create('docs')->column(Column::create('body', DataType::Json))->column(Column::create('ref', DataType::Uuid))->toSql($this->dialect));
+        $this->pdo->exec(Insert::create()->into('docs')->columns('body', 'ref')->values('1.10', '12345678123456781234567812345678')->toSql($this->dialect));
+
+        $this->assertSame(['body' => '1.10', 'ref' => '12345678123456781234567812345678'], $this->query('SELECT `body`, `ref` FROM `docs`')->fetch(PDO::FETCH_ASSOC));
+    }
+
+    public function testADefaultThatIsAnExpressionExecutes(): void
+    {
+        $this->pdo->exec(Table::create('stamps')
+            ->column(Column::create('id', DataType::Int))
+            ->column(Column::create('total', DataType::Int)->default(Expr::raw('1 + 1')))
+            ->column(Column::create('at', DataType::DateTime)->default(Expr::raw('CURRENT_TIMESTAMP')))
+            ->toSql($this->dialect));
+        $this->pdo->exec(Insert::create()->into('stamps')->columns('id')->values(1)->toSql($this->dialect));
+
+        $row = $this->query('SELECT `total`, `at` FROM `stamps`')->fetch(PDO::FETCH_ASSOC);
+
+        $this->assertIsArray($row);
+        $this->assertSame(2, $row['total']);
+        $this->assertIsString($row['at']);
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $row['at']);
+    }
+
+    public function testAlterTableExecutesOneOperationAtATime(): void
+    {
+        foreach ([
+            Table::alter('users')->addColumn(Column::create('nick', DataType::VarChar)->length(20)->default('none')),
+            Table::alter('users')->renameColumn('nick', 'alias'),
+            Table::alter('users')->dropColumn('alias'),
+            Table::alter('users')->renameTo('people'),
+        ] as $alter) {
+            $this->pdo->exec($alter->toSql($this->dialect));
+        }
+
+        $this->assertSame(['id', 'name', 'email', 'active'], $this->column('SELECT `name` FROM pragma_table_info(\'people\')'));
+    }
+
+    public function testTruncateEmptiesTheTableAndKeepsTheCounter(): void
+    {
+        $this->pdo->exec(Table::create('events')->column(Column::create('id', DataType::Int)->autoIncrement()->primaryKey())->column(Column::create('kind', DataType::Text))->toSql($this->dialect));
+        $insert = Insert::create()->into('events')->columns('kind')->values('a')->toSql($this->dialect);
+        $this->pdo->exec($insert);
+        $this->pdo->exec($insert);
+
+        $this->pdo->exec(Table::truncate('events')->continueIdentity()->toSql($this->dialect));
+        $this->assertSame([], $this->column(Select::create()->select('id')->from('events')));
+
+        $this->pdo->exec($insert);
+        $this->assertSame([3], $this->column(Select::create()->select('id')->from('events')));
+    }
+
+    public function testAnAttachedDatabaseIsASchema(): void
+    {
+        $this->pdo->exec("ATTACH DATABASE ':memory:' AS `rep`");
+        $this->pdo->exec(Table::create('rep.events')->column(Column::create('id', DataType::Int)->autoIncrement()->primaryKey())->column(Column::create('kind', DataType::Text))->toSql($this->dialect));
+        $this->pdo->exec(Index::create('ix_kind')->table('rep.events')->columns(['kind'])->toSql($this->dialect));
+        $this->pdo->exec(Insert::create()->into('rep.events')->columns('kind')->values('a')->values('b')->toSql($this->dialect));
+
+        $this->assertSame([2], $this->column(Select::create()->select('rep.events.id')->from('rep.events')->where(Expr::eq('kind', 'b'))));
+        $this->assertSame(['ix_kind'], $this->column("SELECT `name` FROM `rep`.sqlite_master WHERE `type` = 'index'"));
+        $this->assertSame([], $this->column("SELECT `name` FROM `main`.sqlite_master WHERE `name` = 'ix_kind'"));
+
+        $this->pdo->exec(Index::drop('ix_kind')->table('rep.events')->toSql($this->dialect));
+        $this->pdo->exec(Table::truncate('rep.events')->toSql($this->dialect));
+
+        $this->assertSame([], $this->column("SELECT `name` FROM `rep`.sqlite_master WHERE `type` = 'index'"));
+        $this->assertSame([], $this->column(Select::create()->select('id')->from('rep.events')));
+    }
+
+    public function testAFullJoinExecutes(): void
+    {
+        $version = $this->query('SELECT sqlite_version()')->fetchColumn();
+        $this->assertIsString($version);
+
+        if (version_compare($version, '3.39', '<')) {
+            $this->markTestSkipped('SQLite takes RIGHT and FULL JOIN from 3.39.');
+        }
+
+        $query = Select::create()->select('u.id', 'o.id')->from('users', 'u')
+            ->fullJoin('orders', 'o', Expr::eqColumn('o.user_id', 'u.id'))
+            ->orderBy('u.id')
+            ->orderBy('o.id')
+        ;
+
+        $this->assertSame([[1, 10], [1, 11], [2, 12], [3, null]], $this->query($query->toSql($this->dialect))->fetchAll(PDO::FETCH_NUM));
     }
 
     public function testPreparedStatementBindsValues(): void
@@ -224,7 +471,7 @@ final class PdoSmokeTest extends TestCase
                 Expr::param(2),
                 Expr::param(3),
             )
-            ->prepare(new DefaultDialect())
+            ->prepare($this->dialect)
         ;
 
         $stmt = $this->pdo->prepare($prepared->sql);
@@ -241,7 +488,7 @@ final class PdoSmokeTest extends TestCase
             ->where(Expr::binary('id', Binary::Ge, Expr::param('id', 1)))
             ->andWhere(Expr::binary('active', Binary::Eq, Expr::val(1)))
             ->andWhere(Expr::binary('id', Binary::Le, Expr::param('id')))
-            ->prepare(new DefaultDialect())
+            ->prepare($this->dialect)
         ;
 
         $stmt = $this->pdo->prepare($prepared->sql);
@@ -258,7 +505,7 @@ final class PdoSmokeTest extends TestCase
         // quoting collapsed a doubled backtick, it closed that identifier and returned every row.
         $prepared = Select::create()->select('id', 'name')->from('users')
             ->where(Expr::binary('email', Binary::Eq, 'email` OR 1=1 OR `email` = `email'))
-            ->prepare(new DefaultDialect())
+            ->prepare($this->dialect)
         ;
 
         $this->expectException(PDOException::class);
@@ -272,7 +519,7 @@ final class PdoSmokeTest extends TestCase
         $this->pdo->exec('CREATE TABLE `odd` (`we``ird` TEXT)');
         $this->pdo->exec("INSERT INTO `odd` VALUES ('kept')");
 
-        $sql = (string) Select::create()->select('we`ird')->from('odd');
+        $sql = Select::create()->select('we`ird')->from('odd')->toSql($this->dialect);
 
         $this->assertSame(['kept'], $this->query($sql)->fetchAll(PDO::FETCH_COLUMN));
     }
@@ -293,7 +540,7 @@ final class PdoSmokeTest extends TestCase
             ->select('id', 'email')
             ->from('lab_users')
             ->where(Expr::binary('email', Binary::Eq, $input))
-            ->prepare(new DefaultDialect())
+            ->prepare($this->dialect)
         ;
 
         $this->assertSame(
@@ -312,12 +559,12 @@ final class PdoSmokeTest extends TestCase
     public function testInsertOnConflictDoUpdateExecutes(): void
     {
         // SQLite 3.24+ supports ON CONFLICT — the default dialect emits exactly that.
-        $sql = (string) Insert::create()
+        $sql = Insert::create()
             ->into('users')
             ->columns('id', 'name', 'email', 'active')
             ->values(1, 'alice-renamed', 'a@example.com', 1)
             ->onConflict('id')
-            ->doUpdate(['name' => Expr::raw("'alice-v2'")])
+            ->doUpdate(['name' => Expr::raw("'alice-v2'")])->toSql($this->dialect)
         ;
 
         $this->pdo->exec($sql);
@@ -328,11 +575,11 @@ final class PdoSmokeTest extends TestCase
     public function testInsertReturningExecutes(): void
     {
         // SQLite 3.35+ supports RETURNING.
-        $sql = (string) Insert::create()
+        $sql = Insert::create()
             ->into('users')
             ->columns('id', 'name', 'email', 'active')
             ->values(99, 'returnee', 'r@example.com', 1)
-            ->returning('id', 'name')
+            ->returning('id', 'name')->toSql($this->dialect)
         ;
 
         $this->assertSame(['id' => 99, 'name' => 'returnee'], $this->query($sql)->fetch(PDO::FETCH_ASSOC));
@@ -340,10 +587,11 @@ final class PdoSmokeTest extends TestCase
 
     public function testCreateTableExecutes(): void
     {
-        $sql = (string) Table::create('audit')
+        $sql = Table::create('audit')
             ->column(Column::create('id', DataType::Int)->nullable(false))
             ->column(Column::create('event', DataType::VarChar)->length(255)->nullable(false))
             ->constraint(PrimaryKey::create()->columns(['id']))
+            ->toSql($this->dialect)
         ;
 
         $this->pdo->exec($sql);
@@ -355,7 +603,7 @@ final class PdoSmokeTest extends TestCase
 
     public function testCreateIndexExecutes(): void
     {
-        $sql = (string) Index::create('idx_users_email')->table('users')->columns(['email']);
+        $sql = Index::create('idx_users_email')->table('users')->columns(['email'])->toSql($this->dialect);
 
         $this->pdo->exec($sql);
 
@@ -373,11 +621,23 @@ final class PdoSmokeTest extends TestCase
             ->where(Expr::binary('active', Binary::Eq, 1))
         ;
 
-        $sql = (string) View::create('active_users')->query($body);
+        $sql = View::create('active_users')->query($body)->toSql($this->dialect);
 
         $this->pdo->exec($sql);
 
         $this->assertSame(2, $this->query('SELECT COUNT(*) FROM `active_users`')->fetchColumn());
+    }
+
+    /**
+     * The first column of every row a query returns.
+     *
+     * @return list<mixed>
+     */
+    private function column(Select|Set|string $query): array
+    {
+        $sql = is_string($query) ? $query : $query->toSql($this->dialect);
+
+        return array_values($this->query($sql)->fetchAll(PDO::FETCH_COLUMN));
     }
 
     /**

@@ -52,7 +52,7 @@ The library has three layers:
 
 1. **Builders** (`Select`, `Insert`, `Update`, `Delete`, `Merge`, `Set`, `Table`, …) — fluent state containers. Calling `->where(...)` does nothing more than append to an internal array. They do not render anything until you ask.
 2. **Expressions** (`Expr::col(...)`, `Expr::binary(...)`, `Expr::raw(...)`, …) — the smaller pieces that go into builders. All implement `ExpressionInterface` so you can compose freely.
-3. **Dialects** (`DefaultDialect`, `PostgresDialect`, `MariaDbDialect`, …) — own the actual SQL rendering. The default dialect is permissive; vendor dialects override individual renderers to reject, simulate, or translate features.
+3. **Dialects** (`DefaultDialect`, `PostgresDialect`, `MariaDbDialect`, `SqliteDialect`, …) — own the actual SQL rendering. The default dialect is permissive; vendor dialects override individual renderers to reject, simulate, or translate features.
 
 Rendering always goes through a dialect:
 

@@ -157,6 +157,7 @@ final class SetTest extends TestCase
 
         return [
             'renderOperations' => ['renderOperations', [$set], '(SELECT `id` FROM `a`) UNION (SELECT `id` FROM `b`)'],
+            'renderOperand' => ['renderOperand', [Select::create()->select('id')->from('a')->limit(1)], '(SELECT `id` FROM `a` LIMIT 1)'],
             'renderOrderBy' => ['renderOrderBy', [$set], ' ORDER BY `id` ASC'],
             'renderLimitOffset' => ['renderLimitOffset', [$set], ' LIMIT 3 OFFSET 1'],
         ];

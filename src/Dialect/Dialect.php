@@ -232,7 +232,7 @@ abstract class Dialect
      *
      * SQLite and MariaDB parse OFFSET only after a LIMIT, and each takes a different unbounded one:
      * SQLite reads `-1` as no limit, and MariaDB rejects a negative limit but takes the largest
-     * unsigned BIGINT. Default: `-1`, for SQLite, which `fromDsn('sqlite:…')` maps to this dialect.
+     * unsigned BIGINT. Default: `-1`, as SQLite takes it.
      *
      * @return null|string the limit as it renders, or null to render the OFFSET alone
      */
