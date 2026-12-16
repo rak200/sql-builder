@@ -272,6 +272,7 @@ final class InsertTest extends TestCase
 
         return [
             'renderColumnList' => ['renderColumnList', [$insert], ' (`a`, `b`)'],
+            'renderSource' => ['renderSource', [$insert], 'VALUES (1, 2)'],
             'renderRows' => ['renderRows', [$insert], '(1, 2)'],
             'renderOnDuplicateKeyUpdate' => ['renderOnDuplicateKeyUpdate', [$insert], ' ON DUPLICATE KEY UPDATE `a` = VALUES(a)'],
             'renderReturning' => ['renderReturning', [$insert], ' RETURNING `id`'],

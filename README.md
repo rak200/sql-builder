@@ -238,7 +238,7 @@ Scalar values are quoted automatically; `ExpressionInterface` arguments (e.g. `E
 
 #### Portable upsert — `onConflict()`
 
-`onConflict()` is the cross-dialect upsert clause. On the default and Postgres dialects it renders the SQL-standard `ON CONFLICT (cols) DO UPDATE SET ...`; on MariaDB / MySQL it is automatically translated to `ON DUPLICATE KEY UPDATE`. A reference to the incoming row is not translated: PostgreSQL and SQLite write it `EXCLUDED.col`, MariaDB writes it `VALUES(col)`, so a raw one is chosen per dialect.
+`onConflict()` is the cross-dialect upsert clause. On the default, Postgres and SQLite dialects it renders the SQL-standard `ON CONFLICT (cols) DO UPDATE SET ...`; on MariaDB / MySQL it is automatically translated to `ON DUPLICATE KEY UPDATE`. A reference to the incoming row is not translated: PostgreSQL and SQLite write it `EXCLUDED.col`, MariaDB writes it `VALUES(col)`, so a raw one is chosen per dialect.
 
 ```php
 use Rak200\SqlBuilder\Common\Expr;
@@ -372,7 +372,7 @@ UniqueKey::create('uq_users_email')->columns(['email'])->nullsNotDistinct();
 // CONSTRAINT `uq_users_email` UNIQUE NULLS NOT DISTINCT (`email`)   (Postgres 15+)
 ```
 
-`NULLS [NOT] DISTINCT` is accepted on the default dialect and on `Postgres15Dialect`; older Postgres and MariaDB / MySQL throw `UnsupportedFeatureException` since neither engine has an equivalent.
+`NULLS [NOT] DISTINCT` is accepted on the default dialect and on `Postgres15Dialect`; older Postgres, MariaDB / MySQL and SQLite throw `UnsupportedFeatureException` since none of them has an equivalent.
 
 ### Foreign key
 
@@ -446,7 +446,7 @@ echo Sequence::drop('order_id_seq')->ifExists()->cascade();
 // DROP SEQUENCE IF EXISTS `order_id_seq` CASCADE
 ```
 
-MariaDB rejects PostgreSQL-only TRUNCATE modifiers (`RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE`, `RESTRICT`) with `UnsupportedFeatureException`. `DROP INDEX` on MariaDB requires the parent table — see {@see MariaDbDialect}.
+MariaDB rejects PostgreSQL-only TRUNCATE modifiers (`RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE`, `RESTRICT`) with `UnsupportedFeatureException`. SQLite has no TRUNCATE, and its dialect renders `DELETE FROM` instead. `DROP INDEX` on MariaDB requires the parent table — see {@see MariaDbDialect}.
 
 [↑ Back to top](#)
 
@@ -482,12 +482,12 @@ Early development, **unstable**. The API may still break between `0.x` releases,
 
 - **DML:** `Select` (DISTINCT, JOINs incl. NATURAL/USING/LATERAL, WHERE/AND/OR, GROUP BY with `ROLLUP` / `CUBE` / `GROUPING SETS`, HAVING, ORDER BY with NULL placement, LIMIT/OFFSET, subqueries), `Set` (UNION, UNION ALL, EXCEPT, INTERSECT) with ORDER BY/LIMIT/OFFSET on the combined result, `Insert` (single/multi-row VALUES, INSERT ... SELECT, portable `onConflict()->doUpdate()` / `->doNothing()`, legacy `onDuplicateKeyUpdate()`, RETURNING), `Update` (SET, multi-table FROM, WHERE, ORDER BY/LIMIT, RETURNING), `Delete` (multi-table USING, WHERE, ORDER BY/LIMIT, RETURNING), `Merge` (SQL:2003 — `WHEN MATCHED THEN UPDATE/DELETE/DO NOTHING`, `WHEN NOT MATCHED THEN INSERT/DO NOTHING`, optional branch predicates, RETURNING).
 - **DDL:** `Table` (CREATE, ALTER, DROP, TRUNCATE — with IF EXISTS / CASCADE / RESTRICT / RESTART IDENTITY / CONTINUE IDENTITY modifiers and ADD/DROP/MODIFY/RENAME column, ADD/DROP CONSTRAINT, ADD INDEX, RENAME TO in ALTER mode), `Column`, `View` (CREATE with OR REPLACE / TEMPORARY / IF NOT EXISTS / WITH CHECK OPTION, plus DROP), `Sequence` (CREATE, ALTER incl. RESTART / NEXTVAL, and DROP), `Index` (CREATE and DROP), `Schema` (CREATE / DROP / ALTER ... RENAME TO; on MariaDB simulated as table-name prefixing), and constraints (`PrimaryKey`, `UniqueKey` with optional `NULLS [NOT] DISTINCT`, `ForeignKey`, `Check`).
-- **Expressions:** value predicates (`Expr::eq()`, `in()`, `between()`, `isNull()` and their kin), whose second operand is always a value; binary/unary operators (compact mnemonics `Eq`/`Ne`/`Gt`/`Lt`/`Ge`/`Le`, plus null-safe `NullSafeEq`/`NullSafeNe` that emit `IS [NOT] DISTINCT FROM` on the default/Postgres dialect and `<=>` / `NOT (<=>)` on MariaDB), AND/OR groups, EXISTS, subqueries, function calls, aggregates (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`), `CASE WHEN` (searched and simple forms), window functions (`OVER (PARTITION BY ... ORDER BY ... ROWS/RANGE/GROUPS ...)`), `GROUP BY` grouping extensions (`ROLLUP`, `CUBE`, `GROUPING SETS`), raw SQL escape hatch, identifier and value quoting.
+- **Expressions:** value predicates (`Expr::eq()`, `in()`, `between()`, `isNull()` and their kin), whose second operand is always a value; binary/unary operators (compact mnemonics `Eq`/`Ne`/`Gt`/`Lt`/`Ge`/`Le`, plus null-safe `NullSafeEq`/`NullSafeNe` that emit `IS [NOT] DISTINCT FROM` on the default/Postgres dialect, `<=>` / `NOT (<=>)` on MariaDB and `IS` / `IS NOT` on SQLite), AND/OR groups, EXISTS, subqueries, function calls, aggregates (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`), `CASE WHEN` (searched and simple forms), window functions (`OVER (PARTITION BY ... ORDER BY ... ROWS/RANGE/GROUPS ...)`), `GROUP BY` grouping extensions (`ROLLUP`, `CUBE`, `GROUPING SETS`), raw SQL escape hatch, identifier and value quoting.
 - **SELECT extensions:** Common Table Expressions (`WITH name [(cols)] AS (...)`) with `Select::with()` / `withRecursive()`, including multi-CTE and recursive bodies via `Set` unions.
 - **Parameter binding:** opt-in `prepare(Dialect): PreparedStatement` on every DML builder. `Expr::param(int|string, mixed)` declares a value under a key, and existing `Expression\Value` instances auto-convert in bind mode. Every placeholder is `?` on every dialect, a key used twice is two placeholders carrying its first value, and `PreparedStatement::bind($key, $value)` rebinds all of them, so a statement runs again with new values on any engine and in either prepare mode.
-- **UUID columns:** `DataType::Uuid` for DDL plus `Expr::uuid(value)` / `Expr::uuidColumn(name)` for DML. PostgreSQL gets the native `UUID` type with `::uuid` casts on literals/parameters where the type can't be inferred; MariaDB stores as `BINARY(16)` with transparent `UNHEX(...)` / `HEX(...)` conversion at value and projection boundaries — same pattern as the schema simulation.
-- **Dialects:** abstract `Dialect` base with a permissive `DefaultDialect`, vendor dialects (`MariaDbDialect` / `MariaDb105Dialect`, `PostgresDialect` / `Postgres15Dialect`), one renderer class per component, runtime selection via `Dialect::fromDsn()`, opt-in per-call rendering via `toSql(Dialect)`. Vendor-specific feature gates (e.g. PostgreSQL rejects `ON DUPLICATE KEY UPDATE`, MariaDB <10.5 rejects `RETURNING`) raise `UnsupportedFeatureException`.
-- **Tests:** PHPUnit 13, with every test class naming what it covers. `composer test` runs the suite, and `composer coverage` and `composer mutation` hold its two floors. The `database` group runs in CI against MariaDB and PostgreSQL, and skips on a machine without them.
+- **UUID columns:** `DataType::Uuid` for DDL plus `Expr::uuid(value)` / `Expr::uuidColumn(name)` for DML. PostgreSQL gets the native `UUID` type with `::uuid` casts on literals/parameters where the type can't be inferred; MariaDB stores as `BINARY(16)` with transparent `UNHEX(...)` / `HEX(...)` conversion at value and projection boundaries — same pattern as the schema simulation; SQLite keeps the text, in a `TEXT` column.
+- **Dialects:** abstract `Dialect` base with a permissive `DefaultDialect`, vendor dialects (`MariaDbDialect` / `MariaDb105Dialect`, `PostgresDialect` / `Postgres15Dialect`, `SqliteDialect`), one renderer class per component, runtime selection via `Dialect::fromDsn()`, opt-in per-call rendering via `toSql(Dialect)`. Vendor-specific feature gates (e.g. PostgreSQL rejects `ON DUPLICATE KEY UPDATE`, MariaDB <10.5 rejects `RETURNING`) raise `UnsupportedFeatureException`.
+- **Tests:** PHPUnit 13, with every test class naming what it covers. `composer test` runs the suite, and `composer coverage` and `composer mutation` hold its two floors. The integration suite executes statements on SQLite in memory through `SqliteDialect`, and its `database` group runs in CI against MariaDB and PostgreSQL, and skips on a machine without them.
 
 [↑ Back to top](#)
 

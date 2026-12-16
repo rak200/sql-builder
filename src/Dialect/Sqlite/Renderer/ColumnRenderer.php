@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Rak200\SqlBuilder\Dialect\Sqlite\Renderer;
+
+use Rak200\SqlBuilder\Common\Expression\Value as ValueExpression;
+use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as BaseColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
+use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
+
+/**
+ * SQLite column renderer.
+ *
+ * - **`autoIncrement()`** renders `AUTOINCREMENT`, after the `PRIMARY KEY` it qualifies. SQLite takes
+ *   it on an integer column that is the whole primary key and nowhere else, so it is refused on any
+ *   other, and beside a DEFAULT, which SQLite would parse and never use.
+ * - **A primary key** is `NOT NULL` whatever the column declares. SQL makes it so and MariaDB and
+ *   PostgreSQL do too, but SQLite lets a key that is not an `INTEGER` hold any number of NULLs.
+ * - **A DEFAULT** that is not a literal goes inside the parentheses SQLite requires around one.
+ *
+ * The types come from {@see SqliteDialect::columnType()}.
+ *
+ * @author rak200 <rak.ricardo@windowslive.com>
+ */
+class ColumnRenderer extends BaseColumnRenderer
+{
+    /** Render a column definition, with AUTOINCREMENT last. */
+    public function render(Column $component): string
+    {
+        return parent::render($component) . ($component->autoIncrement ? ' AUTOINCREMENT' : '');
+    }
+
+    /** `NOT NULL` for a primary key, the declared nullability for any other column. */
+    protected function renderNullability(Column $component): string
+    {
+        return $component->primaryKey ? ' NOT NULL' : parent::renderNullability($component);
+    }
+
+    /** A literal as it is, any other expression in parentheses. */
+    protected function renderDefault(ExpressionInterface $default): string
+    {
+        $sql = parent::renderDefault($default);
+
+        return $default instanceof ValueExpression ? $sql : '(' . $sql . ')';
+    }
+
+    /**
+     * Nothing where MySQL's `AUTO_INCREMENT` goes, as SQLite's goes after `PRIMARY KEY`.
+     *
+     * @throws UnsupportedFeatureException where SQLite takes no AUTOINCREMENT, or would ignore a DEFAULT beside it
+     */
+    protected function renderAutoIncrement(Column $component): string
+    {
+        if (!$component->primaryKey || $this->dialect->columnType($component) !== 'INTEGER') {
+            throw new UnsupportedFeatureException("SQLite auto-increments only an integer column that is the whole primary key, which {$component->name} is not.");
+        }
+
+        if ($component->default !== null) {
+            throw new UnsupportedFeatureException("SQLite ignores the DEFAULT of an auto-increment column; drop autoIncrement() or the default of {$component->name}.");
+        }
+
+        return '';
+    }
+}

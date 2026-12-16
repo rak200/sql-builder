@@ -150,6 +150,8 @@ $stmt->execute($prepared->bind('id', 43)->parameters);   // the same statement, 
 
 `bind()` refuses a key that no placeholder carries, with `InvalidArgumentException`, so a typo fails where it is made rather than as a NULL at execution.
 
+**On SQLite, a number passed to `execute()` arrives as text**, because `execute()` binds every value as a string. SQLite converts it back only to compare it with a column of a numeric type. Against anything else, such as `COUNT(*)`, `LENGTH(name)`, `COALESCE(a, 0)` or `a + 0`, it compares a number with a string, which it orders before every string: `HAVING COUNT(*) > ?` matches no row whatever the value, without an error. `false` arrives as `''`, which matches no `0`, even in a numeric column. Bind such a value with its type instead, through `PDOStatement::bindValue()` with `PDO::PARAM_INT` or `PDO::PARAM_BOOL`.
+
 [↑ Back to top](#)
 
 ## Edge cases

@@ -13,6 +13,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 
 /**
  * @internal
@@ -56,9 +57,17 @@ final class DsnParserTest extends TestCase
         $this->assertNotInstanceOf(Postgres15Dialect::class, $postgres);
     }
 
+    public function testSqliteSchemeReturnsSqliteDialect(): void
+    {
+        $this->assertInstanceOf(SqliteDialect::class, Dialect::fromDsn('sqlite::memory:'));
+        $this->assertInstanceOf(SqliteDialect::class, Dialect::fromDsn('sqlite:/var/lib/app.db'));
+        $this->assertInstanceOf(SqliteDialect::class, Dialect::fromDsn('sqlite3:///app.db'));
+        $this->assertInstanceOf(SqliteDialect::class, Dialect::fromDsn('SQLite::memory:?version=3.40'));
+    }
+
     public function testUnknownSchemeFallsBackToDefault(): void
     {
-        $this->assertInstanceOf(DefaultDialect::class, Dialect::fromDsn('sqlite://file.db'));
+        $this->assertSame(DefaultDialect::class, Dialect::fromDsn('sqlsrv:Server=h;Database=db')::class);
         $this->assertInstanceOf(DefaultDialect::class, Dialect::fromDsn('not-a-dsn'));
     }
 
