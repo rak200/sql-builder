@@ -151,6 +151,7 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | `BinaryExpressionRenderer` | spells `Binary::Regexp` as `~`, PostgreSQL's regular-expression match |
 | `ColumnRenderer` | renders `autoIncrement()` as an identity column, `NOT NULL` and without a `DEFAULT` |
 | `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
+| `IndexRenderer` | puts the schema on the table on CREATE and on the index on DROP, and refuses an index named with another schema than its table's |
 | `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form, and `DO UPDATE` without a conflict target |
 | `MergeRenderer` | refuses MERGE, which PostgreSQL implements from version 15 |
 | `NextValueExpressionRenderer` | writes `nextval('name')`, as PostgreSQL has no `NEXT VALUE FOR` |

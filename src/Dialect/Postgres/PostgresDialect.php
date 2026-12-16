@@ -10,6 +10,7 @@ use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\DeleteRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\NextValueExpressionRenderer;
@@ -23,6 +24,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as Defaul
 use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer as DefaultNextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as DefaultUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer as DefaultIndexRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer as DefaultSequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as DefaultTableRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer as DefaultUniqueKeyRenderer;
@@ -42,6 +44,8 @@ use Stringable;
  * - **String escaping** only doubles single quotes; backslashes are literal
  *   (PostgreSQL standard-conforming strings).
  * - **ON DUPLICATE KEY UPDATE** is rejected — PostgreSQL uses `ON CONFLICT`.
+ * - **An index** takes its table's schema, on the table for CREATE and on the index for DROP
+ *   (see {@see IndexRenderer}).
  *
  * Placeholders are the default binder's `?`, which `pdo_pgsql` rewrites into
  * PostgreSQL's own `$1`, `$2`, … before preparing on the server.
@@ -130,6 +134,11 @@ class PostgresDialect extends DefaultDialect
     protected function tableRenderer(): DefaultTableRenderer
     {
         return $this->tableRenderer ??= new TableRenderer($this);
+    }
+
+    protected function indexRenderer(): DefaultIndexRenderer
+    {
+        return $this->indexRenderer ??= new IndexRenderer($this);
     }
 
     protected function mergeRenderer(): DefaultMergeRenderer

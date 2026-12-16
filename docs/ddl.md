@@ -17,6 +17,7 @@ use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Ddl\View;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 ```
 
@@ -26,7 +27,7 @@ Each DDL builder has factory methods for the statement variant it can emit:
 |---------|-----------|-------|
 | `Table` | `create()`, `alter()`, `drop()`, `truncate()` | CREATE / ALTER queue operations; DROP / TRUNCATE carry modifiers |
 | `View` | `create()`, `drop()` | |
-| `Index` | `create()`, `drop()` | DROP on MariaDB requires parent table — set via `->table()` |
+| `Index` | `create()`, `drop()` | DROP on MariaDB requires parent table — set via `->table()`; on PostgreSQL and SQLite the table's schema reaches the index |
 | `Sequence` | `create()`, `alter()`, `drop()` | `alter()` enables `restart()` |
 | `Schema` | `create()`, `alter()`, `drop()` | On MariaDB simulated as table-name prefixing — see [Dialects](dialects.md) |
 
@@ -377,6 +378,16 @@ Without `->table()`, MariaDB's renderer throws. MariaDB also rejects `cascade()`
 ```php
 Index::create('ix_kind')->table('rep.events')->columns(['kind'])->toSql(new SqliteDialect());
 // CREATE INDEX `rep`.`ix_kind` ON `events` (`kind`)
+```
+
+**PostgreSQL** keeps an index in its table's schema, but takes the schema on the table in CREATE INDEX, where the index's name cannot carry one, and on the index in DROP INDEX, which names no table. Dropped by its name alone, an index is looked for along the search path, where an index of the same name in another schema can come first. So the PostgreSQL dialects put the schema where each statement takes it, from either the index or its table, and refuse an index named with another schema than its table's:
+
+```php
+Index::create('rep.ix_kind')->table('events')->columns(['kind'])->toSql(new PostgresDialect());
+// CREATE INDEX "ix_kind" ON "rep"."events" ("kind")
+
+Index::drop('ix_kind')->table('rep.events')->toSql(new PostgresDialect());
+// DROP INDEX "rep"."ix_kind"
 ```
 
 [↑ Back to top](#)
