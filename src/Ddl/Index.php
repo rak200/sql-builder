@@ -14,6 +14,10 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * needs the parent table to emit `DROP INDEX name ON table`, so `table` is
  * preserved on DROP-mode indexes too.
  *
+ * An index lives in its table's schema, so its name is one identifier: a dot in it is part of the
+ * name, never the end of a schema. The schema goes on {@see table()}, and each dialect writes it where
+ * its engine takes it.
+ *
  * @author rak200 <rak.ricardo@windowslive.com>
  *
  * @phpstan-consistent-constructor
@@ -38,7 +42,7 @@ class Index implements ExpressionInterface
     /**
      * Define an index; {@see create()} and {@see drop()} are the fluent ways in.
      *
-     * @param string             $name    index name
+     * @param string             $name    index name, one identifier whatever it holds
      * @param string             $table   table the index belongs to
      * @param array<int, string> $columns column names included in the index
      * @param bool               $unique  whether the index is unique
@@ -77,7 +81,7 @@ class Index implements ExpressionInterface
         return $this;
     }
 
-    /** Set the parent table (required by `CREATE INDEX` and by `DROP INDEX` on MariaDB). */
+    /** Set the parent table, schema included (required by `CREATE INDEX` and by `DROP INDEX` on MariaDB). */
     public function table(string $table): static
     {
         $this->table = $table;

@@ -19,6 +19,7 @@ use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Sequence;
+use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
@@ -360,9 +361,10 @@ final class EngineTest extends TestCase
 
     /**
      * An index created and dropped in a schema off the search path, beside an index of the same name
-     * on it, with the schema given on the index or on its table (#122). Rendered without it, the DROP
-     * removed the other index and reported success. PostgreSQL runs DDL inside a transaction, and the
-     * case rolls it back, so the schemas leave nothing behind.
+     * on it, with the schema given on its table (#122). Rendered without it, the DROP removed the other
+     * index and reported success. Then an index whose name holds that other schema and a dot, which
+     * are part of its name (#128). PostgreSQL runs DDL inside a transaction, and the case rolls it
+     * back, so the schemas leave nothing behind.
      *
      * @param 'mariadb'|'postgres' $engine
      */
@@ -386,10 +388,10 @@ final class EngineTest extends TestCase
             $this->pdo->exec(Index::drop('ix')->table('sqlb_kept.t')->toSql($this->dialect));
             $this->assertSame(['sqlb_path.ix'], $this->indexes());
 
-            $this->pdo->exec(Index::create('sqlb_kept.ix')->table('sqlb_kept.t')->columns(['a'])->toSql($this->dialect));
-            $this->assertSame(['sqlb_kept.ix', 'sqlb_path.ix'], $this->indexes());
+            $this->pdo->exec(Index::create('sqlb_path.ix')->table('sqlb_kept.t')->columns(['a'])->toSql($this->dialect));
+            $this->assertSame(['sqlb_kept."sqlb_path.ix"', 'sqlb_path.ix'], $this->indexes());
 
-            $this->pdo->exec(Index::drop('sqlb_kept.ix')->toSql($this->dialect));
+            $this->pdo->exec(Index::drop('sqlb_path.ix')->table('sqlb_kept.t')->toSql($this->dialect));
             $this->assertSame(['sqlb_path.ix'], $this->indexes());
         } finally {
             $this->pdo->rollBack();
@@ -405,6 +407,40 @@ final class EngineTest extends TestCase
     public static function postgres(): iterable
     {
         yield 'PostgreSQL' => ['postgres', false];
+    }
+
+    /**
+     * An index named with a dot, created on its own, inside a table's definition and by ALTER TABLE,
+     * then dropped. MariaDB keeps the dot in the name, where the name split at it was a syntax error
+     * (#128). The builder renders no temporary table, so the case makes it one.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('mariadb')]
+    public function testAnIndexNameKeepsItsDot(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $table = Table::create('sqlb_t')->column(Column::create('a', DataType::Int))->index(Index::create('sqlb.inline')->columns(['a']));
+        $this->pdo->exec(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $table->toSql($this->dialect)));
+        $this->pdo->exec(Table::alter('sqlb_t')->index(Index::create('sqlb.altered')->columns(['a']))->toSql($this->dialect));
+        $this->pdo->exec(Index::create('sqlb.created')->table('sqlb_t')->columns(['a'])->toSql($this->dialect));
+        $this->assertSame(['sqlb.altered', 'sqlb.created', 'sqlb.inline'], $this->keys());
+
+        foreach (['sqlb.altered', 'sqlb.created', 'sqlb.inline'] as $name) {
+            $this->pdo->exec(Index::drop($name)->table('sqlb_t')->toSql($this->dialect));
+        }
+        $this->assertSame([], $this->keys());
+    }
+
+    /**
+     * MariaDB alone, for a case only its dialect renders. DDL binds nothing, so one prepare mode is
+     * enough.
+     *
+     * @return iterable<string, array{'mariadb', bool}>
+     */
+    public static function mariadb(): iterable
+    {
+        yield 'MariaDB' => ['mariadb', false];
     }
 
     /**
@@ -462,16 +498,32 @@ final class EngineTest extends TestCase
     }
 
     /**
-     * The indexes in the schemas a case created, as `schema.index`, in order.
+     * The indexes in the schemas a case created, as PostgreSQL writes them qualified, in order:
+     * `schema.index`, with a name that needs quotes in them.
      *
      * @return array<mixed>
      */
     private function indexes(): array
     {
-        $statement = $this->pdo->query("SELECT schemaname || '.' || indexname FROM pg_indexes WHERE schemaname IN ('sqlb_kept', 'sqlb_path') ORDER BY 1");
+        $statement = $this->pdo->query("SELECT format('%I.%I', schemaname, indexname) FROM pg_indexes WHERE schemaname IN ('sqlb_kept', 'sqlb_path') ORDER BY 1");
         $this->assertInstanceOf(PDOStatement::class, $statement);
 
         return $statement->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    /**
+     * The names of the indexes on MariaDB's `sqlb_t`, in order.
+     *
+     * @return array<mixed>
+     */
+    private function keys(): array
+    {
+        $statement = $this->pdo->query('SHOW INDEX FROM sqlb_t');
+        $this->assertInstanceOf(PDOStatement::class, $statement);
+        $keys = $statement->fetchAll(PDO::FETCH_COLUMN, 2);
+        sort($keys);
+
+        return $keys;
     }
 
     /** Run a statement and return how many rows it wrote. */

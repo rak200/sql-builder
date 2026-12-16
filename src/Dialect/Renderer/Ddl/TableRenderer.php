@@ -61,7 +61,8 @@ class TableRenderer implements ComponentRenderer
     }
 
     /**
-     * Render an index as part of a table definition: `[UNIQUE] INDEX name (columns)`.
+     * Render an index as part of a table definition: `[UNIQUE] INDEX name (columns)`, the name quoted
+     * whole as one identifier.
      *
      * `CREATE TABLE` and `ALTER TABLE ... ADD` share this form, so a table renders as one statement
      * and its indexes need no `table()` of their own. An index that is not a CREATE, or that names
@@ -85,7 +86,7 @@ class TableRenderer implements ComponentRenderer
         return sprintf(
             '%sINDEX %s (%s)',
             $index->unique ? 'UNIQUE ' : '',
-            $this->dialect->quoteIdentifier($index->name),
+            $this->dialect->quoteSingleIdentifier($index->name),
             implode(', ', array_map(fn (string $column) => $this->dialect->quoteIdentifier($column), $index->columns))
         );
     }

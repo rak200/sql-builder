@@ -77,6 +77,7 @@ final class SqliteDialectTest extends TestCase
         $this->assertSame('`users`.`id`', $dialect->quoteIdentifier('users.id'));
         $this->assertSame('`a``b`', $dialect->quoteIdentifier('a`b'));
         $this->assertSame('`u`.*', $dialect->quoteIdentifier('u.*'));
+        $this->assertSame('`rep.ix`', $dialect->quoteSingleIdentifier('rep.ix'));
     }
 
     public function testAStringEscapesOnlyTheSingleQuote(): void

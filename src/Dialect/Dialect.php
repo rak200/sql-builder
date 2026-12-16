@@ -157,13 +157,23 @@ abstract class Dialect
     }
 
     /**
-     * Quote a SQL identifier (column name, table name, etc).
+     * Quote a SQL identifier (column name, table name, etc), each part of a qualified name on its own.
      *
      * @param string $identifier the identifier to quote
      *
      * @return string the quoted identifier
      */
     abstract public function quoteIdentifier(string $identifier): string;
+
+    /**
+     * Quote one identifier whole, such as an index's name: a dot in it is part of the name, where
+     * {@see quoteIdentifier()} would start another part.
+     *
+     * @param string $identifier the identifier to quote, dots included
+     *
+     * @return string the quoted identifier
+     */
+    abstract public function quoteSingleIdentifier(string $identifier): string;
 
     /**
      * Quote a SQL value for safe inclusion in SQL queries.

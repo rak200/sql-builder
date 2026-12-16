@@ -49,7 +49,9 @@ $query->toSql(Dialect::fromDsn('pgsql://h/db'));
 
 Every dialect quotes each part of a qualified name on its own and doubles its quote character inside
 a part, so ``quoteIdentifier('a`b')`` is ``` `a``b` ``` and `quoteIdentifier('t.*')` is `` `t`.* ``. A name
-that arrives already quoted is quoted again rather than passed through.
+that arrives already quoted is quoted again rather than passed through. `quoteSingleIdentifier()`
+quotes one identifier whole instead, dots included, for a name that is never qualified, as an index's
+is: `quoteSingleIdentifier('rep.ix')` is `` `rep.ix` ``.
 
 **`SqliteDialect` keeps the backticks**, although SQLite reads the standard double quotes too: it
 takes a double-quoted name that matches no column for a string, so a misspelled column would
@@ -235,7 +237,7 @@ Schema DDL is refused, as attaching a database is not a statement any builder re
 Adding support for a new vendor is additive — no need to touch any builder.
 
 1. Create `src/Dialect/<Vendor>/<Vendor>Dialect.php` extending `DefaultDialect` (or another existing dialect).
-2. If the vendor uses different identifier quoting or string escaping, override `quoteIdentifier()` and `quoteValue()` on the dialect itself, and `columnType()` if it names column types differently, as `PostgresDialect` does.
+2. If the vendor uses different identifier quoting or string escaping, override `quoteIdentifier()`, `quoteSingleIdentifier()` and `quoteValue()` on the dialect itself, and `columnType()` if it names column types differently, as `PostgresDialect` does.
 3. For each component whose rendering deviates, create a renderer in `src/Dialect/<Vendor>/Renderer/` extending the matching default renderer, then override the protected `xxxRenderer()` accessor on the dialect to wire it in.
 4. Add unit tests under `tests/Unit/Dialect/` — both vendor-specific assertions and a dialect-propagation case to make sure nested expressions inherit the dialect.
 5. Register the scheme in `src/Dialect/Dsn/DsnParser.php` if you want DSN-based selection.

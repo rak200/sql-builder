@@ -40,8 +40,8 @@ class IndexRenderer extends BaseIndexRenderer
         return sprintf(
             'DROP INDEX%s %s ON %s',
             $ifExists,
-            $this->dialect->quoteIdentifier($component->name),
-            $this->dialect->quoteIdentifier($this->dialect->resolveTableName($component->table))
+            $this->renderName($component),
+            $this->renderTable($component)
         );
     }
 }

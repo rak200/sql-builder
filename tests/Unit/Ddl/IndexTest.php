@@ -78,7 +78,16 @@ final class IndexTest extends TestCase
     {
         return [
             'renderCreate' => ['renderCreate', [Index::create('i')->table('t')->columns(['a'])->unique()], 'CREATE UNIQUE INDEX `i` ON `t` (`a`)'],
+            'renderName' => ['renderName', [Index::create('rep.i')->table('rep.t')], '`rep.i`'],
+            'renderTable' => ['renderTable', [Index::create('i')->table('rep.t')], '`rep`.`t`'],
         ];
+    }
+
+    /** An index's name is one identifier, a dot in it included: the schema is its table's (#128). */
+    public function testANameIsOneIdentifier(): void
+    {
+        $this->assertSame('CREATE INDEX `rep.i` ON `rep`.`t` (`a`)', (string) Index::create('rep.i')->table('rep.t')->columns(['a']));
+        $this->assertSame('DROP INDEX `rep.i`', (string) Index::drop('rep.i')->table('rep.t'));
     }
 
     public function testAnUnknownModeIsRefused(): void

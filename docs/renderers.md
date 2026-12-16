@@ -29,8 +29,8 @@ Every renderable component — a statement, a clause, an expression, a DDL objec
   returns a `SelectRenderer` bound to the dialect. A dialect changes one rendering by overriding one
   accessor.
 - **A renderer holds the dialect it was built for**, and renders nested components through it:
-  `$this->dialect->renderExpression()` for any expression, `quoteIdentifier()` and `quoteValue()`
-  for names and literals. However deep a statement nests, it renders with one dialect.
+  `$this->dialect->renderExpression()` for any expression, `quoteIdentifier()`,
+  `quoteSingleIdentifier()` and `quoteValue()` for names and literals. However deep a statement nests, it renders with one dialect.
 - **`renderExpression()` dispatches by type.** It takes any `ExpressionInterface` and calls the
   `render*()` method for its concrete class, which is what lets a renderer render an operand without
   knowing what it is.
@@ -97,8 +97,10 @@ the components under `Rak200\SqlBuilder\`.
 | `renderWindow()` | `Common\Window` | `Common\WindowRenderer` | `windowRenderer()` |
 | `renderWindowExpression()` | `Common\Expression\Window` | `Common\WindowExpressionRenderer` | `windowExpressionRenderer()` |
 
-Two methods sit beside them and reach every renderer at once, because every renderer calls them:
-`quoteIdentifier()` and `quoteValue()`. The schema-simulation hooks, `resolveTableName()` and
+Three methods sit beside them and reach every renderer at once, because the renderers quote through
+them: `quoteIdentifier()`, which quotes each part of a qualified name on its own;
+`quoteSingleIdentifier()`, which quotes one identifier whole, as an index's name is; and
+`quoteValue()`. The schema-simulation hooks, `resolveTableName()` and
 `resolveColumnReference()`, are overrides of the same kind, described in
 [Dialects](dialects.md#schema-simulation-mariadb). So are two more: `unboundedLimit()`, the LIMIT an
 OFFSET given alone renders after, which is `-1` by default and on SQLite, the largest unsigned
@@ -151,7 +153,7 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | `BinaryExpressionRenderer` | spells `Binary::Regexp` as `~`, PostgreSQL's regular-expression match |
 | `ColumnRenderer` | renders `autoIncrement()` as an identity column, `NOT NULL` and without a `DEFAULT` |
 | `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
-| `IndexRenderer` | puts the schema on the table on CREATE and on the index on DROP, and refuses an index named with another schema than its table's |
+| `IndexRenderer` | writes the table's schema before the index's name on DROP, which names no table |
 | `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form, and `DO UPDATE` without a conflict target |
 | `MergeRenderer` | refuses MERGE, which PostgreSQL implements from version 15 |
 | `NextValueExpressionRenderer` | writes `nextval('name')`, as PostgreSQL has no `NEXT VALUE FOR` |
@@ -162,8 +164,8 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
 | `ViewRenderer` | refuses `CREATE VIEW IF NOT EXISTS`, where `orReplace()` is the PostgreSQL form |
 
-`PostgresDialect` also overrides `quoteIdentifier()`, `quoteValue()`, `unboundedLimit()` and
-`columnType()`. `Postgres15Dialect` puts the default `MergeRenderer` and `UniqueKeyRenderer` back.
+`PostgresDialect` also overrides `quoteIdentifier()`, `quoteSingleIdentifier()`, `quoteValue()`,
+`unboundedLimit()` and `columnType()`. `Postgres15Dialect` puts the default `MergeRenderer` and `UniqueKeyRenderer` back.
 
 ### SQLite
 
@@ -176,7 +178,7 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | `DeleteRenderer` | refuses `USING`, `ORDER BY` and `LIMIT` |
 | `ForeignKeyRenderer` | refuses a parent table named with a schema |
 | `GroupingExpressionRenderer` | refuses `ROLLUP`, `CUBE` and `GROUPING SETS` |
-| `IndexRenderer` | moves the table's schema to the index name, refusing an index named with another schema, and refuses DROP INDEX's `CASCADE` |
+| `IndexRenderer` | moves the table's schema to the index name, and refuses DROP INDEX's `CASCADE` |
 | `InsertRenderer` | gives an INSERT … SELECT that has `ON CONFLICT` a `WHERE TRUE` when the SELECT has no WHERE; refuses `ON DUPLICATE KEY UPDATE` |
 | `JoinRenderer` | refuses a `LATERAL` join |
 | `MergeRenderer` | refuses MERGE |
@@ -190,9 +192,10 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT` |
 | `ViewRenderer` | refuses `orReplace()`, `WITH CHECK OPTION`, and DROP VIEW's `CASCADE` and `RESTRICT` |
 
-`SqliteDialect` also overrides `quoteValue()` and `columnType()`. Three default renderers keep each
+`SqliteDialect` also overrides `quoteValue()` and `columnType()`. Four default renderers keep each
 step it changes in a protected method of its own: `SetRenderer::renderOperand()` and
-`renderRunningResult()`, `InsertRenderer::renderSource()` and `ColumnRenderer::renderDefault()`.
+`renderRunningResult()`, `InsertRenderer::renderSource()`, `ColumnRenderer::renderDefault()`, and
+`IndexRenderer::renderName()` and `renderTable()`.
 
 [↑ Back to top](#)
 

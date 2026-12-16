@@ -15,50 +15,35 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * in, and SQLite takes that name before the index and rejects it before the table. Refuses `CASCADE`
  * on DROP INDEX, which SQLite has no form of.
  *
- * An index already named with its table's schema keeps it. One named with another schema is refused:
- * SQLite would look for the table in the index's database, and index a table of the same name there.
- *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
 class IndexRenderer extends BaseIndexRenderer
 {
-    /** Render CREATE INDEX, qualifying the index rather than the table. */
-    protected function renderCreate(Index $component): string
-    {
-        return parent::renderCreate($this->qualify($component));
-    }
-
-    /** Render DROP INDEX, qualifying the index as CREATE does, and refusing CASCADE. */
+    /** Render DROP INDEX, refusing CASCADE. */
     protected function renderDrop(Index $component): string
     {
         if ($component->cascade) {
             throw new UnsupportedFeatureException('SQLite DROP INDEX does not support CASCADE.');
         }
 
-        return parent::renderDrop($this->qualify($component));
+        return parent::renderDrop($component);
     }
 
-    /** The index, with its table's schema moved to its own name. */
-    private function qualify(Index $index): Index
+    /** The index's name, after the database its table is in, where SQLite takes that name. */
+    protected function renderName(Index $component): string
     {
-        $dot = strrpos($index->table, '.');
+        $name = parent::renderName($component);
+        $dot = strrpos($component->table, '.');
 
-        if ($dot === false) {
-            return $index;
-        }
+        return $dot === false ? $name : $this->dialect->quoteIdentifier(substr($component->table, 0, $dot)) . '.' . $name;
+    }
 
-        $schema = substr($index->table, 0, $dot);
-        $named = strrpos($index->name, '.');
+    /** The index's table without its database, which SQLite rejects there and reads from the index's name. */
+    protected function renderTable(Index $component): string
+    {
+        $dot = strrpos($component->table, '.');
+        $table = $dot === false ? $component->table : substr($component->table, $dot + 1);
 
-        if ($named !== false && substr($index->name, 0, $named) !== $schema) {
-            throw new UnsupportedFeatureException(
-                "SQLite keeps an index in its table's database, so {$index->name} cannot index {$index->table}."
-            );
-        }
-
-        return (clone $index)
-            ->name($named === false ? $schema . '.' . $index->name : $index->name)
-            ->table(substr($index->table, $dot + 1))
-        ;
+        return $this->dialect->quoteIdentifier($this->dialect->resolveTableName($table));
     }
 }
