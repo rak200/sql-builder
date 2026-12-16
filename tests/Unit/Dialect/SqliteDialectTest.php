@@ -113,6 +113,7 @@ final class SqliteDialectTest extends TestCase
         $this->assertSame('NULL', $dialect->quoteValue(null));
         $this->assertSame('7', $dialect->quoteValue(7));
         $this->assertSame('1.5', $dialect->quoteValue(1.5));
+        $this->assertSame('2.0', $dialect->quoteValue(2.0));
     }
 
     public function testQuoteValueRefusesWhatItCannotQuote(): void

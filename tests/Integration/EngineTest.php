@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
+use Rak200\SqlBuilder\Common\Enum\Operator\Math;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
@@ -297,6 +298,30 @@ final class EngineTest extends TestCase
             ['ana@example.test', 'cris@example.test'],
             $this->emails(Expr::binary('email', Binary::Regexp, Expr::val('^(ana|cris)@')))
         );
+    }
+
+    /**
+     * An inlined float keeps its fraction, so PostgreSQL divides by it as a decimal, and every digit, so
+     * it reads back as the float that wrote it (#121). Nothing binds, so the prepare mode makes no
+     * difference here.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testAnInlinedFloatKeepsItsFractionAndItsDigits(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $value = function (ExpressionInterface $expression): float {
+            $statement = $this->pdo->query(Select::create()->select($expression)->toSql($this->dialect));
+            $this->assertInstanceOf(PDOStatement::class, $statement);
+            $value = $statement->fetchColumn();
+            $this->assertIsNumeric($value);
+
+            return (float) $value;
+        };
+
+        $this->assertSame(3.5, $value(Expr::binary(Expr::val(7), Math::Div, 2.0)));
+        $this->assertSame(0.1 + 0.2, $value(Expr::val(0.1 + 0.2)));
     }
 
     /**

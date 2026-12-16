@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
+use Rak200\SqlBuilder\Common\Enum\Operator\Math;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
@@ -245,6 +246,13 @@ final class PdoSmokeTest extends TestCase
 
         $this->assertSame(['C:\dir\file'], $this->column(Select::create()->select('name')->from('users')->where(Expr::eq('id', 4))));
         $this->assertSame([4], $this->column(Select::create()->select('id')->from('users')->where(Expr::eq('name', 'C:\dir\file'))));
+    }
+
+    public function testAnInlinedFloatKeepsItsFractionAndItsDigits(): void
+    {
+        // #121: PHP's string cast wrote 2.0 as 2, which made the quotient an integer, and 0.1 + 0.2 as 0.3.
+        $this->assertSame([3.5], $this->column(Select::create()->select(Expr::binary(Expr::val(7), Math::Div, 2.0))));
+        $this->assertSame([0.1 + 0.2], $this->column(Select::create()->select(Expr::val(0.1 + 0.2))));
     }
 
     /**

@@ -145,13 +145,18 @@ class DefaultDialect extends Dialect
         return $this->quoteParts($identifier, '`');
     }
 
-    /** Quote a value, escaping backslashes as well as single quotes. */
+    /**
+     * Quote a value, escaping backslashes as well as single quotes.
+     *
+     * A float keeps a decimal point or an exponent, so no engine reads it as an integer, and as many
+     * digits as it takes to read back as the same double. INF and NAN have no literal, and are refused.
+     */
     public function quoteValue(mixed $value): string
     {
         return match (true) {
             $value === null => 'NULL',
             is_int($value) => (string) $value,
-            is_float($value) => (string) $value,
+            is_float($value) => self::quoteFloat($value),
             is_bool($value) => $value ? 'TRUE' : 'FALSE',
             is_string($value), $value instanceof Stringable => "'" . str_replace(
                 ['\\', "'"],
@@ -606,6 +611,22 @@ class DefaultDialect extends Dialect
     protected function windowExpressionRenderer(): WindowExpressionRenderer
     {
         return $this->windowExpressionRenderer ??= new WindowExpressionRenderer($this);
+    }
+
+    /**
+     * The shortest literal that reads back as the float. A string cast stops at `precision` digits and
+     * drops a zero fraction; `%H` with a precision of -1 does neither, and reads no locale.
+     */
+    private static function quoteFloat(float $value): string
+    {
+        if (!is_finite($value)) {
+            // var_export(), as interpolating NAN warns from PHP 8.5.
+            throw new InvalidArgumentException('Cannot quote ' . var_export($value, true) . ': a float literal must be finite.');
+        }
+
+        $literal = sprintf('%.*H', -1, $value);
+
+        return str_contains($literal, '.') ? $literal : $literal . '.0';
     }
 
     /**
