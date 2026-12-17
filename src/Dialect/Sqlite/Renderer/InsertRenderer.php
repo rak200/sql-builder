@@ -12,7 +12,9 @@ use Rak200\SqlBuilder\Dml\Insert;
 /**
  * SQLite INSERT renderer.
  *
- * Refuses `ON DUPLICATE KEY UPDATE`, MySQL's upsert, as SQLite's is `ON CONFLICT`.
+ * Refuses `ON DUPLICATE KEY UPDATE`, MySQL's upsert, as SQLite's is `ON CONFLICT`. Refuses as well
+ * the two upserts SQLite's grammar has no place for: a constraint named as the conflict target, and
+ * an upsert after `DEFAULT VALUES`, which SQLite 3.46 rejects as a syntax error.
  *
  * Gives a SELECT that an ON CONFLICT follows a `WHERE TRUE` when it has no WHERE of its own. SQLite
  * reads the ON right after a FROM as a join condition and rejects the rest, and a WHERE that is
@@ -32,6 +34,20 @@ class InsertRenderer extends BaseInsertRenderer
         }
 
         return $this->dialect->renderSelect((clone $select)->where(Expression::raw('TRUE')));
+    }
+
+    /** Render ON CONFLICT, refusing a constraint as the target and an upsert after DEFAULT VALUES. */
+    protected function renderOnConflict(Insert $component): string
+    {
+        if ($component->conflictConstraint !== null) {
+            throw new UnsupportedFeatureException('SQLite does not support ON CONFLICT ON CONSTRAINT; name the columns in onConflict().');
+        }
+
+        if ($component->defaultValues && $component->conflictColumns !== null) {
+            throw new UnsupportedFeatureException('SQLite does not support an upsert after DEFAULT VALUES.');
+        }
+
+        return parent::renderOnConflict($component);
     }
 
     /** Refuse ON DUPLICATE KEY UPDATE. */

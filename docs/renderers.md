@@ -90,6 +90,7 @@ the components under `Rak200\SqlBuilder\`.
 | `renderGroupingExpression()` | `Common\Expression\Grouping` | `Common\GroupingExpressionRenderer` | `groupingExpressionRenderer()` |
 | `renderExistsExpression()` | `Common\Expression\Exists` | `Common\ExistsExpressionRenderer` | `existsExpressionRenderer()` |
 | `renderNextValueExpression()` | `Common\Expression\NextValue` | `Common\NextValueExpressionRenderer` | `nextValueExpressionRenderer()` |
+| `renderExcludedExpression()` | `Common\Expression\Excluded` | `Common\ExcludedExpressionRenderer` | `excludedExpressionRenderer()` |
 | `renderSubqueryExpression()` | `Common\Expression\Subquery` | `Common\SubqueryExpressionRenderer` | `subqueryExpressionRenderer()` |
 | `renderSimpleIdentifier()` | `Common\Reference\Identifier` | `Common\SimpleIdentifierRenderer` | `simpleIdentifierRenderer()` |
 | `renderTableReference()` | `Common\Reference\Table` | `Common\TableReferenceRenderer` | `tableReferenceRenderer()` |
@@ -132,7 +133,8 @@ Each extends the default renderer of the same name and changes only what its eng
 | `ForeignKeyRenderer` | refuses `SET DEFAULT`, which MariaDB takes without an error and runs as `RESTRICT` |
 | `GroupingExpressionRenderer` | refuses `CUBE`, `GROUPING SETS`, and a `ROLLUP` that `WITH ROLLUP` cannot express |
 | `IndexRenderer` | renders `DROP INDEX name ON table`, and refuses `CASCADE` |
-| `InsertRenderer` | renders `onConflict()->doUpdate()` as `ON DUPLICATE KEY UPDATE`; refuses `doNothing()`, a conflict `WHERE` and `RETURNING` |
+| `ExcludedExpressionRenderer` | writes the incoming row's column as `VALUES(column)`, as MariaDB has no `EXCLUDED` row |
+| `InsertRenderer` | renders `onConflict()->doUpdate()` as `ON DUPLICATE KEY UPDATE`, and `doNothing()` as one that sets a column to itself; writes `defaultValues()` as `() VALUES ()`; refuses a constraint as the conflict target, a conflict `WHERE` and `RETURNING` |
 | `JoinRenderer` | refuses a `LATERAL` join and a `FULL` join |
 | `MergeRenderer` | refuses MERGE, which neither MariaDB nor MySQL implements |
 | `OrderRenderer` | emulates `NULLS FIRST` / `NULLS LAST` with `expr IS NULL DESC` / `ASC` |
@@ -162,7 +164,7 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | `ColumnRenderer` | renders `autoIncrement()` as an identity column, `NOT NULL` and without a `DEFAULT` |
 | `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
 | `IndexRenderer` | writes the table's schema before the index's name on DROP, which names no table |
-| `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form, and `DO UPDATE` without a conflict target |
+| `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form, and `DO UPDATE` without a conflict target, its columns or a constraint |
 | `MergeRenderer` | refuses MERGE, which PostgreSQL implements from version 15 |
 | `NextValueExpressionRenderer` | writes `nextval('name')`, as PostgreSQL has no `NEXT VALUE FOR` |
 | `SequenceRenderer` | writes `noCache()` as `CACHE 1`, as PostgreSQL has no `NO CACHE` |
@@ -187,7 +189,7 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | `ForeignKeyRenderer` | refuses a parent table named with a schema |
 | `GroupingExpressionRenderer` | refuses `ROLLUP`, `CUBE` and `GROUPING SETS` |
 | `IndexRenderer` | moves the table's schema to the index name, and refuses DROP INDEX's `CASCADE` |
-| `InsertRenderer` | gives an INSERT … SELECT that has `ON CONFLICT` a `WHERE TRUE` when the SELECT has no WHERE; refuses `ON DUPLICATE KEY UPDATE` |
+| `InsertRenderer` | gives an INSERT … SELECT that has `ON CONFLICT` a `WHERE TRUE` when the SELECT has no WHERE; refuses `ON DUPLICATE KEY UPDATE`, a constraint as the conflict target, and an upsert after `DEFAULT VALUES` |
 | `JoinRenderer` | refuses a `LATERAL` join |
 | `MergeRenderer` | refuses MERGE |
 | `NextValueExpressionRenderer` | refuses `nextVal()`, as SQLite has no sequences |

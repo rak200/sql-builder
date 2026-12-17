@@ -11,8 +11,8 @@ use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\Utils\Str;
 
 /**
- * Renders an {@see Insert} statement: INSERT INTO, columns, VALUES or SELECT,
- * ON DUPLICATE KEY UPDATE, and RETURNING.
+ * Renders an {@see Insert} statement: INSERT INTO, columns, VALUES, SELECT or DEFAULT VALUES,
+ * ON DUPLICATE KEY UPDATE, ON CONFLICT, and RETURNING.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -27,8 +27,8 @@ class InsertRenderer implements ComponentRenderer
         if ($component->table === '') {
             throw new InvalidArgumentException('INSERT requires a target table; call into().');
         }
-        if ($component->rows === [] && $component->select === null) {
-            throw new InvalidArgumentException('INSERT requires VALUES or a SELECT source.');
+        if ($component->rows === [] && $component->select === null && !$component->defaultValues) {
+            throw new InvalidArgumentException('INSERT requires VALUES, a SELECT source or DEFAULT VALUES.');
         }
         if ($component->onDuplicateKey !== [] && $component->conflictColumns !== null) {
             throw new InvalidArgumentException(
@@ -62,12 +62,14 @@ class InsertRenderer implements ComponentRenderer
         );
     }
 
-    /** The rows to insert: the SELECT that yields them, or a VALUES list. */
+    /** The rows to insert: the SELECT that yields them, a row of defaults, or a VALUES list. */
     protected function renderSource(Insert $component): string
     {
-        return $component->select !== null
-            ? $this->dialect->renderSelect($component->select)
-            : 'VALUES ' . $this->renderRows($component);
+        return match (true) {
+            $component->select !== null => $this->dialect->renderSelect($component->select),
+            $component->defaultValues => 'DEFAULT VALUES',
+            default => 'VALUES ' . $this->renderRows($component),
+        };
     }
 
     protected function renderRows(Insert $component): string
@@ -107,12 +109,14 @@ class InsertRenderer implements ComponentRenderer
             return '';
         }
 
-        $target = $component->conflictColumns === []
-            ? ''
-            : ' (' . implode(', ', array_map(
+        $target = match (true) {
+            $component->conflictConstraint !== null => ' ON CONSTRAINT ' . $this->dialect->quoteSingleIdentifier($component->conflictConstraint),
+            $component->conflictColumns === [] => '',
+            default => ' (' . implode(', ', array_map(
                 fn (string $name) => $this->dialect->quoteIdentifier($name),
                 $component->conflictColumns
-            )) . ')';
+            )) . ')',
+        };
 
         if ($component->conflictDoNothing) {
             return ' ON CONFLICT' . $target . ' DO NOTHING';

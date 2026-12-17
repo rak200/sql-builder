@@ -246,36 +246,29 @@ Scalar values are quoted automatically; `ExpressionInterface` arguments (e.g. `E
 
 #### Portable upsert — `onConflict()`
 
-`onConflict()` is the cross-dialect upsert clause. On the default, Postgres and SQLite dialects it renders the SQL-standard `ON CONFLICT (cols) DO UPDATE SET ...`; on MariaDB / MySQL it is automatically translated to `ON DUPLICATE KEY UPDATE`. A reference to the incoming row is not translated: PostgreSQL and SQLite write it `EXCLUDED.col`, MariaDB writes it `VALUES(col)`, so a raw one is chosen per dialect.
+`onConflict()` is the cross-dialect upsert clause. On the default, Postgres and SQLite dialects it renders the SQL-standard `ON CONFLICT (cols) DO UPDATE SET ...`; on MariaDB / MySQL it is automatically translated to `ON DUPLICATE KEY UPDATE`. `Expr::excluded()` names a column of the incoming row, which PostgreSQL and SQLite write `EXCLUDED.col` and MariaDB `VALUES(col)`, so one definition renders on every dialect.
 
 ```php
 use Rak200\SqlBuilder\Common\Expr;
-use Rak200\SqlBuilder\Dialect\Dialect;
-use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
-use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dml\Insert;
 
-$upsert = static fn (Dialect $dialect): string => Insert::create()
+$upsert = Insert::create()
     ->into('users')
     ->columns('id', 'email')
     ->values(1, 'a@example.com')
     ->onConflict('id')
-    ->doUpdate(['email' => Expr::raw($dialect instanceof MariaDbDialect ? 'VALUES(email)' : 'EXCLUDED.email')])
-    ->toSql($dialect);
+    ->doUpdate(['email' => Expr::excluded('email')]);
+// PostgreSQL: ... ON CONFLICT ("id") DO UPDATE SET "email" = EXCLUDED."email"
+// MariaDB:    ... ON DUPLICATE KEY UPDATE `email` = VALUES(`email`)
 
-$upsert(new PostgresDialect());
-// ... ON CONFLICT ("id") DO UPDATE SET "email" = EXCLUDED.email
-$upsert(new MariaDbDialect());
-// ... ON DUPLICATE KEY UPDATE `email` = VALUES(email)
-
-Insert::create()
+$ignore = Insert::create()
     ->into('users')->columns('id')->values(1)
     ->onConflict('id')->doNothing();
 // PostgreSQL: ... ON CONFLICT ("id") DO NOTHING
-// MariaDB:    UnsupportedFeatureException: ...
+// MariaDB:    ... ON DUPLICATE KEY UPDATE `users`.`id` = `users`.`id`
 ```
 
-`onConflictWhere(predicate)` adds a `WHERE` filter to the `DO UPDATE` action (Postgres only). For raw MariaDB-flavoured statements the legacy `onDuplicateKeyUpdate()` is still available; mixing the two on the same statement throws.
+`onConflictWhere(predicate)` adds a `WHERE` filter to the `DO UPDATE` action and `onConflictConstraint()` names a constraint as the target, both on Postgres only, and `defaultValues()` inserts a row of defaults. [INSERT](docs/insert.md#portable-upsert--onconflict) has what each engine does differently. For raw MariaDB-flavoured statements the legacy `onDuplicateKeyUpdate()` is still available; mixing the two on the same statement throws.
 
 ### UPDATE
 
@@ -496,7 +489,7 @@ Early development, **unstable**. The API may still break between `0.x` releases,
 
 ### What works today
 
-- **DML:** `Select` (DISTINCT, JOINs incl. NATURAL/USING/LATERAL, WHERE/AND/OR, GROUP BY with `ROLLUP` / `CUBE` / `GROUPING SETS`, HAVING, ORDER BY with NULL placement, LIMIT/OFFSET, subqueries), `Set` (UNION, UNION ALL, EXCEPT, INTERSECT) with ORDER BY/LIMIT/OFFSET on the combined result, `Insert` (single/multi-row VALUES, INSERT ... SELECT, portable `onConflict()->doUpdate()` / `->doNothing()`, legacy `onDuplicateKeyUpdate()`, RETURNING), `Update` (SET, multi-table FROM, WHERE, ORDER BY/LIMIT, RETURNING), `Delete` (multi-table USING, WHERE, ORDER BY/LIMIT, RETURNING), `Merge` (SQL:2003 — `WHEN MATCHED THEN UPDATE/DELETE/DO NOTHING`, `WHEN NOT MATCHED THEN INSERT/DO NOTHING`, optional branch predicates, RETURNING).
+- **DML:** `Select` (DISTINCT, JOINs incl. NATURAL/USING/LATERAL, WHERE/AND/OR, GROUP BY with `ROLLUP` / `CUBE` / `GROUPING SETS`, HAVING, ORDER BY with NULL placement, LIMIT/OFFSET, subqueries), `Set` (UNION, UNION ALL, EXCEPT, INTERSECT) with ORDER BY/LIMIT/OFFSET on the combined result, `Insert` (single/multi-row VALUES, INSERT ... SELECT, a row of defaults, portable `onConflict()->doUpdate()` / `->doNothing()` with `Expr::excluded()` for the incoming row, legacy `onDuplicateKeyUpdate()`, RETURNING), `Update` (SET, multi-table FROM, WHERE, ORDER BY/LIMIT, RETURNING), `Delete` (multi-table USING, WHERE, ORDER BY/LIMIT, RETURNING), `Merge` (SQL:2003 — `WHEN MATCHED THEN UPDATE/DELETE/DO NOTHING`, `WHEN NOT MATCHED THEN INSERT/DO NOTHING`, optional branch predicates, RETURNING).
 - **DDL:** `Table` (CREATE, ALTER, DROP, TRUNCATE — with IF EXISTS / CASCADE / RESTRICT / RESTART IDENTITY / CONTINUE IDENTITY modifiers and ADD/DROP/MODIFY/RENAME column, ADD/DROP CONSTRAINT, ADD INDEX, RENAME TO in ALTER mode), `Column`, `View` (CREATE with OR REPLACE / TEMPORARY / IF NOT EXISTS / WITH CHECK OPTION, plus DROP), `Sequence` (CREATE, ALTER incl. RESTART / NEXTVAL, and DROP), `Index` (CREATE and DROP), `Schema` (CREATE / DROP / ALTER ... RENAME TO; on MariaDB simulated as table-name prefixing), and constraints (`PrimaryKey`, `UniqueKey` with optional `NULLS [NOT] DISTINCT`, `ForeignKey`, `Check`).
 - **Expressions:** value predicates (`Expr::eq()`, `in()`, `between()`, `isNull()` and their kin), whose second operand is always a value; binary/unary operators (compact mnemonics `Eq`/`Ne`/`Gt`/`Lt`/`Ge`/`Le`, plus null-safe `NullSafeEq`/`NullSafeNe` that emit `IS [NOT] DISTINCT FROM` on the default/Postgres dialect, `<=>` / `NOT (<=>)` on MariaDB and `IS` / `IS NOT` on SQLite), AND/OR groups, EXISTS, subqueries, function calls, aggregates (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`), `CASE WHEN` (searched and simple forms), window functions (`OVER (PARTITION BY ... ORDER BY ... ROWS/RANGE/GROUPS ...)`), `GROUP BY` grouping extensions (`ROLLUP`, `CUBE`, `GROUPING SETS`), raw SQL escape hatch, identifier and value quoting.
 - **SELECT extensions:** Common Table Expressions (`WITH name [(cols)] AS (...)`) with `Select::with()` / `withRecursive()`, including multi-CTE and recursive bodies via `Set` unions.

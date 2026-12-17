@@ -18,6 +18,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer105;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ExcludedExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
@@ -242,6 +243,7 @@ final class MariaDbDialectTest extends TestCase
             'binaryExpressionRenderer' => ['binaryExpressionRenderer', BinaryExpressionRenderer::class],
             'columnRenderer' => ['columnRenderer', ColumnRenderer::class],
             'uuidInputExpressionRenderer' => ['uuidInputExpressionRenderer', UuidInputExpressionRenderer::class],
+            'excludedExpressionRenderer' => ['excludedExpressionRenderer', ExcludedExpressionRenderer::class],
             'uuidOutputExpressionRenderer' => ['uuidOutputExpressionRenderer', UuidOutputExpressionRenderer::class],
             'selectRenderer' => ['selectRenderer', SelectRenderer::class],
             'setRenderer' => ['setRenderer', SetRenderer::class],

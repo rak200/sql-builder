@@ -10,6 +10,7 @@ use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Expression\Binary as BinaryExpression;
 use Rak200\SqlBuilder\Common\Expression\CaseWhen as CaseExpression;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
+use Rak200\SqlBuilder\Common\Expression\Excluded as ExcludedExpression;
 use Rak200\SqlBuilder\Common\Expression\Exists as ExistsExpression;
 use Rak200\SqlBuilder\Common\Expression\Func as FunctionExpression;
 use Rak200\SqlBuilder\Common\Expression\Grouping as GroupingExpression;
@@ -406,6 +407,9 @@ abstract class Dialect
     /** Render the next value of a sequence. */
     abstract public function renderNextValueExpression(NextValueExpression $component): string;
 
+    /** Render a column of the row an upsert tried to insert. */
+    abstract public function renderExcludedExpression(ExcludedExpression $component): string;
+
     /** Render a subquery used as an expression. */
     abstract public function renderSubqueryExpression(SubqueryExpression $component): string;
 
@@ -442,6 +446,7 @@ abstract class Dialect
         return match (true) {
             $expression instanceof ExistsExpression => $this->renderExistsExpression($expression),
             $expression instanceof NextValueExpression => $this->renderNextValueExpression($expression),
+            $expression instanceof ExcludedExpression => $this->renderExcludedExpression($expression),
             $expression instanceof WindowExpression => $this->renderWindowExpression($expression),
             $expression instanceof BinaryExpression => $this->renderBinaryExpression($expression),
             $expression instanceof UnaryExpression => $this->renderUnaryExpression($expression),

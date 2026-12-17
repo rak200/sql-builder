@@ -15,9 +15,7 @@ describes updates them in the same pull request.
 
 ### What fails today
 
-1. **Portable upsert** (#70). `doNothing()` throws on MariaDB, and no expression names the
-   incoming row on every dialect, so one upsert cannot be written for all three.
-2. **Version-aware dialects and a feature-support API** (#73). `MariaDb105Dialect` renders a
+1. **Version-aware dialects and a feature-support API** (#73). `MariaDb105Dialect` renders a
    DELETE alias that MariaDB 10.5 rejects, `Postgres15Dialect` a `MERGE … RETURNING` that
    PostgreSQL 15 and 16 reject, and every MariaDB dialect refuses an `UPDATE … RETURNING` that
    13.1 runs. Ahead of the engine-specific entries, so that each declares what it supports as it

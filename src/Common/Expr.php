@@ -12,6 +12,7 @@ use Rak200\SqlBuilder\Common\Enum\Operator\Unary as UnaryOp;
 use Rak200\SqlBuilder\Common\Expression\Binary;
 use Rak200\SqlBuilder\Common\Expression\CaseWhen;
 use Rak200\SqlBuilder\Common\Expression\Column;
+use Rak200\SqlBuilder\Common\Expression\Excluded;
 use Rak200\SqlBuilder\Common\Expression\Exists;
 use Rak200\SqlBuilder\Common\Expression\Func;
 use Rak200\SqlBuilder\Common\Expression\Grouping;
@@ -131,6 +132,17 @@ abstract class Expr implements ExpressionInterface
     public static function val(mixed $value): Value
     {
         return new Value($value);
+    }
+
+    /**
+     * A column of the row an upsert tried to insert, for the update that resolves the conflict:
+     * `EXCLUDED.column` on PostgreSQL, SQLite and the default dialect, `VALUES(column)` on MariaDB.
+     *
+     * @param string $column the column's name, quoted whole as one identifier
+     */
+    public static function excluded(string $column): Excluded
+    {
+        return new Excluded($column);
     }
 
     /**

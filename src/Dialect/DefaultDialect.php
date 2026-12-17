@@ -10,6 +10,7 @@ use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Expression\Binary as BinaryExpression;
 use Rak200\SqlBuilder\Common\Expression\CaseWhen as CaseExpression;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
+use Rak200\SqlBuilder\Common\Expression\Excluded as ExcludedExpression;
 use Rak200\SqlBuilder\Common\Expression\Exists as ExistsExpression;
 use Rak200\SqlBuilder\Common\Expression\Func as FunctionExpression;
 use Rak200\SqlBuilder\Common\Expression\Grouping as GroupingExpression;
@@ -42,6 +43,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\CaseExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ColumnExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ColumnReferenceRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ExcludedExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ExistsExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\FunctionExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer;
@@ -111,6 +113,8 @@ class DefaultDialect extends Dialect
     protected ?FunctionExpressionRenderer $functionExpressionRenderer = null;
     protected ?GroupingExpressionRenderer $groupingExpressionRenderer = null;
     protected ?NextValueExpressionRenderer $nextValueExpressionRenderer = null;
+
+    protected ?ExcludedExpressionRenderer $excludedExpressionRenderer = null;
     protected ?ExistsExpressionRenderer $existsExpressionRenderer = null;
     protected ?SubqueryExpressionRenderer $subqueryExpressionRenderer = null;
     protected ?SimpleIdentifierRenderer $simpleIdentifierRenderer = null;
@@ -376,6 +380,12 @@ class DefaultDialect extends Dialect
         return $this->nextValueExpressionRenderer()->render($component);
     }
 
+    /** Render a column of the row an upsert tried to insert through {@see excludedExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderExcludedExpression(ExcludedExpression $component): string
+    {
+        return $this->excludedExpressionRenderer()->render($component);
+    }
+
     /** Render a subquery used as an expression through {@see subqueryExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderSubqueryExpression(SubqueryExpression $component): string
     {
@@ -600,6 +610,11 @@ class DefaultDialect extends Dialect
         return $this->nextValueExpressionRenderer ??= new NextValueExpressionRenderer($this);
     }
 
+    protected function excludedExpressionRenderer(): ExcludedExpressionRenderer
+    {
+        return $this->excludedExpressionRenderer ??= new ExcludedExpressionRenderer($this);
+    }
+
     protected function subqueryExpressionRenderer(): SubqueryExpressionRenderer
     {
         return $this->subqueryExpressionRenderer ??= new SubqueryExpressionRenderer($this);
@@ -673,6 +688,7 @@ class DefaultDialect extends Dialect
         $this->groupingExpressionRenderer = null;
         $this->existsExpressionRenderer = null;
         $this->nextValueExpressionRenderer = null;
+        $this->excludedExpressionRenderer = null;
         $this->subqueryExpressionRenderer = null;
         $this->simpleIdentifierRenderer = null;
         $this->tableReferenceRenderer = null;
