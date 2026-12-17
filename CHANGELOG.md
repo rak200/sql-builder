@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.18.0](https://github.com/rak200/sql-builder/compare/0.17.0...0.18.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* an index name is one identifier, dots included, and its schema comes from its table ([#129](https://github.com/rak200/sql-builder/issues/129))
+
+### Bug Fixes
+
+* an index name is one identifier, dots included, and its schema comes from its table ([#129](https://github.com/rak200/sql-builder/issues/129)) ([05b9cd0](https://github.com/rak200/sql-builder/commit/05b9cd0628e6f5893c2f21a939ae4af788b7ce5d))
+* on MariaDB, a set operand with a WITH of its own is read from a derived table ([#131](https://github.com/rak200/sql-builder/issues/131)) ([29b11ce](https://github.com/rak200/sql-builder/commit/29b11ceaae6b31b62bca6f36191fb6ff4aaaf1a6))
+
 ## [0.17.0](https://github.com/rak200/sql-builder/compare/0.16.1...0.17.0) (2026-12-16)
 
 
