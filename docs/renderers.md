@@ -6,6 +6,7 @@
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 ```
 

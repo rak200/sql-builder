@@ -3,6 +3,9 @@
 # Dialects
 
 ```php
+use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
+use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
@@ -10,6 +13,8 @@ use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
+use Rak200\SqlBuilder\Dml\Insert;
+use Rak200\SqlBuilder\Dml\Select;
 ```
 
 A **dialect** owns how every builder turns into SQL. Builders are thin data carriers; calling `__toString()` is just `Dialect::default()->renderXxx($this)`. To target a specific vendor or version, pass a dialect to `toSql()`:
@@ -17,9 +22,9 @@ A **dialect** owns how every builder turns into SQL. Builders are thin data carr
 ```php
 $query = Select::create()->from('users');
 
-(string) $query;                                // default — backticks
-$query->toSql(new PostgresDialect());           // double quotes
-$query->toSql(Dialect::fromDsn('pgsql://h/db'));
+(string) $query;                                // SELECT * FROM `users` — the default dialect
+$query->toSql(new PostgresDialect());           // SELECT * FROM "users"
+$query->toSql(Dialect::fromDsn('pgsql://h/db')); // SELECT * FROM "users"
 ```
 
 ## Contents
@@ -74,7 +79,7 @@ Dialect::fromDsn('pgsql://localhost/app');                    // PostgresDialect
 Dialect::fromDsn('postgresql://localhost/app?version=15');    // Postgres15Dialect
 Dialect::fromDsn('sqlite::memory:');                          // SqliteDialect
 Dialect::fromDsn('sqlite:/var/lib/app.db');                   // SqliteDialect
-Dialect::fromDsn('sqlsrv:Server=localhost;Database=app');     // DefaultDialect (unknown scheme)
+Dialect::fromDsn('sqlsrv:Server=localhost;Database=app');     // DefaultDialect — an unknown scheme
 ```
 
 Recognised version hints:
@@ -147,15 +152,16 @@ has registered a `regexp()` function: SQLite parses the operator and implements 
 
 ```php
 Expr::binary('a', Binary::NullSafeEq, null);
-
-// Default / Postgres: (`a` IS NOT DISTINCT FROM NULL)
-// MariaDB:            (`a` <=> NULL)
-// SQLite:             (`a` IS NULL)
+// default:    (`a` IS NOT DISTINCT FROM NULL)
+// PostgreSQL: ("a" IS NOT DISTINCT FROM NULL)
+// MariaDB:    (`a` <=> NULL)
+// SQLite:     (`a` IS NULL)
 
 Expr::binary('a', Binary::NullSafeNe, 1);
-// Default / Postgres: (`a` IS DISTINCT FROM 1)
-// MariaDB:            NOT (`a` <=> 1)
-// SQLite:             (`a` IS NOT 1)
+// default:    (`a` IS DISTINCT FROM 1)
+// PostgreSQL: ("a" IS DISTINCT FROM 1)
+// MariaDB:    NOT (`a` <=> 1)
+// SQLite:     (`a` IS NOT 1)
 ```
 
 On SQLite a boolean renders as `1` or `0`, the values SQLite stores for it, so `Expr::binary('a', Binary::NullSafeEq, true)` is `` (`a` IS 1) ``. `TRUE` on the right of `IS` asks whether the left side is true rather than whether it equals 1, and would match a stored 5.
@@ -179,8 +185,8 @@ Postgres adds the `::uuid` cast only when it's needed (literal / parameter conte
 
 ```php
 Insert::create()->into('users')->columns('id')->values(Expr::uuid('aaaa-bbbb'));
-// Postgres: INSERT INTO "users" ("id") VALUES ('aaaa-bbbb'::uuid)
-// MariaDB:  INSERT INTO `users` (`id`) VALUES (UNHEX(REPLACE('aaaa-bbbb', '-', '')))
+// PostgreSQL: INSERT INTO "users" ("id") VALUES ('aaaa-bbbb'::uuid)
+// MariaDB:    INSERT INTO `users` (`id`) VALUES (UNHEX(REPLACE('aaaa-bbbb', '-', '')))
 ```
 
 On MariaDB the conversion uses functions every MariaDB and MySQL has. MariaDB has no `UUID_TO_BIN()` or `BIN_TO_UUID()`, which are MySQL's ([MDEV-15854](https://jira.mariadb.org/browse/MDEV-15854)). The bytes are the ones `UUID_TO_BIN()` writes without its swap flag, so a column that either one filled reads back the same. Reading back, `HEX()` gives the 32 digits and `INSERT()` restores the hyphens, in lower case:
@@ -210,8 +216,10 @@ Schema-level DDL (`CREATE SCHEMA reporting`) is rejected with `UnsupportedFeatur
 Two `Dialect` hooks drive this and are available for any dialect to override:
 
 ```php
-$dialect->resolveTableName('reporting.events');         // → 'reporting_events' on MariaDB, unchanged on Postgres
-$dialect->resolveColumnReference('reporting.events.id'); // → 'reporting_events.id' on MariaDB, unchanged on Postgres
+new MariaDbDialect()->resolveTableName('reporting.events');           // reporting_events
+new PostgresDialect()->resolveTableName('reporting.events');          // reporting.events
+new MariaDbDialect()->resolveColumnReference('reporting.events.id');  // reporting_events.id
+new PostgresDialect()->resolveColumnReference('reporting.events.id'); // reporting.events.id
 ```
 
 [↑ Back to top](#)

@@ -30,19 +30,12 @@ When user input flows into value positions, **always** use prepared statements r
 
 ## API
 
-Every DML builder and every expression has a `prepare(Dialect $dialect)` method that returns a `PreparedStatement`:
+Every DML builder and every expression has a `prepare(Dialect $dialect)` method that returns a `PreparedStatement`, which carries:
 
-```php
-final class PreparedStatement {
-    public function __construct(
-        public readonly string $sql,                 // every placeholder is ?
-        public private(set) array $parameters = [],  // one value per ?, in order
-        public readonly array $positions = []        // key => the positions of its placeholders
-    ) {}
-
-    public function bind(int|string $key, mixed $value): static;
-}
-```
+- `public readonly string $sql`: the statement, where every placeholder is `?`.
+- `public private(set) array $parameters`: one value per `?`, in order.
+- `public readonly array $positions`: each key, with the positions of its placeholders.
+- `public function bind(int|string $key, mixed $value): static`: sets a key's value in every position it holds.
 
 `$parameters` goes straight to `PDOStatement::execute()`. It is read-only from outside: a key can stand in several placeholders, and `bind()` changes all of them at once, where assigning one entry would leave the others behind.
 
@@ -71,10 +64,10 @@ The same builder rendered with `(string) $query` would inline `1` directly; unde
 To rebind a value between runs, or to use one value in several places, declare it with a key:
 
 ```php
-Expr::param(0);                  // key 0, no default
-Expr::param(0, 1);               // key 0, default 1
-Expr::param('user_id');          // key 'user_id', no default
-Expr::param('user_id', 1);       // key 'user_id', default 1
+Expr::param(0);                  // parameters: [null] — key 0, no default
+Expr::param(0, 1);               // parameters: [1] — key 0, default 1
+Expr::param('user_id');          // parameters: [null] — key 'user_id', no default
+Expr::param('user_id', 1);       // parameters: [1] — key 'user_id', default 1
 ```
 
 An integer key and a string key behave the same: either is a label for `bind()`, never a position in the SQL.
@@ -126,7 +119,7 @@ $prepared = Select::create()
     ->andWhere(Expr::binary('id', Binary::Eq, 1))    // same literal!
     ->prepare(new PostgresDialect());
 
-$prepared->sql;        // ... WHERE ("id" = ?) AND ("id" = ?)
+$prepared->sql;        // ... WHERE (("id" = ?) AND ("id" = ?))
 $prepared->parameters; // [1, 1]
 ```
 
@@ -142,10 +135,15 @@ $prepared = Select::create()
     ->where(Expr::binary('id', Binary::Eq, Expr::param('id')))
     ->prepare(new DefaultDialect());
 
+$pdo = new PDO('sqlite::memory:');
+$pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY)');
+
 $stmt = $pdo->prepare($prepared->sql);
 
 $stmt->execute($prepared->bind('id', 42)->parameters);
-$stmt->execute($prepared->bind('id', 43)->parameters);   // the same statement, run again
+
+// The same statement, run again
+$stmt->execute($prepared->bind('id', 43)->parameters);
 ```
 
 `bind()` refuses a key that no placeholder carries, with `InvalidArgumentException`, so a typo fails where it is made rather than as a NULL at execution.

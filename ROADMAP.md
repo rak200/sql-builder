@@ -9,18 +9,18 @@ Five stages, delivered top to bottom. Where an entry waits on another, it names 
 The pull request that delivers that issue removes the mention too, because the pruning check fails
 on the number wherever it appears in this file, not only in the entry it delivers.
 
-### Checked examples, then what fails today
+Every example in `README.md` and `docs/` runs in CI, so an entry ships its examples checked. One
+that changes what the [PDO cookbook](docs/pdo-cookbook.md) or the [security page](docs/security.md)
+describes updates them in the same pull request.
 
-1. **Run the docs' examples in CI** (#92). First, because every entry below adds examples, and
-   nothing runs the ones in `README.md` and `docs/` today: one review found six documentation bugs.
-   The cookbook it adds describes the API as it stands; the entries that change that API update
-   the cookbook with it.
-2. **Typed binding** (#75). `execute($prepared->parameters)` sends `false` as `''`, which
+### What fails today
+
+1. **Typed binding** (#75). `execute($prepared->parameters)` sends `false` as `''`, which
    PostgreSQL 17 rejects for a `BOOLEAN`, and MariaDB 11.8 and 13.1 for an `INT` in their default
    strict mode, under emulated and native prepares alike.
-3. **Portable upsert** (#70). `doNothing()` throws on MariaDB, and no expression names the
+2. **Portable upsert** (#70). `doNothing()` throws on MariaDB, and no expression names the
    incoming row on every dialect, so one upsert cannot be written for all three.
-4. **Version-aware dialects and a feature-support API** (#73). `MariaDb105Dialect` renders a
+3. **Version-aware dialects and a feature-support API** (#73). `MariaDb105Dialect` renders a
    DELETE alias that MariaDB 10.5 rejects, `Postgres15Dialect` a `MERGE … RETURNING` that
    PostgreSQL 15 and 16 reject, and every MariaDB dialect refuses an `UPDATE … RETURNING` that
    13.1 runs. Ahead of the engine-specific entries, so that each declares what it supports as it

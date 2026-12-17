@@ -197,11 +197,17 @@ Select::create()
 ```php
 use Rak200\SqlBuilder\Dml\Set;
 
-$union = Set::create($selectA)
-    ->union($selectB)              // UNION
-    ->union($selectC, all: true)   // UNION ALL
-    ->except($selectD)             // EXCEPT
-    ->intersect($selectE)          // INTERSECT
+$customers = Select::create()->select('name')->from('customers');
+$suppliers = Select::create()->select('name')->from('suppliers');
+$partners  = Select::create()->select('name')->from('partners');
+$banned    = Select::create()->select('name')->from('banned');
+$verified  = Select::create()->select('name')->from('verified');
+
+$union = Set::create($customers)
+    ->union($suppliers)              // UNION
+    ->union($partners, all: true)    // UNION ALL
+    ->except($banned)                // EXCEPT
+    ->intersect($verified)           // INTERSECT
     ->orderBy('name')
     ->limit(50);
 ```
@@ -220,6 +226,8 @@ $insert = Insert::create()
     ->values('Bob',   'bob@example.com',   Expr::raw('NOW()'));
 
 // INSERT ... SELECT
+$selectQuery = Select::create()->select('id', 'name')->from('users');
+
 $archive = Insert::create()
     ->into('users_archive')
     ->columns('id', 'name')
@@ -242,23 +250,29 @@ Scalar values are quoted automatically; `ExpressionInterface` arguments (e.g. `E
 
 ```php
 use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dml\Insert;
 
-$incoming = $dialect instanceof MariaDbDialect ? 'VALUES(email)' : 'EXCLUDED.email';
-
-Insert::create()
+$upsert = static fn (Dialect $dialect): string => Insert::create()
     ->into('users')
     ->columns('id', 'email')
     ->values(1, 'a@example.com')
     ->onConflict('id')
-    ->doUpdate(['email' => Expr::raw($incoming)]);
-// Postgres: ... ON CONFLICT ("id") DO UPDATE SET "email" = EXCLUDED.email
-// MariaDB:  ... ON DUPLICATE KEY UPDATE `email` = VALUES(email)
+    ->doUpdate(['email' => Expr::raw($dialect instanceof MariaDbDialect ? 'VALUES(email)' : 'EXCLUDED.email')])
+    ->toSql($dialect);
+
+$upsert(new PostgresDialect());
+// ... ON CONFLICT ("id") DO UPDATE SET "email" = EXCLUDED.email
+$upsert(new MariaDbDialect());
+// ... ON DUPLICATE KEY UPDATE `email` = VALUES(email)
 
 Insert::create()
     ->into('users')->columns('id')->values(1)
-    ->onConflict('id')->doNothing();          // Postgres only; MariaDB rejects
+    ->onConflict('id')->doNothing();
+// PostgreSQL: ... ON CONFLICT ("id") DO NOTHING
+// MariaDB:    UnsupportedFeatureException: ...
 ```
 
 `onConflictWhere(predicate)` adds a `WHERE` filter to the `DO UPDATE` action (Postgres only). For raw MariaDB-flavoured statements the legacy `onDuplicateKeyUpdate()` is still available; mixing the two on the same statement throws.
@@ -369,7 +383,7 @@ UniqueKey::create('uq_users_email')->columns(['email']);
 // CONSTRAINT `uq_users_email` UNIQUE (`email`)
 
 UniqueKey::create('uq_users_email')->columns(['email'])->nullsNotDistinct();
-// CONSTRAINT `uq_users_email` UNIQUE NULLS NOT DISTINCT (`email`)   (Postgres 15+)
+// CONSTRAINT `uq_users_email` UNIQUE NULLS NOT DISTINCT (`email`) — PostgreSQL 15+
 ```
 
 `NULLS [NOT] DISTINCT` is accepted on the default dialect and on `Postgres15Dialect`; older Postgres, MariaDB / MySQL and SQLite throw `UnsupportedFeatureException` since none of them has an equivalent.
@@ -439,8 +453,10 @@ echo View::drop('active_users')->ifExists();
 
 echo Index::drop('idx_users_email')->ifExists()->cascade();
 // DROP INDEX IF EXISTS `idx_users_email` CASCADE
-// (MariaDB requires the parent table; call ->table('users') and the dialect
-//  will emit `DROP INDEX `idx_users_email` ON `users``.)
+
+// MariaDB requires the parent table
+Index::drop('idx_users_email')->table('users');
+// MariaDB: DROP INDEX `idx_users_email` ON `users`
 
 echo Sequence::drop('order_id_seq')->ifExists()->cascade();
 // DROP SEQUENCE IF EXISTS `order_id_seq` CASCADE
@@ -456,16 +472,16 @@ MariaDB rejects PostgreSQL-only TRUNCATE modifiers (`RESTART IDENTITY`, `CONTINU
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 
-Expr::binary('age', Binary::Ge, 18); // `age` >= 18
-Expr::eq('email', $input);                                   // `email` = ?, the second operand always a value
-Expr::in('id', [1, 2, 3]);                                   // `id` IN (?, ?, ?)
-Expr::between('age', 18, 65);                                // `age` BETWEEN ? AND ?
-Expr::isNull('deleted_at');                                  // `deleted_at` IS NULL
-Expr::and($expr1, $expr2, $expr3);                           // (a AND b AND c)
-Expr::or($expr1, $expr2);                                    // (a OR b)
-Expr::not($expr);                                            // NOT (...)
-Expr::exists($subquery);                                     // EXISTS (SELECT ...)
-Expr::count('*');                                            // COUNT(*)
+$adult  = Expr::binary('age', Binary::Ge, 18);                // (`age` >= 18)
+$admin  = Expr::eq('role', 'admin');                         // sql: (`role` = ?) — the second operand always binds
+$listed = Expr::in('id', [1, 2, 3]);                         // sql: (`id` IN (?, ?, ?))
+Expr::between('age', 18, 65);                                // sql: (`age` BETWEEN ? AND ?)
+Expr::isNull('deleted_at');                                  // (`deleted_at` IS NULL)
+Expr::and($adult, $admin, $listed);                          // ((... AND ...) AND ...)
+Expr::or($adult, $admin);                                    // ((`age` >= 18) OR (`role` = 'admin'))
+Expr::not($admin);                                           // NOT ((`role` = 'admin'))
+Expr::exists(Select::create()->from('orders'));              // EXISTS (SELECT * FROM `orders`)
+Expr::count('*');                                            // COUNT(*) AS `COUNT`
 Expr::func('COALESCE', Expr::ref('nickname'), Expr::val('guest')); // COALESCE(`nickname`, 'guest')
 Expr::raw('NOW()');                                          // NOW()
 ```

@@ -6,6 +6,7 @@
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
 use Rak200\SqlBuilder\Common\Enum\CheckOption;
+use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
@@ -19,6 +20,7 @@ use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
+use Rak200\SqlBuilder\Dml\Select;
 ```
 
 Each DDL builder has factory methods for the statement variant it can emit:
@@ -76,13 +78,9 @@ $table = Table::create('users')
     ->constraint(UniqueKey::create('uq_users_email')->columns(['email']));
 
 echo $table;
-// CREATE TABLE `users` (
-//   `id` BIGINT NOT NULL AUTO_INCREMENT,
-//   `email` VARCHAR(255) NOT NULL,
-//   `created_at` DATETIME NULL DEFAULT NOW(),
-//   PRIMARY KEY (`id`),
-//   CONSTRAINT `uq_users_email` UNIQUE (`email`)
-// )
+// CREATE TABLE `users` (`id` BIGINT NOT NULL AUTO_INCREMENT, `email` VARCHAR(255) NOT NULL,
+//   `created_at` DATETIME NULL DEFAULT NOW(), PRIMARY KEY (`id`),
+//   CONSTRAINT `uq_users_email` UNIQUE (`email`))
 ```
 
 Use `columns(...)`, `constraints(...)` and `indexes(...)` to pass several at once.
@@ -102,12 +100,17 @@ Table::create('orders')
 Column::create('id', DataType::Int)
     ->nullable(false)         // NOT NULL
     ->autoIncrement()         // AUTO_INCREMENT (default true)
-    ->primaryKey()            // inline PRIMARY KEY
-    ->default(0);             // DEFAULT 0 (scalar) or DEFAULT NOW() (expression)
+    ->default(0)              // DEFAULT 0 (scalar) or DEFAULT NOW() (expression)
+    ->primaryKey();
+// `id` INT NOT NULL DEFAULT 0 AUTO_INCREMENT PRIMARY KEY — the last, an inline PRIMARY KEY
 
-Column::create('email', DataType::VarChar)->length(255);
-Column::create('balance', DataType::Decimal)->length(15);    // for some types length is precision/scale
-Column::create('id', DataType::BigInt)->sequence($seq);      // DEFAULT NEXT VALUE FOR `seq`, nextval('"seq"') on PostgreSQL
+Column::create('email', DataType::VarChar)->length(255);     // `email` VARCHAR(255) NULL
+Column::create('balance', DataType::Decimal)->length(15);    // `balance` DECIMAL(15) NULL — for some types the length is the precision
+
+$seq = Sequence::create('seq');
+Column::create('id', DataType::BigInt)->sequence($seq);
+// default:    `id` BIGINT NULL DEFAULT NEXT VALUE FOR `seq`
+// PostgreSQL: "id" BIGINT NULL DEFAULT nextval('"seq"')
 ```
 
 `default()` accepts scalars (wrapped in `Expr::val()`), expressions (`Expr::raw('NOW()')`), or sequence-bound expressions via `->sequence(Sequence)`.
@@ -232,8 +235,8 @@ PrimaryKey::create()->columns(['id']);
 PrimaryKey::create('pk_users_id')->columns(['id']);
 // CONSTRAINT `pk_users_id` PRIMARY KEY (`id`)
 
-PrimaryKey::create()->columns(['tenant_id', 'id']);  // composite
-// PRIMARY KEY (`tenant_id`, `id`)
+PrimaryKey::create()->columns(['tenant_id', 'id']);
+// PRIMARY KEY (`tenant_id`, `id`) — composite
 ```
 
 ### UniqueKey
@@ -325,7 +328,7 @@ Table::create('orders')
 // ALTER (enables restart())
 Sequence::alter('order_id_seq')->restart(5000);
 // ALTER SEQUENCE `order_id_seq` RESTART WITH 5000
-Sequence::alter('order_id_seq')->restart();  // restart with original START WITH
+Sequence::alter('order_id_seq')->restart();  // ALTER SEQUENCE `order_id_seq` RESTART — from its original START WITH
 
 Sequence::drop('order_id_seq')->ifExists()->cascade();
 // DROP SEQUENCE IF EXISTS `order_id_seq` CASCADE
