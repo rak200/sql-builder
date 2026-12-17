@@ -37,6 +37,8 @@ Every DML builder and every expression has a `prepare(Dialect $dialect)` method 
 - `public readonly array $positions`: each key, with the positions of its placeholders.
 - `public function bind(int|string $key, mixed $value): static`: sets a key's value in every position it holds.
 
+`prepare()` builds it with `__construct(string $sql, array $parameters = [], array $positions = [])`, from the three properties above.
+
 `$parameters` goes straight to `PDOStatement::execute()`. It is read-only from outside: a key can stand in several placeholders, and `bind()` changes all of them at once, where assigning one entry would leave the others behind.
 
 [↑ Back to top](#)
