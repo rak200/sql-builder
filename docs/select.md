@@ -7,6 +7,9 @@ use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Enum\Sort\Nulls;
+use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 ```
@@ -63,13 +66,13 @@ If you omit `select()` entirely you get `SELECT *`.
 ## FROM
 
 ```php
-Select::create()->from('users');                 // FROM `users`
-Select::create()->from('users', 'u');            // FROM `users` AS `u`
+Select::create()->from('users');                 // ... FROM `users`
+Select::create()->from('users', 'u');            // ... FROM `users` AS `u`
 
 // Subquery in FROM — alias is required.
 $sub = Select::create()->select('id')->from('orders');
 Select::create()->from($sub, 'recent_orders');
-// FROM (SELECT `id` FROM `orders`) AS `recent_orders`
+// ... FROM (SELECT `id` FROM `orders`) AS `recent_orders`
 ```
 
 [↑ Back to top](#)
@@ -81,11 +84,11 @@ Every join type has a dedicated method. All accept either a table name or a subq
 ```php
 $on = Expr::binary('u.role_id', Binary::Eq, Expr::ref('r.id'));
 
-Select::create()->from('users', 'u')->join('roles', 'r', $on);          // INNER
-Select::create()->from('users', 'u')->leftJoin('roles', 'r', $on);
-Select::create()->from('users', 'u')->rightJoin('roles', 'r', $on);
-Select::create()->from('users', 'u')->fullJoin('roles', 'r', $on);
-Select::create()->from('users', 'u')->crossJoin('roles', 'r');           // no ON
+Select::create()->from('users', 'u')->join('roles', 'r', $on);       // ... INNER JOIN `roles` AS `r` ON ...
+Select::create()->from('users', 'u')->leftJoin('roles', 'r', $on);   // ... LEFT JOIN `roles` AS `r` ON ...
+Select::create()->from('users', 'u')->rightJoin('roles', 'r', $on);  // ... RIGHT JOIN `roles` AS `r` ON ...
+Select::create()->from('users', 'u')->fullJoin('roles', 'r', $on);   // ... FULL JOIN `roles` AS `r` ON ...
+Select::create()->from('users', 'u')->crossJoin('roles', 'r');       // ... CROSS JOIN `roles` AS `r` — no ON
 ```
 
 **NATURAL** joins auto-pair columns of the same name:
@@ -101,7 +104,7 @@ Select::create()->from('users')->naturalFullJoin('roles');
 
 ```php
 Select::create()->from('users', 'u')->joinUsing('accounts', ['account_id'], 'a');
-// FROM `users` AS `u` INNER JOIN `accounts` AS `a` USING (`account_id`)
+// ... FROM `users` AS `u` INNER JOIN `accounts` AS `a` USING (`account_id`)
 ```
 
 Variants: `leftJoinUsing`, `rightJoinUsing`, `fullJoinUsing`.
@@ -127,7 +130,7 @@ Select::create()
     ->select('u.id', 'recent.order_id')
     ->from('users', 'u')
     ->lateralJoin($recentOrders, 'recent', Expr::raw('TRUE'));
-// FROM `users` AS `u` INNER JOIN LATERAL (SELECT ...) AS `recent` ON TRUE
+// ... FROM `users` AS `u` INNER JOIN LATERAL (SELECT ...) AS `recent` ON TRUE
 ```
 
 Variants: `leftLateralJoin()`, `crossLateralJoin()` (no `ON` needed). Supported on PostgreSQL. MariaDB and SQLite have no lateral join, so their dialects refuse it with `UnsupportedFeatureException`.
@@ -140,7 +143,7 @@ Variants: `leftLateralJoin()`, `crossLateralJoin()` (no `ON` needed). Supported 
 Select::create()
     ->from('users')
     ->where(Expr::binary('active', Binary::Eq, 1));
-// WHERE (`active` = 1)
+// ... WHERE (`active` = 1)
 
 // Compose with andWhere() / orWhere():
 Select::create()
@@ -148,7 +151,7 @@ Select::create()
     ->where(Expr::binary('active', Binary::Eq, 1))
     ->andWhere(Expr::eq('role', 'admin'))
     ->orWhere(Expr::like('email', '%@example.com'));
-// WHERE (((`active` = 1) AND (`role` = 'admin')) OR (`email` LIKE '%@example.com'))
+// ... WHERE (((`active` = 1) AND (`role` = 'admin')) OR (`email` LIKE '%@example.com'))
 ```
 
 `andWhere()` is an alias for `where()`; both AND-compose. `orWhere()` OR-composes. For more control over grouping, build the predicate explicitly with `Expr::and()` / `Expr::or()` and pass it to `where()` once.
@@ -162,20 +165,20 @@ Select::create()
     ->select('region', Expr::count('*')->as('total'))
     ->from('sales')
     ->groupBy('region');
-// GROUP BY `region`
+// ... GROUP BY `region`
 
 // With grouping extensions
 Select::create()
     ->select('region', 'product', Expr::sum('amount'))
     ->from('sales')
     ->groupBy(Expr::rollup('region', 'product'));
-// GROUP BY ROLLUP (`region`, `product`)
+// ... GROUP BY ROLLUP (`region`, `product`)
 
 Select::create()
     ->select('region', 'product', Expr::sum('amount'))
     ->from('sales')
     ->groupBy(Expr::groupingSets(['region', 'product'], ['region'], []));
-// GROUP BY GROUPING SETS ((`region`, `product`), (`region`), ())
+// ... GROUP BY GROUPING SETS ((`region`, `product`), (`region`), ())
 ```
 
 You can mix plain columns and grouping extensions in one call: `->groupBy('region', Expr::rollup('product'))`.
@@ -192,7 +195,7 @@ Select::create()
     ->from('orders')
     ->groupBy('user_id')
     ->having(Expr::binary(Expr::raw('COUNT(*)'), Binary::Gt, 5));
-// HAVING (COUNT(*) > 5)
+// ... HAVING (COUNT(*) > 5)
 ```
 
 Successive `having()` calls AND-compose.
@@ -206,7 +209,7 @@ Select::create()
     ->from('users')
     ->orderBy('name', Direction::ASC)
     ->orderBy('created_at', Direction::DESC, Nulls::LAST);
-// ORDER BY `name` ASC, `created_at` DESC NULLS LAST
+// ... ORDER BY `name` ASC, `created_at` DESC NULLS LAST
 ```
 
 `Direction` cases: `ASC`, `DESC`. `Nulls` cases: `FIRST`, `LAST` (optional). MariaDB has no `NULLS` clause, so its dialects emulate it: `NULLS LAST` on `created_at` renders `` `created_at` IS NULL ASC, `created_at` DESC ``.
@@ -224,12 +227,12 @@ new Order('created_at', Direction::DESC)->nullsLast();
 
 ```php
 Select::create()->from('users')->limit(20)->offset(40);
-// LIMIT 20 OFFSET 40
+// ... LIMIT 20 OFFSET 40
 
 Select::create()->from('users')->offset(40);
-// default, SQLite:  LIMIT -1 OFFSET 40
-// MariaDB:          LIMIT 18446744073709551615 OFFSET 40
-// PostgreSQL:       OFFSET 40
+// default, SQLite: ... LIMIT -1 OFFSET 40
+// MariaDB:         ... LIMIT 18446744073709551615 OFFSET 40
+// PostgreSQL:      ... FROM "users" OFFSET 40
 ```
 
 An OFFSET given alone renders after the dialect's unbounded LIMIT, because SQLite and MariaDB parse OFFSET only after a LIMIT and each takes a different one; PostgreSQL rejects both and takes the OFFSET alone. `Set::offset()` renders the same way.
@@ -317,9 +320,9 @@ Select::create()
 ```php
 $query = Select::create()->select('id')->from('users');
 
-(string) $query;                                    // default dialect
-$query->toSql(new PostgresDialect());               // double quotes, etc.
-$query->prepare(new DefaultDialect());              // PreparedStatement
+(string) $query;                                    // SELECT `id` FROM `users` — the default dialect
+$query->toSql(new PostgresDialect());               // SELECT "id" FROM "users"
+$query->prepare(new DefaultDialect());              // SELECT `id` FROM `users` — a PreparedStatement
 ```
 
 [↑ Back to top](#)

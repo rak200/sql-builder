@@ -5,7 +5,9 @@
 `Expr` is the abstract factory used everywhere — it produces the typed expression objects that builders accept as arguments. All expressions implement `ExpressionInterface` (which extends native `\Stringable`), so any expression can be rendered standalone or composed into a larger statement.
 
 ```php
+use Rak200\SqlBuilder\Common\Enum\Operator\Unary;
 use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Dml\Select;
 ```
 
 ## Contents
@@ -38,9 +40,9 @@ Two distinct factories — same name, different purpose:
 | `Expr::identifier($name)` | `Reference\Identifier` | bare names in `USING (...)` (rejects dots) |
 
 ```php
-Expr::col('email', 'contact_email');  // `email` AS `contact_email`     (SELECT)
-Expr::ref('u.id');                     // `u`.`id`                       (WHERE / JOIN)
-Expr::identifier('account_id');        // `account_id`                   (USING)
+Expr::col('email', 'contact_email');  // `email` AS `contact_email` — in SELECT
+Expr::ref('u.id');                     // `u`.`id` — in WHERE and JOIN
+Expr::identifier('account_id');        // `account_id` — in USING
 ```
 
 The split is intentional: SELECT projections may have aliases (`AS`), but a column reference inside `WHERE a = b` cannot — using `col()` everywhere would emit alias syntax in places where the SQL parser would reject it.
@@ -64,7 +66,7 @@ Expr::val(2.0);         // 2.0
 Expr::val('hello');     // 'hello'
 Expr::val(null);        // NULL
 Expr::val(true);        // TRUE
-Expr::raw('NOW()');     // NOW()                  (passes through verbatim, no quoting)
+Expr::raw('NOW()');     // NOW() — verbatim, with no quoting
 Expr::raw('CURRENT_TIMESTAMP - INTERVAL 1 DAY');
 ```
 
@@ -113,17 +115,17 @@ A plain string on the right is still a column here. The [value predicates](#valu
 `Expr::binary()` reads a plain string on either side as a column, so request data that happens to name a column compares that column with itself. The value predicates take a column, or any expression, first and a **value** second, and the value is always a value: bound under `prepare()`, quoted inline, a string included. Rendered with `prepare()`:
 
 ```php
-Expr::eq('email', $input);                 // (`email` = ?)
-Expr::ne('status', 'banned');              // (`status` <> ?)
-Expr::lt('age', 18);                       // (`age` < ?), and le(), gt(), ge()
-Expr::like('name', 'A%');                  // (`name` LIKE ?), and notLike()
-Expr::in('id', [1, 2, 3]);                 // (`id` IN (?, ?, ?)): one placeholder per item
-Expr::notIn('role', ['guest']);            // (`role` NOT IN (?))
-Expr::in('id', $select);                   // (`id` IN (SELECT …))
-Expr::between('age', 18, 65);              // (`age` BETWEEN ? AND ?), and notBetween()
-Expr::isNull('deleted_at');                // (`deleted_at` IS NULL), never IS ?
-Expr::isNotNull('verified_at');            // (`verified_at` IS NOT NULL)
-Expr::eqColumn('o.user_id', 'u.id');       // (`o`.`user_id` = `u`.`id`): both sides columns
+Expr::eq('email', 'a@example.com');        // sql: (`email` = ?)
+Expr::ne('status', 'banned');              // sql: (`status` <> ?)
+Expr::lt('age', 18);                       // sql: (`age` < ?) — and le(), gt(), ge()
+Expr::like('name', 'A%');                  // sql: (`name` LIKE ?) — and notLike()
+Expr::in('id', [1, 2, 3]);                 // sql: (`id` IN (?, ?, ?)) — one placeholder per item
+Expr::notIn('role', ['guest']);            // sql: (`role` NOT IN (?))
+Expr::in('id', Select::create()->select('user_id')->from('orders')); // sql: (`id` IN (SELECT …))
+Expr::between('age', 18, 65);              // sql: (`age` BETWEEN ? AND ?) — and notBetween()
+Expr::isNull('deleted_at');                // sql: (`deleted_at` IS NULL) — never IS ?
+Expr::isNotNull('verified_at');            // sql: (`verified_at` IS NOT NULL)
+Expr::eqColumn('o.user_id', 'u.id');       // sql: (`o`.`user_id` = `u`.`id`) — both sides columns
 ```
 
 - **An expression on the value side is used as it is.** `Expr::eq('a', Expr::ref('b'))` compares two columns, `Expr::eq('id', Expr::param('id'))` keeps a key to rebind, and a `Select` becomes a subquery.
@@ -136,9 +138,13 @@ Expr::eqColumn('o.user_id', 'u.id');       // (`o`.`user_id` = `u`.`id`): both s
 ## Logical composition
 
 ```php
-Expr::and($a, $b, $c);   // (a AND b AND c)
-Expr::or($a, $b);        // (a OR b)
-Expr::not($a);           // NOT (a)
+$a = Expr::eq('active', 1);
+$b = Expr::isNull('deleted_at');
+$c = Expr::gt('age', 17);
+
+Expr::and($a, $b, $c);   // (((`active` = 1) AND (`deleted_at` IS NULL)) AND (`age` > 17))
+Expr::or($a, $b);        // ((`active` = 1) OR (`deleted_at` IS NULL))
+Expr::not($a);           // NOT ((`active` = 1))
 ```
 
 `and()` / `or()` are left-associative and accept any number of operands. Anything implementing `ExpressionInterface` works.
@@ -287,17 +293,21 @@ UUIDs need transformation on engines that store them differently (PostgreSQL has
 
 ```php
 // Value-side: marks a value as destined for a UUID column.
-// Postgres adds `::uuid` cast on literals; MariaDB converts with UNHEX(REPLACE(..., '-', ''));
-// SQLite: pass-through.
 Expr::uuid('aaaa-bbbb-cccc-dddd');
-Expr::uuid(Expr::param('id'));   // also recurses through parameter placeholders
+// PostgreSQL:      'aaaa-bbbb-cccc-dddd'::uuid
+// MariaDB:         UNHEX(REPLACE('aaaa-bbbb-cccc-dddd', '-', ''))
+// default, SQLite: 'aaaa-bbbb-cccc-dddd'
+Expr::uuid(Expr::param('id'));   // sql: ? — a placeholder is wrapped too: ?::uuid on PostgreSQL
 
-// Column-side: marks a column projection as UUID-typed.
-// Postgres, SQLite: pass-through. MariaDB: decodes with HEX() and restores the hyphens,
-// putting the alias, or the column's own name, after the call so the projected
+// Column-side: marks a column projection as UUID-typed. MariaDB decodes it with HEX() and restores
+// the hyphens, putting the alias, or the column's own name, after the call so the projected
 // column name stays intact.
 Expr::uuidColumn('id');
+// PostgreSQL:      "id"
+// MariaDB:         LOWER(INSERT(INSERT(INSERT(INSERT(HEX(`id`), 9, 0, '-'), 14, 0, '-'), 19, 0, '-'), 24, 0, '-')) AS `id`
+// default, SQLite: `id`
 Expr::uuidColumn('id', 'user_id');
+// MariaDB: LOWER(... HEX(`id`) ...) AS `user_id`
 ```
 
 `uuid()` returns an `Expression\UuidInput`, and `uuidColumn()` an `Expression\UuidOutput`. See [Dialects](dialects.md) for the exact per-vendor transformation, and [Renderers](renderers.md#the-engine-renderers) for the renderers that apply it.
@@ -307,10 +317,10 @@ Expr::uuidColumn('id', 'user_id');
 ## Prepared-statement parameters
 
 ```php
-Expr::param(0);                  // key 0, no default
-Expr::param(0, 1);               // key 0, default value 1
-Expr::param('user_id');          // key 'user_id', no default
-Expr::param('user_id', 1);       // key 'user_id', default value 1
+Expr::param(0);                  // parameters: [null] — key 0, no default
+Expr::param(0, 1);               // parameters: [1] — key 0, default value 1
+Expr::param('user_id');          // parameters: [null] — key 'user_id', no default
+Expr::param('user_id', 1);       // parameters: [1] — key 'user_id', default value 1
 ```
 
 Each is an `Expression\Param`, carrying its key and its default value. Used inside a builder, each becomes a `?` only when you call `prepare(Dialect)` — outside that context they throw — and the key is what `PreparedStatement::bind()` rebinds it by. See [Prepared statements](prepared-statements.md).

@@ -81,26 +81,38 @@ Merge::create()
 ## Branch helpers
 
 ```php
+$base = Merge::create()
+    ->into('target', 't')
+    ->using('source', 's')
+    ->on(Expr::binary('t.id', Binary::Eq, Expr::ref('s.id')));
+
 // Conditional update
-->whenMatchedUpdate(
+(clone $base)->whenMatchedUpdate(
     ['name' => Expr::ref('s.name')],
     predicate: Expr::binary('s.priority', Binary::Gt, 5)
-)
+);
+// ... WHEN MATCHED AND (`s`.`priority` > 5) THEN UPDATE SET `name` = `s`.`name`
 
 // Delete branch (with optional predicate)
-->whenMatchedDelete()
-->whenMatchedDelete(predicate: Expr::binary('s.deleted', Binary::Eq, true))
+(clone $base)->whenMatchedDelete();
+// ... WHEN MATCHED THEN DELETE
+(clone $base)->whenMatchedDelete(predicate: Expr::binary('s.deleted', Binary::Eq, true));
+// ... WHEN MATCHED AND (`s`.`deleted` = TRUE) THEN DELETE
 
 // Insert branch (with optional predicate)
-->whenNotMatchedInsert(['id', 'name'], [Expr::ref('s.id'), Expr::ref('s.name')])
-->whenNotMatchedInsert(
+(clone $base)->whenNotMatchedInsert(['id', 'name'], [Expr::ref('s.id'), Expr::ref('s.name')]);
+// ... WHEN NOT MATCHED THEN INSERT (`id`, `name`) VALUES (`s`.`id`, `s`.`name`)
+(clone $base)->whenNotMatchedInsert(
     ['id'], [Expr::ref('s.id')],
     predicate: Expr::binary('s.active', Binary::Eq, true)
-)
+);
+// ... WHEN NOT MATCHED AND (`s`.`active` = TRUE) THEN INSERT (`id`) VALUES (`s`.`id`)
 
 // DO NOTHING — supported in both branches
-->whenDoNothing(matched: true)                       // WHEN MATCHED THEN DO NOTHING
-->whenDoNothing(matched: false, predicate: $expr)    // WHEN NOT MATCHED AND ... THEN DO NOTHING
+(clone $base)->whenDoNothing(matched: true);
+// ... WHEN MATCHED THEN DO NOTHING
+(clone $base)->whenDoNothing(matched: false, predicate: Expr::binary('s.active', Binary::Eq, false));
+// ... WHEN NOT MATCHED AND ... THEN DO NOTHING
 ```
 
 [↑ Back to top](#)

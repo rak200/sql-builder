@@ -42,7 +42,7 @@ echo $query;
 // SELECT `id`, `name` FROM `users` WHERE (`id` = 1)
 ```
 
-That's it — `echo $query` calls `__toString()`, which renders the SQL through the default dialect. You then pass the string to PDO (or any driver) yourself.
+That's it — `echo $query` calls `__toString()`, which renders the SQL through the default dialect, with its values written in: a rendering to read. To run a query, prepare it for your connection's dialect and pass the result to PDO, as the [PDO cookbook](pdo-cookbook.md) shows.
 
 [↑ Back to top](#)
 
@@ -57,9 +57,12 @@ The library has three layers:
 Rendering always goes through a dialect:
 
 ```php
-$query->__toString();                       // default dialect → backticks
-$query->toSql(new PostgresDialect());       // double quotes
-$query->toSql(Dialect::fromDsn('pgsql://localhost/app')); // from a DSN
+use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+
+$query->__toString();                       // SELECT `id`, `name` FROM `users` WHERE (`id` = 1)
+$query->toSql(new PostgresDialect());       // SELECT "id", "name" FROM "users" WHERE ("id" = 1)
+$query->toSql(Dialect::fromDsn('pgsql://localhost/app')); // SELECT "id", "name" FROM ... — the dialect a DSN names
 ```
 
 There is **no execution layer**. The library produces SQL strings and (via `prepare()`) parameter arrays — you wire those into PDO, your ORM, your migration runner, anything that takes raw SQL.
@@ -84,19 +87,24 @@ The dialect's `quoteValue()` escapes scalars and inlines them.
 **Prepared** (via `prepare(Dialect)`):
 
 ```php
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
+
 $prepared = Select::create()
     ->from('users')
     ->where(Expr::binary('id', Binary::Eq, Expr::param(0)))
     ->prepare(new DefaultDialect());
 
 $prepared->sql;        // SELECT * FROM `users` WHERE (`id` = ?)
-$prepared->parameters; // [0 => null]
+$prepared->parameters; // [null]
+
+$pdo = new PDO('sqlite::memory:');
+$pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)');
 
 $pdoStmt = $pdo->prepare($prepared->sql);
 $pdoStmt->execute([1]);
 ```
 
-Use prepared statements whenever user input flows into a value position. The library emits `?` for every value on every dialect, the one placeholder every supported engine binds in either prepare mode, and `PreparedStatement::bind()` rebinds a keyed value wherever it appears — see [Prepared statements](prepared-statements.md) for details.
+Run prepared statements, and keep the inline rendering for reading: it quotes values for the string syntax each engine reads by default, and a server set otherwise can read them differently ([Security](security.md#values-rendered-inline)). The library emits `?` for every value on every dialect, the one placeholder every supported engine binds in either prepare mode, and `PreparedStatement::bind()` rebinds a keyed value wherever it appears — see [Prepared statements](prepared-statements.md) for details.
 
 [↑ Back to top](#)
 

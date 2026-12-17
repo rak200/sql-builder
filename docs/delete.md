@@ -6,6 +6,7 @@
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dml\Delete;
 ```
 

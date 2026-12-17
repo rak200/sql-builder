@@ -6,6 +6,7 @@
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dml\Update;
 ```
 
@@ -118,7 +119,7 @@ Update::create()
     ->where(Expr::binary('id', Binary::Eq, Expr::param('id')))
     ->prepare(new DefaultDialect());
 // sql:        UPDATE `users` SET `email` = ? WHERE (`id` = ?)
-// parameters: [null, null], until bind('email', …) and bind('id', …) set them
+// parameters: [null, null] — until bind('email', …) and bind('id', …) set them
 ```
 
 See [Prepared statements](prepared-statements.md) for the binder semantics.

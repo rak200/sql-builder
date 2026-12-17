@@ -6,6 +6,7 @@
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dml\Select;
@@ -49,7 +50,10 @@ Set::create($active)->union($inactive, all: true);
 Rows in the running result that are *not* in the operand:
 
 ```php
-Set::create($allUsers)->except($bannedUsers);
+$all    = Select::create()->select('id')->from('users');
+$banned = Select::create()->select('user_id')->from('bans');
+
+Set::create($all)->except($banned);
 // (SELECT ...) EXCEPT (SELECT ...)
 ```
 
@@ -60,7 +64,9 @@ Set::create($allUsers)->except($bannedUsers);
 Rows present in both:
 
 ```php
-Set::create($premiumUsers)->intersect($activeUsers);
+$premium = Select::create()->select('user_id')->from('subscriptions');
+
+Set::create($premium)->intersect($active);
 // (SELECT ...) INTERSECT (SELECT ...)
 ```
 
@@ -71,27 +77,30 @@ Set::create($premiumUsers)->intersect($activeUsers);
 Operators can be mixed and chained, and a chain is evaluated left to right on every dialect. The standard, PostgreSQL and MariaDB give `INTERSECT` precedence over `UNION` and `EXCEPT`, which the parentheses around each operand do not change, so the running result goes in parentheses of its own before an `INTERSECT` that follows either of them:
 
 ```php
-Set::create($a)
-    ->union($b)
-    ->union($c, all: true)
-    ->except($d)
-    ->intersect($e);
+Set::create($all)
+    ->union($active)
+    ->union($inactive, all: true)
+    ->except($banned)
+    ->intersect($premium);
 // ((SELECT ...) UNION (SELECT ...) UNION ALL (SELECT ...) EXCEPT (SELECT ...)) INTERSECT (SELECT ...)
 ```
 
-Without them, PostgreSQL and MariaDB would intersect `$d` with `$e` first, and return other rows with no error.
+Without them, PostgreSQL and MariaDB would intersect `$banned` with `$premium` first, and return other rows with no error.
 
 [↑ Back to top](#)
 
 ## ORDER BY / LIMIT / OFFSET on the combined result
 
 ```php
-Set::create($selectA)
-    ->union($selectB)
+$customers = Select::create()->select('name')->from('customers');
+$suppliers = Select::create()->select('name')->from('suppliers');
+
+Set::create($customers)
+    ->union($suppliers)
     ->orderBy('name')
     ->limit(50)
     ->offset(0);
-// (SELECT ...) UNION (SELECT ...) ORDER BY `name` ASC LIMIT 50
+// (SELECT ...) UNION (SELECT ...) ORDER BY `name` ASC LIMIT 50 OFFSET 0
 ```
 
 These clauses apply to the **combined** result, not to any individual operand. To order an operand internally, do it inside that `Select` itself.
@@ -158,8 +167,10 @@ Bare, the operators apply strictly left to right: SQLite gives `INTERSECT` no pr
 ## Prepared statements
 
 ```php
-$set = Set::create($queryA)->union($queryB);
-$prepared = $set->prepare(new DefaultDialect());
+$prepared = Set::create($active)->union($inactive)->prepare(new DefaultDialect());
+
+$prepared->sql;        // (SELECT `id` FROM `users` WHERE (`active` = ?)) UNION (SELECT ... WHERE (`active` = ?))
+$prepared->parameters; // [1, 0]
 ```
 
 The binder threads through both operands; parameter values from each `Select` end up in `$prepared->parameters` in declaration order.
