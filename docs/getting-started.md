@@ -100,8 +100,8 @@ $prepared->parameters; // [null]
 $pdo = new PDO('sqlite::memory:');
 $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)');
 
-$pdoStmt = $pdo->prepare($prepared->sql);
-$pdoStmt->execute([1]);
+$statement = $prepared->bind(0, 1)->bindTo($pdo->prepare($prepared->sql));
+$statement->execute(); // true
 ```
 
 Run prepared statements, and keep the inline rendering for reading: it quotes values for the string syntax each engine reads by default, and a server set otherwise can read them differently ([Security](security.md#values-rendered-inline)). The library emits `?` for every value on every dialect, the one placeholder every supported engine binds in either prepare mode, and `PreparedStatement::bind()` rebinds a keyed value wherever it appears — see [Prepared statements](prepared-statements.md) for details.

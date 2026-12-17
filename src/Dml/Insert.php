@@ -294,7 +294,7 @@ final class Insert implements ExpressionInterface
         $binder = $dialect->newBinder();
         $sql = $dialect->withBinder($binder)->renderInsert($this);
 
-        return new PreparedStatement($sql, $binder->values(), $binder->positions());
+        return new PreparedStatement($sql, $binder->values(), $binder->positions(), $dialect);
     }
 
     /** @return null|int Expected number of values per row, or null when neither columns nor prior rows are set. */

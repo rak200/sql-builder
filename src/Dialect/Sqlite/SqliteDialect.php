@@ -43,7 +43,6 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\UnaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ViewRenderer;
-use Stringable;
 
 /**
  * SQLite dialect, for SQLite 3.39 and later.
@@ -86,11 +85,7 @@ class SqliteDialect extends DefaultDialect
     {
         return match (true) {
             is_bool($value) => $value ? '1' : '0',
-            is_string($value), $value instanceof Stringable => "'" . str_replace(
-                "'",
-                "''",
-                mb_convert_encoding((string) $value, 'UTF-8', 'UTF-8')
-            ) . "'",
+            is_string($value) => "'" . str_replace("'", "''", mb_convert_encoding($value, 'UTF-8', 'UTF-8')) . "'",
             default => parent::quoteValue($value),
         };
     }

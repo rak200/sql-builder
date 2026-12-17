@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
 use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -44,6 +46,8 @@ use Rak200\SqlBuilder\Dml\Merge;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 use Rak200\SqlBuilder\Dml\Update;
+use Rak200\SqlBuilder\Tests\Fixtures\Status;
+use Rak200\SqlBuilder\Tests\Fixtures\StringableDate;
 use Stringable;
 
 /**
@@ -117,12 +121,29 @@ final class SqliteDialectTest extends TestCase
         $this->assertSame('2.0', $dialect->quoteValue(2.0));
     }
 
+    public function testADateWithAStringOfItsOwnIsStillWrittenAsADate(): void
+    {
+        $at = new StringableDate('2026-12-16 10:00:00', new DateTimeZone('-03:00'));
+
+        $this->assertSame("'2026-12-16 10:00:00'", new SqliteDialect()->quoteValue($at));
+    }
+
     public function testQuoteValueRefusesWhatItCannotQuote(): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Cannot quote a value of type array.');
 
         new SqliteDialect()->quoteValue(['a']);
+    }
+
+    public function testQuoteValueQuotesABackedEnumsValueAsASqliteString(): void
+    {
+        $this->assertSame("'it''s C:\\dir'", new SqliteDialect()->quoteValue(Status::Escaped));
+    }
+
+    public function testADateAndTimeIsWrittenWithoutAnOffset(): void
+    {
+        $this->assertSame("'2026-12-16 10:00:00'", new SqliteDialect()->quoteValue(new DateTimeImmutable('2026-12-16 10:00:00', new DateTimeZone('-03:00'))));
     }
 
     public function testSetOperandsRenderWithoutParentheses(): void

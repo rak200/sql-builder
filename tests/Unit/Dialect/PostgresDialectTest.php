@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -32,6 +34,8 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ViewRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Tests\Fixtures\Status;
+use Rak200\SqlBuilder\Tests\Fixtures\StringableDate;
 use Stringable;
 
 /**
@@ -56,12 +60,33 @@ final class PostgresDialectTest extends TestCase
         $this->assertSame("'it''s C:\\dir'", new PostgresDialect()->quoteValue($value));
     }
 
+    public function testADateWithAStringOfItsOwnIsStillWrittenAsADate(): void
+    {
+        $at = new StringableDate('2026-12-16 10:00:00', new DateTimeZone('-03:00'));
+
+        $this->assertSame("'2026-12-16 10:00:00-03:00'", new PostgresDialect()->quoteValue($at));
+    }
+
     public function testQuoteValueRefusesWhatItCannotQuote(): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Cannot quote a value of type array.');
 
         new PostgresDialect()->quoteValue(['a']);
+    }
+
+    public function testQuoteValueQuotesABackedEnumsValueAsAPostgresString(): void
+    {
+        $this->assertSame("'it''s C:\\dir'", new PostgresDialect()->quoteValue(Status::Escaped));
+    }
+
+    public function testADateAndTimeCarriesItsUtcOffset(): void
+    {
+        $at = new DateTimeImmutable('2026-12-16 10:00:00.5', new DateTimeZone('-03:00'));
+
+        $this->assertSame('2026-12-16 10:00:00.500000-03:00', new PostgresDialect()->dateTimeLiteral($at));
+        $this->assertSame("'2026-12-16 10:00:00.500000-03:00'", new PostgresDialect()->quoteValue($at));
+        $this->assertSame('2026-12-16 10:00:00.500000-03:00', new PostgresDialect()->parameterValue($at));
     }
 
     public function testIdentifierUsesDoubleQuotes(): void

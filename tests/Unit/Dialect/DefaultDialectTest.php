@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
 use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -96,6 +98,11 @@ use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 use Rak200\SqlBuilder\Dml\Update;
 use Rak200\SqlBuilder\Prepared\Binder;
+use Rak200\SqlBuilder\Tests\Fixtures\Priority;
+use Rak200\SqlBuilder\Tests\Fixtures\Status;
+use Rak200\SqlBuilder\Tests\Fixtures\StringableDate;
+use Rak200\SqlBuilder\Tests\Fixtures\Suit;
+use stdClass;
 use Stringable;
 
 /**
@@ -123,6 +130,101 @@ final class DefaultDialectTest extends TestCase
         $this->expectExceptionMessage('Cannot quote a value of type array.');
 
         Dialect::default()->quoteValue(['a']);
+    }
+
+    public function testQuoteValueQuotesABackedEnumAsItsValue(): void
+    {
+        $this->assertSame('3', Dialect::default()->quoteValue(Priority::High));
+        $this->assertSame("'it''s C:\\\\dir'", Dialect::default()->quoteValue(Status::Escaped));
+    }
+
+    public function testQuoteValueRefusesAPureEnum(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Cannot quote a value of type ' . Suit::class . '.');
+
+        Dialect::default()->quoteValue(Suit::Hearts);
+    }
+
+    public function testQuoteValueWritesADateAndTimeInItsOwnTimeZone(): void
+    {
+        $this->assertSame("'2026-12-16 10:00:00'", Dialect::default()->quoteValue(self::at('2026-12-16 10:00:00')));
+    }
+
+    public function testADateWithAStringOfItsOwnIsStillWrittenAsADate(): void
+    {
+        $at = new StringableDate('2026-12-16 10:00:00', new DateTimeZone('-03:00'));
+
+        $this->assertSame("'2026-12-16 10:00:00'", Dialect::default()->quoteValue($at));
+        $this->assertSame('2026-12-16 10:00:00', Dialect::default()->parameterValue($at));
+    }
+
+    public function testADateAndTimeKeepsItsMicrosecondsOnlyWhenItHasSome(): void
+    {
+        $this->assertSame('2026-12-16 10:00:00', Dialect::default()->dateTimeLiteral(self::at('2026-12-16 10:00:00')));
+        $this->assertSame('2026-12-16 10:00:00.500000', Dialect::default()->dateTimeLiteral(self::at('2026-12-16 10:00:00.5')));
+        $this->assertSame('2026-12-16 10:00:00.000001', Dialect::default()->dateTimeLiteral(self::at('2026-12-16 10:00:00.000001')));
+    }
+
+    #[DataProvider('bindable')]
+    public function testAValuePdoBindsIsItsOwnParameterValue(mixed $value): void
+    {
+        $this->assertSame($value, Dialect::default()->parameterValue($value));
+    }
+
+    /** @return iterable<string, array{mixed}> */
+    public static function bindable(): iterable
+    {
+        yield 'null' => [null];
+
+        yield 'a bool' => [false];
+
+        yield 'an int' => [0];
+
+        yield 'a float' => [1.5];
+
+        yield 'a string' => [''];
+    }
+
+    public function testParameterValueTurnsEveryOtherValueIntoOnePdoBinds(): void
+    {
+        $dialect = Dialect::default();
+        $text = new class implements Stringable {
+            public function __toString(): string
+            {
+                return 'text';
+            }
+        };
+
+        $this->assertSame('active', $dialect->parameterValue(Status::Active));
+        $this->assertSame(3, $dialect->parameterValue(Priority::High));
+        $this->assertSame('2026-12-16 10:00:00.500000', $dialect->parameterValue(self::at('2026-12-16 10:00:00.5')));
+        $this->assertSame('text', $dialect->parameterValue($text));
+    }
+
+    public function testParameterValueRefusesAnArrayWithTheWayOut(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('An array cannot be bound to one placeholder; Expr::in() renders a list with one placeholder per item.');
+
+        Dialect::default()->parameterValue([1, 2]);
+    }
+
+    #[DataProvider('unbindable')]
+    public function testParameterValueRefusesWhatPdoCannotBind(mixed $value, string $type): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Cannot bind a value of type ' . $type . '.');
+
+        Dialect::default()->parameterValue($value);
+    }
+
+    /** @return iterable<string, array{mixed, string}> */
+    public static function unbindable(): iterable
+    {
+        yield 'an object' => [new stdClass(), 'stdClass'];
+
+        yield 'a pure enum' => [Suit::Hearts, Suit::class];
     }
 
     public function testDefaultReturnsSingleton(): void
@@ -518,5 +620,11 @@ final class DefaultDialectTest extends TestCase
         yield 'negative infinity' => [-INF, 'Cannot quote -INF: a float literal must be finite.'];
 
         yield 'not a number' => [NAN, 'Cannot quote NAN: a float literal must be finite.'];
+    }
+
+    /** A date and time at three hours west of UTC, so that a test can tell its offset from UTC's. */
+    private static function at(string $time): DateTimeImmutable
+    {
+        return new DateTimeImmutable($time, new DateTimeZone('-03:00'));
     }
 }

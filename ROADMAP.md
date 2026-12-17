@@ -15,12 +15,9 @@ describes updates them in the same pull request.
 
 ### What fails today
 
-1. **Typed binding** (#75). `execute($prepared->parameters)` sends `false` as `''`, which
-   PostgreSQL 17 rejects for a `BOOLEAN`, and MariaDB 11.8 and 13.1 for an `INT` in their default
-   strict mode, under emulated and native prepares alike.
-2. **Portable upsert** (#70). `doNothing()` throws on MariaDB, and no expression names the
+1. **Portable upsert** (#70). `doNothing()` throws on MariaDB, and no expression names the
    incoming row on every dialect, so one upsert cannot be written for all three.
-3. **Version-aware dialects and a feature-support API** (#73). `MariaDb105Dialect` renders a
+2. **Version-aware dialects and a feature-support API** (#73). `MariaDb105Dialect` renders a
    DELETE alias that MariaDB 10.5 rejects, `Postgres15Dialect` a `MERGE … RETURNING` that
    PostgreSQL 15 and 16 reject, and every MariaDB dialect refuses an `UPDATE … RETURNING` that
    13.1 runs. Ahead of the engine-specific entries, so that each declares what it supports as it
@@ -46,9 +43,9 @@ describes updates them in the same pull request.
    count must not carry, and #87, so that a count can wrap a set operation.
 4. **Rows from associative arrays** (#82). Columns taken from the keys, where positional
    `values()` depends on their order.
-5. **Debug rendering for logs** (#84). After #75, so that it shows each value as it is bound. The
-   binder records where each value sits in the parameter list but not where its placeholder sits in
-   the SQL, which this needs.
+5. **Debug rendering for logs** (#84). It shows each value as it is bound, now that every value
+   is one PDO binds. The binder records where each value sits in the parameter list but not where
+   its placeholder sits in the SQL, which this needs.
 
 ### Engine coverage
 
