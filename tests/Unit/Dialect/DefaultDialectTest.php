@@ -28,6 +28,7 @@ use Rak200\SqlBuilder\Common\Expression\NextValue;
 use Rak200\SqlBuilder\Common\Expression\Param;
 use Rak200\SqlBuilder\Common\Expression\Raw;
 use Rak200\SqlBuilder\Common\Expression\Regexp;
+use Rak200\SqlBuilder\Common\Expression\Sql;
 use Rak200\SqlBuilder\Common\Expression\Subquery;
 use Rak200\SqlBuilder\Common\Expression\Unary as UnaryExpression;
 use Rak200\SqlBuilder\Common\Expression\UuidInput;
@@ -71,6 +72,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\ParameterExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RawExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SimpleIdentifierRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\SqlExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SubqueryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\TableReferenceRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UnaryExpressionRenderer;
@@ -366,6 +368,7 @@ final class DefaultDialectTest extends TestCase
             'uuid input' => [static fn (DefaultDialect $d): string => $d->renderUuidInputExpression(new UuidInput(new Value('aaaa'))), '\'aaaa\''],
             'uuid output' => [static fn (DefaultDialect $d): string => $d->renderUuidOutputExpression(new UuidOutput(new ColumnExpression('id'))), '`id`'],
             'raw expression' => [static fn (DefaultDialect $d): string => $d->renderRawExpression(new Raw('NOW()')), 'NOW()'],
+            'sql expression' => [static fn (DefaultDialect $d): string => $d->renderSqlExpression(new Sql('NOW() - ?', [new Value(1)])), 'NOW() - 1'],
             'function expression' => [static fn (DefaultDialect $d): string => $d->renderFunctionExpression(new Func('lower', 'email')), 'LOWER(`email`)'],
             'grouping expression' => [static fn (DefaultDialect $d): string => $d->renderGroupingExpression(new Grouping(GroupingMode::Rollup, 'a', 'b')), 'ROLLUP (`a`, `b`)'],
             'exists expression' => [static fn (DefaultDialect $d): string => $d->renderExistsExpression(new Exists(new Subquery($select))), 'EXISTS (SELECT `id` FROM `users`)'],
@@ -412,6 +415,24 @@ final class DefaultDialectTest extends TestCase
 
         $this->assertSame("SELECT * FROM `users` WHERE ((`name` LIKE ? ESCAPE '!') AND (`name` REGEXP ?))", $sql);
         $this->assertSame(['%a%', '^b'], $binder->values());
+    }
+
+    /**
+     * A fragment's literal question mark is written as PDO reads one by the clone that binds, though
+     * the original wrote it as the engine reads it first, with a renderer of its own.
+     */
+    public function testACloneWithABinderWritesALiteralQuestionMarkForPdo(): void
+    {
+        $dialect = new DefaultDialect();
+        $fragment = new Sql('`tags` ?? ?', [new Value('a')]);
+
+        $this->assertSame("`tags` ? 'a'", $dialect->renderExpression($fragment));
+
+        $binder = new Binder();
+
+        $this->assertSame('`tags` ?? ?', $dialect->withBinder($binder)->renderExpression($fragment));
+        $this->assertSame(['a'], $binder->values());
+        $this->assertSame("`tags` ? 'a'", $dialect->renderExpression($fragment));
     }
 
     /**
@@ -470,6 +491,7 @@ final class DefaultDialectTest extends TestCase
             'uuidInputExpressionRenderer' => ['uuidInputExpressionRenderer', UuidInputExpressionRenderer::class],
             'uuidOutputExpressionRenderer' => ['uuidOutputExpressionRenderer', UuidOutputExpressionRenderer::class],
             'rawExpressionRenderer' => ['rawExpressionRenderer', RawExpressionRenderer::class],
+            'sqlExpressionRenderer' => ['sqlExpressionRenderer', SqlExpressionRenderer::class],
             'functionExpressionRenderer' => ['functionExpressionRenderer', FunctionExpressionRenderer::class],
             'groupingExpressionRenderer' => ['groupingExpressionRenderer', GroupingExpressionRenderer::class],
             'existsExpressionRenderer' => ['existsExpressionRenderer', ExistsExpressionRenderer::class],
@@ -518,6 +540,7 @@ final class DefaultDialectTest extends TestCase
             'uuid input' => [new UuidInput(new Value('aaaa')), '\'aaaa\'::uuid'],
             'uuid output' => [new UuidOutput(new ColumnExpression('id')), '"id"'],
             'raw' => [new Raw('NOW()'), 'NOW()'],
+            'sql' => [new Sql('? ?? ?', [new Value(1), new Value(2)]), '1 ? 2'],
             'function' => [new Func('lower', 'email'), 'LOWER("email")'],
             'grouping' => [new Grouping(GroupingMode::Cube, 'a'), 'CUBE ("a")'],
             'subquery' => [new Subquery($select, 'sq'), '(SELECT "id" FROM "users")'],

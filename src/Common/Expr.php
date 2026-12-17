@@ -20,6 +20,7 @@ use Rak200\SqlBuilder\Common\Expression\Like;
 use Rak200\SqlBuilder\Common\Expression\Param;
 use Rak200\SqlBuilder\Common\Expression\Raw;
 use Rak200\SqlBuilder\Common\Expression\Regexp;
+use Rak200\SqlBuilder\Common\Expression\Sql;
 use Rak200\SqlBuilder\Common\Expression\Subquery;
 use Rak200\SqlBuilder\Common\Expression\Unary;
 use Rak200\SqlBuilder\Common\Expression\UuidInput;
@@ -98,6 +99,25 @@ abstract class Expr implements ExpressionInterface
     public static function raw(string $sql): Raw
     {
         return new Raw($sql);
+    }
+
+    /**
+     * Create raw SQL that takes values: each `?` in the template takes the next positional value
+     * and each `{name}` the value given under that name, as in
+     * `Expr::sql('ts_rank(doc, plainto_tsquery(?)) > ?', $query, 0.1)` or
+     * `Expr::sql('{col} @> {val}::jsonb', col: Expr::ref('tags'), val: $json)`.
+     *
+     * A value binds under `prepare()` and is quoted inline, a string included; an expression is
+     * used as it is, and a `Select` becomes a subquery. The template is SQL, written as it is, so it
+     * must not hold request data, and {@see Sql} says where a placeholder is read: `??` is a
+     * literal question mark, and quoted text or a comment is text.
+     *
+     * @throws InvalidArgumentException when a quote or a comment is never closed, quoted text holds
+     *                                  a backslash, or the placeholders and the values do not match
+     */
+    public static function sql(string $template, mixed ...$values): Sql
+    {
+        return new Sql($template, array_map(self::operand(...), $values));
     }
 
     /**

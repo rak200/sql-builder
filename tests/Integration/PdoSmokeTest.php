@@ -356,6 +356,16 @@ final class PdoSmokeTest extends TestCase
         $this->assertSame([1, 2, 3, 4], $ids(Select::create()->where(Expr::binary('status', Binary::Eq, 'status'))));
     }
 
+    /** A fragment's values bind where its placeholders stand, and the `?` in its quoted text and comments stays text (#76). */
+    public function testAFragmentBindsWherePdoReadsItsPlaceholders(): void
+    {
+        $prepared = Select::create()->select(Expr::sql("? || '?' || {b} || {b} /* ? */ -- {b}?", 'x', b: 'y'))->prepare($this->dialect);
+        $statement = $this->pdo->prepare($prepared->sql);
+        $statement->execute($prepared->parameters);
+
+        $this->assertSame(['x?yy'], $statement->fetchAll(PDO::FETCH_COLUMN));
+    }
+
     /**
      * `REGEXP` calls the `regexp()` function the application registers, with the pattern first,
      * and SQLite implements nothing behind it (#57, #78).
