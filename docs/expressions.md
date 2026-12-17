@@ -66,11 +66,12 @@ Expr::val(2.0);         // 2.0
 Expr::val('hello');     // 'hello'
 Expr::val(null);        // NULL
 Expr::val(true);        // TRUE
+Expr::val(new DateTimeImmutable('2026-12-16 10:00:00')); // '2026-12-16 10:00:00'
 Expr::raw('NOW()');     // NOW() — verbatim, with no quoting
 Expr::raw('CURRENT_TIMESTAMP - INTERVAL 1 DAY');
 ```
 
-`val()` runs the value through the dialect's `quoteValue()` — string escaping differs between MariaDB (backslash-escapes) and Postgres and SQLite (standard-conforming), and SQLite writes a boolean as `1` or `0`. A float keeps a decimal point or an exponent, so `7 / 2.0` divides as decimals on every engine, and every digit it needs to read back as itself: `0.1 + 0.2` renders as `0.30000000000000004`. `INF` and `NAN` are refused. `raw()` is the escape hatch when no factory exists for what you need.
+`val()` runs the value through the dialect's `quoteValue()` — string escaping differs between MariaDB (backslash-escapes) and Postgres and SQLite (standard-conforming), and SQLite writes a boolean as `1` or `0`. A float keeps a decimal point or an exponent, so `7 / 2.0` divides as decimals on every engine, and every digit it needs to read back as itself: `0.1 + 0.2` renders as `0.30000000000000004`. `INF` and `NAN` are refused. A backed enum is written as its value, and a date and time as `Y-m-d H:i:s` in its own time zone, with its microseconds when it has any, and on PostgreSQL its UTC offset after them ([what a placeholder carries](prepared-statements.md#what-a-placeholder-carries)). `raw()` is the escape hatch when no factory exists for what you need.
 
 > ⚠️ **Never interpolate user input into `raw()`** — that's a SQL injection vulnerability. Use [parameters](#prepared-statement-parameters) instead.
 

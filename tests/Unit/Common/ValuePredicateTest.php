@@ -217,7 +217,7 @@ final class ValuePredicateTest extends TestCase
         $prepared = Select::create()->from('t')->where(Expression::eq('id', Expression::param('id', 1)))->prepare(new DefaultDialect());
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('An array cannot be bound to one placeholder.');
+        $this->expectExceptionMessage('An array cannot be bound to one placeholder; Expr::in() renders a list with one placeholder per item.');
 
         $prepared->bind('id', [1, 2]);
     }

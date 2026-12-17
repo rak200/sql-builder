@@ -108,6 +108,12 @@ OFFSET given alone renders after, which is `-1` by default and on SQLite, the la
 BIGINT on MariaDB, and none on PostgreSQL; and `columnType()`, the type name and length a column
 renders with, which PostgreSQL and SQLite override.
 
+Two more reach no renderer. `parameterValue()` is the value a placeholder carries for a value a
+statement was given: a backed enum's value, a date and time's text, a `Stringable`'s string, or a
+refusal for what PDO cannot bind. `PreparedStatement` calls it for every value, under `prepare()` and
+in `bind()`. `dateTimeLiteral()` is the text a date and time is written as, inline and bound, which
+PostgreSQL overrides to add the UTC offset.
+
 [↑ Back to top](#)
 
 ## The engine renderers
@@ -167,7 +173,7 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | `ViewRenderer` | refuses `CREATE VIEW IF NOT EXISTS`, where `orReplace()` is the PostgreSQL form |
 
 `PostgresDialect` also overrides `quoteIdentifier()`, `quoteSingleIdentifier()`, `quoteValue()`,
-`unboundedLimit()` and `columnType()`. `Postgres15Dialect` puts the default `MergeRenderer` and `UniqueKeyRenderer` back.
+`dateTimeLiteral()`, `unboundedLimit()` and `columnType()`. `Postgres15Dialect` puts the default `MergeRenderer` and `UniqueKeyRenderer` back.
 
 ### SQLite
 

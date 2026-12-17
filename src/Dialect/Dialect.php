@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect;
 
+use BackedEnum;
+use DateTimeInterface;
 use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Expression\Binary as BinaryExpression;
 use Rak200\SqlBuilder\Common\Expression\CaseWhen as CaseExpression;
@@ -47,6 +49,7 @@ use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 use Rak200\SqlBuilder\Dml\Update;
 use Rak200\SqlBuilder\Prepared\Binder;
+use Stringable;
 
 /**
  * Abstract base for SQL dialects.
@@ -178,13 +181,66 @@ abstract class Dialect
     /**
      * Quote a SQL value for safe inclusion in SQL queries.
      *
-     * @param mixed $value the value to quote: null, a bool, an int, a float, a string or a Stringable
+     * @param mixed $value the value to quote: null, a bool, an int, a float, a string, a Stringable, a
+     *                     backed enum, whose value is quoted, or a date and time, quoted as
+     *                     {@see dateTimeLiteral()} writes it
      *
      * @return string the quoted value
      *
      * @throws InvalidArgumentException if the value is none of those
      */
     abstract public function quoteValue(mixed $value): string;
+
+    /**
+     * The value a placeholder carries for a value, as PDO can bind it.
+     *
+     * Null, a bool, an int, a float and a string are themselves. A backed enum is its value, a date
+     * and time the text {@see dateTimeLiteral()} writes, and a Stringable its string: the values
+     * {@see quoteValue()} writes inline, before they are quoted.
+     *
+     * @param mixed $value the value a statement was given
+     *
+     * @return null|bool|float|int|string the value to bind
+     *
+     * @throws InvalidArgumentException for an array, which no placeholder can carry, and any other
+     *                                  value PDO cannot bind, such as an object of another kind
+     */
+    public function parameterValue(mixed $value): bool|float|int|string|null
+    {
+        if ($value === null || is_scalar($value)) {
+            return $value;
+        }
+
+        if ($value instanceof BackedEnum) {
+            return $value->value;
+        }
+
+        if ($value instanceof DateTimeInterface) {
+            return $this->dateTimeLiteral($value);
+        }
+
+        if ($value instanceof Stringable) {
+            return (string) $value;
+        }
+
+        throw new InvalidArgumentException(is_array($value)
+            ? 'An array cannot be bound to one placeholder; Expr::in() renders a list with one placeholder per item.'
+            : 'Cannot bind a value of type ' . get_debug_type($value) . '.');
+    }
+
+    /**
+     * The text a date and time is written as, inline and bound: `Y-m-d H:i:s`, then the microseconds
+     * when there are any, in the value's own time zone.
+     *
+     * The column decides what it keeps: a `DATE` keeps the date, and a column without fractional
+     * seconds drops them, which MariaDB truncates and PostgreSQL rounds.
+     *
+     * @param DateTimeInterface $value the date and time to write
+     */
+    public function dateTimeLiteral(DateTimeInterface $value): string
+    {
+        return $value->format($value->format('u') === '000000' ? 'Y-m-d H:i:s' : 'Y-m-d H:i:s.u');
+    }
 
     /**
      * The type a column renders with, its length included.

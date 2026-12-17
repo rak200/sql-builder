@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Integration;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use PDO;
 use PDOException;
 use PDOStatement;
@@ -28,6 +30,7 @@ use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 use Rak200\SqlBuilder\Dml\Update;
 use Rak200\SqlBuilder\Prepared\PreparedStatement;
+use Rak200\SqlBuilder\Tests\Fixtures\Status;
 
 /**
  * Statements executed on MariaDB and PostgreSQL, with PDO preparing on the server and emulating it.
@@ -363,6 +366,36 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * Values a string does not carry, each bound with its type by `bindTo()` (#75), written and
+     * found again by an equality on each: `false`, which `execute($parameters)` sends as `''`, and
+     * which PostgreSQL refuses for a `BOOLEAN` and MariaDB for an integer column; a backed enum; and
+     * a date and time, which PostgreSQL receives with its offset.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testEveryValueBindsWithItsType(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec('CREATE TEMPORARY TABLE events (id INT PRIMARY KEY, active BOOLEAN NOT NULL, kind VARCHAR(16) NOT NULL, at TIMESTAMP NULL)');
+        $at = new DateTimeImmutable('2026-12-16 10:00:00', new DateTimeZone('-03:00'));
+
+        $insert = Insert::create()->into('events')->columns('id', 'active', 'kind', 'at')->values(1, false, Status::Active, $at)->prepare($this->dialect);
+        $written = $insert->bindTo($this->prepare($insert));
+        $written->execute();
+        $this->assertSame(1, $written->rowCount());
+
+        $found = Select::create()->select('kind')->from('events')
+            ->where(Expr::and(Expr::eq('active', false), Expr::eq('kind', Status::Active), Expr::eq('at', $at)))
+            ->prepare($this->dialect)
+        ;
+        $statement = $found->bindTo($this->prepare($found));
+        $statement->execute();
+
+        $this->assertSame(['active'], $statement->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /**
      * Each engine with PDO preparing on the server, then emulating the prepare.
      *
      * @return iterable<string, array{'mariadb'|'postgres', bool}>
@@ -374,6 +407,28 @@ final class EngineTest extends TestCase
 
             yield "{$name}, emulated prepares" => [$engine, true];
         }
+    }
+
+    /**
+     * A date and time a `TIMESTAMPTZ` column receives with its offset, so that it stores the instant
+     * the value names whatever the session's time zone (#75).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('postgres')]
+    public function testATimestampWithTimeZoneStoresTheInstant(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec("SET TIME ZONE 'UTC'");
+        $this->pdo->exec('CREATE TEMPORARY TABLE moments (at TIMESTAMPTZ NOT NULL)');
+
+        $insert = Insert::create()->into('moments')->columns('at')->values(new DateTimeImmutable('2026-12-16 10:00:00', new DateTimeZone('-03:00')))->prepare($this->dialect);
+        $insert->bindTo($this->prepare($insert))->execute();
+
+        $stored = $this->pdo->query('SELECT at::text FROM moments');
+        $this->assertInstanceOf(PDOStatement::class, $stored);
+
+        $this->assertSame(['2026-12-16 13:00:00+00'], $stored->fetchAll(PDO::FETCH_COLUMN));
     }
 
     /**

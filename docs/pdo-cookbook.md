@@ -12,14 +12,13 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
-use Rak200\SqlBuilder\Prepared\PreparedStatement;
 ```
 
 ## Contents
 
 - [One dialect per connection](#one-dialect-per-connection)
 - [Prepare, execute, fetch](#prepare-execute-fetch)
-- [Bind each value with its type](#bind-each-value-with-its-type)
+- [Why each value binds with its type](#why-each-value-binds-with-its-type)
 - [The id of a new row](#the-id-of-a-new-row)
 - [Logging](#logging)
 
@@ -68,7 +67,7 @@ $insert = Insert::create()
     ->values('alice', 1)
     ->prepare($dialect);
 
-$pdo->prepare($insert->sql)->execute($insert->parameters); // true
+$insert->bindTo($pdo->prepare($insert->sql))->execute(); // true
 
 $active = Select::create()
     ->select('id', 'name')
@@ -76,23 +75,27 @@ $active = Select::create()
     ->where(Expr::eq('active', 1))
     ->prepare($dialect);
 
-$statement = $pdo->prepare($active->sql);
-$statement->execute($active->parameters);
+$statement = $active->bindTo($pdo->prepare($active->sql));
+$statement->execute();
 $statement->fetchAll(PDO::FETCH_ASSOC); // [['id' => 1, 'name' => 'alice']]
 ```
 
-What the dialect cannot render, `prepare()` refuses with `UnsupportedFeatureException`, before PDO
-sees anything. What the engine rejects, PDO throws as a `PDOException`, its default since PHP 8.0.
+`bindTo()` binds each value with its type, and returns the statement it was given, which then
+executes with no arguments.
+
+What the dialect cannot render, `prepare()` refuses with `UnsupportedFeatureException`, and a value
+no placeholder can carry, such as an array, with `InvalidArgumentException`, before PDO sees
+anything. What the engine rejects, PDO throws as a `PDOException`, its default since PHP 8.0.
 
 To run one statement again with other values, give it keyed parameters and rebind them:
 [Prepared statements](prepared-statements.md#wiring-into-pdo).
 
 [↑ Back to top](#)
 
-## Bind each value with its type
+## Why each value binds with its type
 
-`execute($parameters)` sends every value as a string, and the engine converts it back where it can.
-Where it cannot, the statement fails, or runs and matches nothing:
+`execute($prepared->parameters)` would send every value as a string, and the engine converts it back
+where it can. Where it cannot, the statement fails, or runs and matches nothing:
 
 - **`false` arrives as `''`.** PostgreSQL rejects it for a `BOOLEAN`, MariaDB in its default strict
   mode rejects it for an `INT`, and SQLite stores the empty string.
@@ -113,33 +116,18 @@ $crowded = Select::create()
 $statement = $pdo->prepare($crowded->sql);
 $statement->execute($crowded->parameters);
 $statement->fetchAll(PDO::FETCH_ASSOC); // [] — COUNT(*) was compared with the string '1'
-```
 
-Bind each value with the PDO type that its PHP type stands for, then execute with no arguments:
-
-```php
-function bindTyped(PDOStatement $statement, PreparedStatement $prepared): PDOStatement
-{
-    foreach ($prepared->parameters as $index => $value) {
-        $statement->bindValue($index + 1, $value, match (true) {
-            is_int($value) => PDO::PARAM_INT,
-            is_bool($value) => PDO::PARAM_BOOL,
-            $value === null => PDO::PARAM_NULL,
-            default => PDO::PARAM_STR,
-        });
-    }
-
-    return $statement;
-}
-
-$statement = bindTyped($pdo->prepare($crowded->sql), $crowded);
+$statement = $crowded->bindTo($pdo->prepare($crowded->sql));
 $statement->execute();
 $statement->fetchAll(PDO::FETCH_ASSOC); // [['active' => 1, 'COUNT' => 2]]
 ```
 
-`false` then arrives as a boolean, which PostgreSQL takes for a `BOOLEAN` and MariaDB and SQLite
-store as `0`, under emulated and native prepares alike. PDO has no type for a float, so a float still
-arrives as a string.
+Bound with its type, `false` arrives as a boolean, which PostgreSQL takes for a `BOOLEAN` and MariaDB
+and SQLite store as `0`, under emulated and native prepares alike. PDO has no type for a float, so a
+float still arrives as a string.
+
+A backed enum binds as its value, and a date and time as the text the dialect writes for it, with
+its UTC offset on PostgreSQL: [what a placeholder carries](prepared-statements.md#what-a-placeholder-carries).
 
 [↑ Back to top](#)
 
@@ -155,8 +143,8 @@ $insert = Insert::create()
     ->returning('id')
     ->prepare($dialect);
 
-$statement = $pdo->prepare($insert->sql);
-$statement->execute($insert->parameters);
+$statement = $insert->bindTo($pdo->prepare($insert->sql));
+$statement->execute();
 $statement->fetchColumn(); // 4
 ```
 
@@ -174,7 +162,7 @@ string:
 ```php
 $insert = Insert::create()->into('users')->columns('name', 'active')->values('erin', 0)->prepare($dialect);
 
-$pdo->prepare($insert->sql)->execute($insert->parameters); // true
+$insert->bindTo($pdo->prepare($insert->sql))->execute(); // true
 $pdo->lastInsertId(); // 5 — as a string
 ```
 
