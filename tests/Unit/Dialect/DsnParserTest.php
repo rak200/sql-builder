@@ -90,4 +90,27 @@ final class DsnParserTest extends TestCase
     {
         $this->assertSame(MariaDbDialect::class, Dialect::fromDsn('mariadb://h/db&version=10.5')::class);
     }
+
+    public function testTheDialectCarriesTheVersion(): void
+    {
+        $this->assertSame('11.8', Dialect::fromDsn('mariadb://h/db?version=11.8')->version);
+        $this->assertSame('10.3', Dialect::fromDsn('mariadb://h/db?version=10.3')->version);
+        $this->assertSame('16.2', Dialect::fromDsn('postgres://h/db?version=16.2')->version);
+        $this->assertSame('14', Dialect::fromDsn('postgres://h/db?version=14')->version);
+        $this->assertSame('3.40', Dialect::fromDsn('sqlite::memory:?version=3.40')->version);
+        $this->assertNull(Dialect::fromDsn('mariadb://h/db')->version);
+    }
+
+    public function testAVersionThatDoesNotStartWithADigitCountsAsNone(): void
+    {
+        $dialect = Dialect::fromDsn('mariadb://h/db?version=v11.8');
+
+        $this->assertSame(MariaDbDialect::class, $dialect::class);
+        $this->assertNull($dialect->version);
+    }
+
+    public function testAnUnknownSchemeTakesNoVersion(): void
+    {
+        $this->assertNull(Dialect::fromDsn('sqlsrv:Server=h?version=16')->version);
+    }
 }

@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Rak200\SqlBuilder\Dialect;
+
+/**
+ * A capability that some dialect refuses to render, which {@see Dialect::supports()} answers for.
+ *
+ * Each case is a builder call that at least one dialect refuses, for every version of its engine or
+ * until the version that brought it. What every dialect renders, as it is or translated, has no case.
+ *
+ * @author rak200 <rak.ricardo@windowslive.com>
+ */
+enum Feature
+{
+    /** `ON DUPLICATE KEY UPDATE`, from `Insert::onDuplicateKeyUpdate()`. */
+    case OnDuplicateKeyUpdate;
+
+    /** A constraint as the conflict target, from `Insert::onConflictConstraint()`. */
+    case OnConflictConstraint;
+
+    /** A `WHERE` on the conflict target, from `Insert::onConflictWhere()`. */
+    case OnConflictWhere;
+
+    /** `DO UPDATE` after an `Insert::onConflict()` that names no column. */
+    case OnConflictUpdateWithoutTarget;
+
+    /** `RETURNING` on an INSERT, from `Insert::returning()`. */
+    case InsertReturning;
+
+    /** `RETURNING` on an UPDATE, from `Update::returning()`. */
+    case UpdateReturning;
+
+    /** `RETURNING` on a DELETE, from `Delete::returning()`. */
+    case DeleteReturning;
+
+    /** An alias on the table a DELETE deletes from, the second argument of `Delete::from()`. */
+    case DeleteAlias;
+
+    /** `UPDATE … FROM`, from `Update::from()`. */
+    case UpdateFrom;
+
+    /** `DELETE … USING`, from `Delete::using()`. */
+    case DeleteUsing;
+
+    /** `ORDER BY` and `LIMIT` on an UPDATE, from `Update::orderBy()` and `Update::limit()`. */
+    case UpdateOrderByLimit;
+
+    /** `ORDER BY` and `LIMIT` on a DELETE, from `Delete::orderBy()` and `Delete::limit()`. */
+    case DeleteOrderByLimit;
+
+    /** The `MERGE` statement, which `Merge` builds. */
+    case Merge;
+
+    /** `RETURNING` on a MERGE, from `Merge::returning()`. */
+    case MergeReturning;
+
+    /** A `LATERAL` join, from `Select::lateralJoin()` or `Join::lateral()`. */
+    case LateralJoin;
+
+    /** A `FULL` join, from `Select::fullJoin()`. */
+    case FullJoin;
+
+    /** `ROLLUP` in a GROUP BY, from `Expr::rollup()`. */
+    case Rollup;
+
+    /** `CUBE` in a GROUP BY, from `Expr::cube()`. */
+    case Cube;
+
+    /** `GROUPING SETS` in a GROUP BY, from `Expr::groupingSets()`. */
+    case GroupingSets;
+
+    /** An index inside `CREATE TABLE` or `ALTER TABLE`, from `Table::index()`. */
+    case IndexInTable;
+
+    /** A column's definition changed in place, from `Table::modifyColumn()`. */
+    case ModifyColumn;
+
+    /** A rename beside another operation of the same `Table::alter()`. */
+    case RenameWithOtherChanges;
+
+    /** `SET DEFAULT` as a foreign key's action, from `ForeignKey::onDelete()` or `onUpdate()`. */
+    case ForeignKeySetDefault;
+
+    /** `NULLS [NOT] DISTINCT` on a UNIQUE constraint, from `UniqueKey::nullsDistinct()` or `nullsNotDistinct()`. */
+    case NullsDistinct;
+
+    /** `CREATE VIEW IF NOT EXISTS`, from `View::ifNotExists()`. */
+    case ViewIfNotExists;
+
+    /** `CREATE TEMPORARY VIEW`, from `View::temporary()`. */
+    case TemporaryView;
+
+    /** `CREATE`, `ALTER` and `DROP SCHEMA`, which `Schema` builds. */
+    case Schemas;
+
+    /** Sequences, which `Sequence` builds and `Sequence::nextVal()` reads. */
+    case Sequences;
+
+    /** `CASCADE` or `RESTRICT` on `DROP SEQUENCE`, from `Sequence::cascade()` or `restrict()`. */
+    case DropSequenceCascade;
+}

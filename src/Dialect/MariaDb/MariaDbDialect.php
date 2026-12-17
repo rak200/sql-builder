@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Dialect\MariaDb;
 
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer;
@@ -68,10 +69,12 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   neither `CASCADE` nor `RESTRICT` (see {@see SequenceRenderer}).
  * - **TRUNCATE TABLE** rejects PostgreSQL-only `RESTART IDENTITY` /
  *   `CONTINUE IDENTITY` and `CASCADE` / `RESTRICT`.
+ * - **What arrived in a version**: `RETURNING` on DELETE renders from 10.0.5,
+ *   on INSERT from 10.5 and on UPDATE from 13.0, and an alias on DELETE from
+ *   11.6 (see {@see supportedSince()}). Without a version, none of them does;
+ *   {@see MariaDb105Dialect} renders for 10.5.
  * - **Feature gates**: PostgreSQL-only multi-table forms (`UPDATE ... FROM`,
- *   `DELETE ... USING`) are rejected, and `RETURNING` on INSERT/UPDATE/DELETE
- *   is rejected. Use {@see MariaDb105Dialect} for MariaDB ≥ 10.5, which
- *   accepts RETURNING on INSERT and DELETE.
+ *   `DELETE ... USING`) are rejected in every version.
  * - **What MariaDB has no form of**: `LATERAL` joins, `CUBE`,
  *   `GROUPING SETS` and temporary views are rejected (see
  *   {@see JoinRenderer}, {@see GroupingExpressionRenderer} and
@@ -88,6 +91,30 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  */
 class MariaDbDialect extends DefaultDialect
 {
+    /**
+     * The version of MariaDB from which this dialect renders a feature.
+     *
+     * Each version is the first of the releases measured, 10.4 to 13.1, that runs the feature, but
+     * for `RETURNING` on DELETE: MariaDB documents it from 10.0.5, and 10.4, the oldest measured, runs
+     * it.
+     *
+     * @return bool|string true for every version, false for none, or the first version that has it
+     */
+    public function supportedSince(Feature $feature): bool|string
+    {
+        return match ($feature) {
+            Feature::DeleteReturning => '10.0.5',
+            Feature::InsertReturning => '10.5',
+            Feature::DeleteAlias => '11.6',
+            Feature::UpdateReturning => '13.0',
+            Feature::OnConflictConstraint, Feature::OnConflictWhere, Feature::UpdateFrom, Feature::DeleteUsing,
+            Feature::Merge, Feature::MergeReturning, Feature::LateralJoin, Feature::FullJoin, Feature::Cube,
+            Feature::GroupingSets, Feature::ForeignKeySetDefault, Feature::NullsDistinct, Feature::TemporaryView,
+            Feature::Schemas, Feature::DropSequenceCascade => false,
+            default => parent::supportedSince($feature),
+        };
+    }
+
     /**
      * Flatten `schema.table` to `schema_table`.
      */

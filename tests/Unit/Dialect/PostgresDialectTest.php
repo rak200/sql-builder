@@ -233,38 +233,18 @@ final class PostgresDialectTest extends TestCase
         ];
     }
 
-    /**
-     * A subclass reaches the accessor, and gets the same renderer back the second time.
-     *
-     * That is the contract `docs/renderers.md` gives a dialect: the accessor is what a dialect
-     * overrides, so it stays protected, and it builds its renderer once.
-     *
-     * @param class-string $renderer
-     */
-    #[DataProvider('postgres15AccessorProvider')]
-    public function testEachPostgres15AccessorBuildsItsRendererOnce(string $accessor, string $renderer): void
+    public function testThePresetRendersFor15OrForTheLaterVersionItIsGiven(): void
     {
-        $dialect = new class extends Postgres15Dialect {
-            /** @return array{mixed, mixed} */
-            public function twice(string $accessor): array
-            {
-                return [$this->{$accessor}(), $this->{$accessor}()];
-            }
-        };
-
-        [$first, $second] = $dialect->twice($accessor);
-
-        $this->assertInstanceOf($renderer, $first);
-        $this->assertSame($first, $second);
+        $this->assertSame('15', new Postgres15Dialect()->version);
+        $this->assertSame('16.4', new Postgres15Dialect('16.4 (Debian 16.4-1.pgdg120+2)')->version);
     }
 
-    /** @return array<string, array{string, class-string}> */
-    public static function postgres15AccessorProvider(): array
+    public function testThePresetRefusesAnEarlierVersion(): void
     {
-        return [
-            'uniqueKeyRenderer' => ['uniqueKeyRenderer', \Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer::class],
-            'mergeRenderer' => ['mergeRenderer', \Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer::class],
-        ];
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Postgres15Dialect renders for PostgreSQL 15 and later, and 14.25 is before it; give PostgresDialect the version instead.');
+
+        new Postgres15Dialect('14.25');
     }
 
     public function testQuoteValueRendersScalars(): void

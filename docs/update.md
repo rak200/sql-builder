@@ -106,7 +106,9 @@ Update::create()
 // ... RETURNING `id`, `email`
 ```
 
-Supported on PostgreSQL and SQLite ≥ 3.35. Both MariaDB dialects refuse it: MariaDB rejects `UPDATE … RETURNING` through 11.8 and accepts it by 13.1, which no dialect here renders yet.
+Supported on PostgreSQL, on SQLite from 3.35, and on MariaDB from 13.0, through a dialect given
+that version or a later one, as `Dialect::fromPdo()` gives; a MariaDB dialect for an earlier
+version, or for none, refuses it.
 
 [↑ Back to top](#)
 

@@ -4,26 +4,14 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 
-use Rak200\SqlBuilder\Dml\Delete;
-use Rak200\Utils\Str;
-
 /**
- * MariaDB 10.5+ DELETE renderer.
+ * MariaDB 10.5+ DELETE renderer, which is now its parent as it is.
  *
- * Inherits the USING rejection from {@see DeleteRenderer} and re-enables
- * RETURNING for single-table DELETE.
+ * {@see DeleteRenderer} reads from the dialect's version `RETURNING`, from 10.0.5, and an alias on
+ * the table, from 11.6, so no renderer is needed for a version.
+ *
+ * @deprecated use {@see DeleteRenderer}, which reads the dialect's version
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class DeleteRenderer105 extends DeleteRenderer
-{
-    protected function renderReturning(Delete $component): string
-    {
-        $rendered = array_map(
-            fn ($expression) => $this->dialect->renderProjection($expression),
-            $component->returning
-        );
-
-        return Str::joinNatural($rendered, ', ', ' RETURNING ');
-    }
-}
+class DeleteRenderer105 extends DeleteRenderer {}

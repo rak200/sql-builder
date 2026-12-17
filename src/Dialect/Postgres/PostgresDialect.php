@@ -8,6 +8,7 @@ use DateTimeInterface;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\DeleteRenderer;
@@ -44,6 +45,10 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * - **String escaping** only doubles single quotes; backslashes are literal
  *   (PostgreSQL standard-conforming strings).
  * - **ON DUPLICATE KEY UPDATE** is rejected — PostgreSQL uses `ON CONFLICT`.
+ * - **What arrived in a version**: `MERGE` and `NULLS [NOT] DISTINCT` render
+ *   from 15, and `RETURNING` on MERGE from 17 (see {@see supportedSince()}).
+ *   Without a version, none of them does; {@see Postgres15Dialect} renders
+ *   for 15.
  * - **An index** takes its table's schema, on the table for CREATE and on the index for DROP
  *   (see {@see IndexRenderer}).
  *
@@ -57,6 +62,25 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  */
 class PostgresDialect extends DefaultDialect
 {
+    /**
+     * The version of PostgreSQL from which this dialect renders a feature.
+     *
+     * Each version is the first of the releases measured, 14 to 17, that runs the feature.
+     *
+     * @return bool|string true for every version, false for none, or the first version that has it
+     */
+    public function supportedSince(Feature $feature): bool|string
+    {
+        return match ($feature) {
+            Feature::Merge, Feature::NullsDistinct => '15',
+            Feature::MergeReturning => '17',
+            Feature::OnDuplicateKeyUpdate, Feature::OnConflictUpdateWithoutTarget, Feature::UpdateOrderByLimit,
+            Feature::DeleteOrderByLimit, Feature::IndexInTable, Feature::RenameWithOtherChanges,
+            Feature::ViewIfNotExists => false,
+            default => parent::supportedSince($feature),
+        };
+    }
+
     /** Quote an identifier in double quotes, each part of a qualified name on its own, a double quote inside a part doubled. */
     public function quoteIdentifier(string $identifier): string
     {

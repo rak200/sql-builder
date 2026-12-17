@@ -57,7 +57,21 @@ final class NullsDistinctDialectTest extends TestCase
         $uk = UniqueKey::create('uq')->columns(['email'])->nullsNotDistinct();
 
         $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage("PostgreSQL supports NULLS [NOT] DISTINCT on a UNIQUE constraint from 15, and this dialect has no version; give it the server's, or build it with Dialect::fromPdo().");
         $uk->toSql(new PostgresDialect());
+    }
+
+    public function testPostgresRendersNullsDistinctFromTheVersionThatBroughtIt(): void
+    {
+        $this->assertSame('UNIQUE NULLS DISTINCT ("email")', UniqueKey::create()->columns(['email'])->nullsDistinct()->toSql(new PostgresDialect('15')));
+    }
+
+    public function testPostgresRefusesNullsDistinctInTheVersionBefore(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('PostgreSQL supports NULLS [NOT] DISTINCT on a UNIQUE constraint from 15, and this dialect renders for 14.25.');
+
+        UniqueKey::create()->columns(['email'])->nullsDistinct()->toSql(new PostgresDialect('14.25'));
     }
 
     public function testPostgresBaseAcceptsUniqueWithoutModifier(): void

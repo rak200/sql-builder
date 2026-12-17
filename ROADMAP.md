@@ -5,21 +5,16 @@ is **removed** by the pull request that delivers it, not annotated as done.
 
 ## Planned
 
-Five stages, delivered top to bottom. Where an entry waits on another, it names the other's issue.
+Four stages, delivered top to bottom. Where an entry waits on another, it names the other's issue.
 The pull request that delivers that issue removes the mention too, because the pruning check fails
 on the number wherever it appears in this file, not only in the entry it delivers.
 
 Every example in `README.md` and `docs/` runs in CI, so an entry ships its examples checked. One
 that changes what the [PDO cookbook](docs/pdo-cookbook.md) or the [security page](docs/security.md)
-describes updates them in the same pull request.
-
-### What fails today
-
-1. **Version-aware dialects and a feature-support API** (#73). `MariaDb105Dialect` renders a
-   DELETE alias that MariaDB 10.5 rejects, `Postgres15Dialect` a `MERGE … RETURNING` that
-   PostgreSQL 15 and 16 reject, and every MariaDB dialect refuses an `UPDATE … RETURNING` that
-   13.1 runs. Ahead of the engine-specific entries, so that each declares what it supports as it
-   lands instead of being swept into the table afterwards.
+describes updates them in the same pull request. One that a dialect refuses, or that a version of
+an engine brings, adds its `Feature` and its row in the
+[feature table](docs/dialects.md#vendor-specific-feature-gates), which the suite holds to the
+dialects' answers.
 
 ### Safe by default
 
@@ -47,7 +42,8 @@ describes updates them in the same pull request.
 
 ### Engine coverage
 
-1. **Row locking** (#69). After #73: `SKIP LOCKED` needs MariaDB 10.6, and 10.5 rejects it.
+1. **Row locking** (#69). `SKIP LOCKED` needs MariaDB 10.6, which 10.4 and 10.5 reject, so the
+   MariaDB dialect gates it on its version.
 2. **EXCEPT ALL and INTERSECT ALL** (#88). MariaDB 10.5 runs both, so no version gate is needed;
    SQLite rejects both, and its dialect refuses them.
 3. **DISTINCT ON** (#89). The first row per group on PostgreSQL; the other dialects refuse it.

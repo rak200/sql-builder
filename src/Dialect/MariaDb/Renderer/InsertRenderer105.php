@@ -4,26 +4,14 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 
-use Rak200\SqlBuilder\Dml\Insert;
-use Rak200\Utils\Str;
-
 /**
- * MariaDB 10.5+ INSERT renderer.
+ * MariaDB 10.5+ INSERT renderer, which is now its parent as it is.
  *
- * Inherits the `ON CONFLICT → ON DUPLICATE KEY UPDATE` translation from
- * {@see InsertRenderer} and re-enables RETURNING.
+ * {@see InsertRenderer} reads `RETURNING` from the dialect's version, from 10.5, so no renderer is
+ * needed for that version.
+ *
+ * @deprecated use {@see InsertRenderer}, which reads the dialect's version
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-class InsertRenderer105 extends InsertRenderer
-{
-    protected function renderReturning(Insert $component): string
-    {
-        $rendered = array_map(
-            fn ($expression) => $this->dialect->renderProjection($expression),
-            $component->returning
-        );
-
-        return Str::joinNatural($rendered, ', ', ' RETURNING ');
-    }
-}
+class InsertRenderer105 extends InsertRenderer {}

@@ -65,6 +65,9 @@ $query->toSql(new PostgresDialect());       // SELECT "id", "name" FROM "users" 
 $query->toSql(Dialect::fromDsn('pgsql://localhost/app')); // SELECT "id", "name" FROM ... — the dialect a DSN names
 ```
 
+With a connection open, `Dialect::fromPdo($pdo)` gives the dialect for its server, at the server's
+version, so that it renders what that version runs and refuses the rest.
+
 There is **no execution layer**. The library produces SQL strings and (via `prepare()`) parameter arrays — you wire those into PDO, your ORM, your migration runner, anything that takes raw SQL.
 
 [↑ Back to top](#)

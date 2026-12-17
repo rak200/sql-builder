@@ -23,8 +23,8 @@ query from one definition needs.
 
 **`__toString()` renders in the default dialect, and `toSql(Dialect)` renders in any.** The default
 is a process-wide singleton, `Dialect::default()`, so casting a builder to a string needs no setup.
-Targeting an engine is opt-in and per call, and `Dialect::fromDsn()` picks the dialect from the
-same DSN that PDO connects with.
+Targeting an engine is opt-in and per call, and `Dialect::fromPdo()` picks the dialect from the
+connection PDO opens, at its server's version.
 
 ## One renderer per component, composed by the dialect
 
@@ -56,12 +56,27 @@ overrides. The default dialect's `__clone()` drops its cached renderers for the 
   projection boundaries with `UNHEX()` and `HEX()`, since `UUID_TO_BIN()` and `BIN_TO_UUID()` are
   MySQL's and MariaDB has neither.
 
-**A version is a dialect too.** `MariaDb105Dialect` accepts `RETURNING` through renderers of its
-own, and `Postgres15Dialect` accepts MERGE and `NULLS [NOT] DISTINCT` by putting back the default
-renderers its parent swapped out. `fromDsn()` reads the version from the DSN's query string, and it
-falls back to the closest dialect rather than refusing a DSN it does not recognise. `SqliteDialect`
-reads no version: it renders for SQLite 3.39 and later, and an older SQLite rejects what it lacks
-with an error of its own rather than running something else.
+**A dialect renders for one version of its engine, and a version is a value, not a class.** Each
+dialect answers, for every `Feature`, whether it renders it in every version, in none, or from one;
+`supports()` compares that version with the one the dialect was given, and the renderer of a
+feature a version brought asks it before rendering. A class per version would multiply with every
+release that brings one feature, and would give a server between two of them the features of the
+older. `MariaDb105Dialect` and
+`Postgres15Dialect` stay, as presets of their parents, because consumers construct them.
+
+**A dialect with no version renders for none in particular, so it refuses every feature a version
+brought.** Assuming the newest instead would render statements that fail on every older server
+with a syntax error; assuming the oldest is what a refusal does, and its message names the version
+that would render the feature. `fromPdo()` asks the server, so a dialect from a connection always
+has one. `fromDsn()` reads the version from the DSN's query string, and it falls back to the
+closest dialect rather than refusing a DSN it does not recognise. `SqliteDialect` gates nothing on
+its version: it renders for SQLite 3.39 and later, and an older SQLite rejects what it lacks with an
+error of its own rather than running something else.
+
+**What a version brought is refused below it, never rewritten.** MariaDB's multi-table DELETE takes
+an alias in every version measured, but through 10.11 it fails once a subquery reads the same
+table, the one statement that needs the alias, so the rewrite would trade a refusal at render time
+for an error on the server.
 
 ## Prepared statements bind through a clone
 
@@ -159,7 +174,8 @@ expression is the decoding rather than the column.
 PHP's own `Stringable`, which is the whole of what an expression has to be.
 
 **`ext-pdo` is suggested, not required.** The builder renders a statement and its values without it,
-and only `PreparedStatement::bindTo()` and `types()` reach PDO, to bind through it: a caller with a
-`PDOStatement` to pass already has the extension. Requiring it would refuse an install that runs its
+and only three methods reach PDO: `PreparedStatement::bindTo()` and `types()`, to bind through it,
+and `Dialect::fromPdo()`, to read the engine and its version from a connection. A caller with a
+`PDOStatement` or a `PDO` to pass already has the extension. Requiring it would refuse an install that runs its
 statements another way. The dependency checker CI runs is told about `PDO` and `PDOStatement` in
 `composer-require-checker.json`, as the coding standard asks of an extension kept in `suggest`.

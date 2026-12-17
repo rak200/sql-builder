@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
+
+use Closure;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
+use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Common\Expression\Grouping;
+use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\ForeignKey;
+use Rak200\SqlBuilder\Ddl\Index;
+use Rak200\SqlBuilder\Ddl\Schema;
+use Rak200\SqlBuilder\Ddl\Sequence;
+use Rak200\SqlBuilder\Ddl\Table;
+use Rak200\SqlBuilder\Ddl\UniqueKey;
+use Rak200\SqlBuilder\Ddl\View;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Dialect\Feature;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
+use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
+use Rak200\SqlBuilder\Dml\Delete;
+use Rak200\SqlBuilder\Dml\Insert;
+use Rak200\SqlBuilder\Dml\Merge;
+use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Update;
+
+/**
+ * Every dialect's table of features against what its renderers do: a statement that uses a feature
+ * renders exactly where the dialect supports the feature, and is refused everywhere else.
+ *
+ * The version gates read the table, so this holds them to the versions it gives; every other refusal
+ * is a renderer's own, so this is what keeps the table in step with it.
+ *
+ * @internal
+ */
+#[CoversClass(Dialect::class)]
+#[CoversClass(MariaDbDialect::class)]
+#[CoversClass(PostgresDialect::class)]
+#[CoversClass(SqliteDialect::class)]
+final class FeatureTest extends TestCase
+{
+    #[DataProvider('dialects')]
+    public function testADialectRendersExactlyTheFeaturesItSupports(Dialect $dialect): void
+    {
+        foreach (Feature::cases() as $feature) {
+            foreach (self::statements($feature) as $statement) {
+                $this->assertSame($dialect->supports($feature), self::renders($statement, $dialect), $feature->name);
+            }
+        }
+    }
+
+    /**
+     * Each dialect without a version, at each version its table names, and each preset.
+     *
+     * @return iterable<string, array{Dialect}>
+     */
+    public static function dialects(): iterable
+    {
+        foreach ([DefaultDialect::class, MariaDbDialect::class, PostgresDialect::class, SqliteDialect::class] as $class) {
+            $versions = [null];
+
+            foreach (Feature::cases() as $feature) {
+                $since = new $class()->supportedSince($feature);
+                $versions[] = is_string($since) ? $since : null;
+            }
+
+            foreach (array_unique($versions) as $version) {
+                yield $class . ' ' . ($version ?? 'without a version') => [new $class($version)];
+            }
+        }
+
+        yield MariaDb105Dialect::class => [new MariaDb105Dialect()];
+
+        yield Postgres15Dialect::class => [new Postgres15Dialect()];
+    }
+
+    public function testTheVersionsAreThoseOfTheReleasesThatBroughtEachFeature(): void
+    {
+        $this->assertSame('10.0.5', new MariaDbDialect()->supportedSince(Feature::DeleteReturning));
+        $this->assertSame('10.5', new MariaDbDialect()->supportedSince(Feature::InsertReturning));
+        $this->assertSame('11.6', new MariaDbDialect()->supportedSince(Feature::DeleteAlias));
+        $this->assertSame('13.0', new MariaDbDialect()->supportedSince(Feature::UpdateReturning));
+        $this->assertSame('15', new PostgresDialect()->supportedSince(Feature::Merge));
+        $this->assertSame('15', new PostgresDialect()->supportedSince(Feature::NullsDistinct));
+        $this->assertSame('17', new PostgresDialect()->supportedSince(Feature::MergeReturning));
+    }
+
+    /**
+     * The statements that use a feature, each building and rendering itself for the dialect given.
+     *
+     * @return list<Closure(Dialect): string>
+     */
+    private static function statements(Feature $feature): array
+    {
+        $insert = static fn (): Insert => Insert::create()->into('t')->columns('a')->values(1);
+        $merge = static fn (): Merge => Merge::create()->into('t')->using('s')->on(Expr::eq('t.a', Expr::ref('s.a')))->whenMatchedDelete();
+        $query = static fn (): Select => Select::create()->select('a')->from('t');
+        $grouped = static fn (Grouping $grouping): Select => $query()->groupBy($grouping);
+        $column = static fn (string $name): Column => Column::create($name, DataType::Int);
+
+        return match ($feature) {
+            Feature::OnDuplicateKeyUpdate => [static fn (Dialect $d): string => $insert()->onDuplicateKeyUpdate('a', 2)->toSql($d)],
+            Feature::OnConflictConstraint => [static fn (Dialect $d): string => $insert()->onConflictConstraint('t_a_key')->doNothing()->toSql($d)],
+            Feature::OnConflictWhere => [static fn (Dialect $d): string => $insert()->onConflict('a')->doUpdate(['a' => 2])->onConflictWhere(Expr::eq('a', 1))->toSql($d)],
+            Feature::OnConflictUpdateWithoutTarget => [static fn (Dialect $d): string => $insert()->onConflict()->doUpdate(['a' => 2])->toSql($d)],
+            Feature::InsertReturning => [static fn (Dialect $d): string => $insert()->returning('a')->toSql($d)],
+            Feature::UpdateReturning => [static fn (Dialect $d): string => Update::create()->table('t')->set('a', 1)->returning('a')->toSql($d)],
+            Feature::DeleteReturning => [static fn (Dialect $d): string => Delete::create()->from('t')->returning('a')->toSql($d)],
+            Feature::DeleteAlias => [static fn (Dialect $d): string => Delete::create()->from('t', 'x')->where(Expr::eq('x.a', 1))->toSql($d)],
+            Feature::UpdateFrom => [static fn (Dialect $d): string => Update::create()->table('t')->set('a', Expr::ref('s.a'))->from('s')->toSql($d)],
+            Feature::DeleteUsing => [static fn (Dialect $d): string => Delete::create()->from('t')->using('s')->toSql($d)],
+            Feature::UpdateOrderByLimit => [static fn (Dialect $d): string => Update::create()->table('t')->set('a', 1)->orderBy('a')->limit(1)->toSql($d)],
+            Feature::DeleteOrderByLimit => [static fn (Dialect $d): string => Delete::create()->from('t')->orderBy('a')->limit(1)->toSql($d)],
+            Feature::Merge => [static fn (Dialect $d): string => $merge()->toSql($d)],
+            Feature::MergeReturning => [static fn (Dialect $d): string => $merge()->returning('t.a')->toSql($d)],
+            Feature::LateralJoin => [static fn (Dialect $d): string => Select::create()->from('t')->lateralJoin($query(), 'x', Expr::raw('TRUE'))->toSql($d)],
+            Feature::FullJoin => [static fn (Dialect $d): string => Select::create()->from('t')->fullJoin('s', null, Expr::eq('t.a', Expr::ref('s.a')))->toSql($d)],
+            Feature::Rollup => [static fn (Dialect $d): string => $grouped(Expr::rollup('a'))->toSql($d)],
+            Feature::Cube => [static fn (Dialect $d): string => $grouped(Expr::cube('a'))->toSql($d)],
+            Feature::GroupingSets => [static fn (Dialect $d): string => $grouped(Expr::groupingSets(['a'], []))->toSql($d)],
+            Feature::IndexInTable => [
+                static fn (Dialect $d): string => Table::create('t')->column($column('a'))->index(Index::create('t_a')->columns(['a']))->toSql($d),
+                static fn (Dialect $d): string => Table::alter('t')->index(Index::create('t_a')->columns(['a']))->toSql($d),
+            ],
+            Feature::ModifyColumn => [static fn (Dialect $d): string => Table::alter('t')->modifyColumn($column('a'))->toSql($d)],
+            Feature::RenameWithOtherChanges => [static fn (Dialect $d): string => Table::alter('t')->renameColumn('a', 'b')->addColumn($column('c'))->toSql($d)],
+            Feature::ForeignKeySetDefault => [
+                static fn (Dialect $d): string => ForeignKey::create('t_fk')->columns(['a'])->references('s', ['a'])->onDelete(ForeignKeyAction::SET_DEFAULT)->toSql($d),
+                static fn (Dialect $d): string => ForeignKey::create('t_fk')->columns(['a'])->references('s', ['a'])->onUpdate(ForeignKeyAction::SET_DEFAULT)->toSql($d),
+            ],
+            Feature::NullsDistinct => [
+                static fn (Dialect $d): string => UniqueKey::create('t_uq')->columns(['a'])->nullsDistinct()->toSql($d),
+                static fn (Dialect $d): string => UniqueKey::create('t_uq')->columns(['a'])->nullsNotDistinct()->toSql($d),
+            ],
+            Feature::ViewIfNotExists => [static fn (Dialect $d): string => View::create('v')->ifNotExists()->query($query())->toSql($d)],
+            Feature::TemporaryView => [static fn (Dialect $d): string => View::create('v')->temporary()->query($query())->toSql($d)],
+            Feature::Schemas => [
+                static fn (Dialect $d): string => Schema::create('s')->toSql($d),
+                static fn (Dialect $d): string => Schema::alter('s')->renameTo('r')->toSql($d),
+                static fn (Dialect $d): string => Schema::drop('s')->toSql($d),
+            ],
+            Feature::Sequences => [
+                static fn (Dialect $d): string => Sequence::create('seq')->toSql($d),
+                static fn (Dialect $d): string => Select::create()->select(Sequence::create('seq')->nextVal())->toSql($d),
+            ],
+            Feature::DropSequenceCascade => [
+                static fn (Dialect $d): string => Sequence::drop('seq')->cascade()->toSql($d),
+                static fn (Dialect $d): string => Sequence::drop('seq')->restrict()->toSql($d),
+            ],
+        };
+    }
+
+    /** Whether a statement renders on a dialect, rather than being refused. */
+    private static function renders(Closure $statement, Dialect $dialect): bool
+    {
+        try {
+            $statement($dialect);
+
+            return true;
+        } catch (UnsupportedFeatureException) {
+            return false;
+        }
+    }
+}

@@ -7,6 +7,7 @@ namespace Rak200\SqlBuilder\Dialect\Sqlite;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as DefaultBinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer as DefaultGroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer as DefaultJoinRenderer;
@@ -68,13 +69,32 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ViewRenderer;
  * A qualified name passes through, because SQLite addresses an attached database that way:
  * `rep.events` is the table `events` of the database attached as `rep`.
  *
- * The dialect reads no version. 3.39 is where the newest syntax it renders arrived, RIGHT and FULL
- * JOIN, and an older SQLite rejects what it lacks as a syntax error.
+ * The dialect gates nothing on its version. 3.39 is where the newest syntax it renders arrived, RIGHT
+ * and FULL JOIN, and an older SQLite rejects what it lacks as a syntax error.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
 class SqliteDialect extends DefaultDialect
 {
+    /**
+     * The version of SQLite from which this dialect renders a feature, which is never a version.
+     *
+     * What it renders runs from 3.39, and what it refuses no release measured runs.
+     *
+     * @return bool|string true for every version, false for none, or the first version that has it
+     */
+    public function supportedSince(Feature $feature): bool|string
+    {
+        return match ($feature) {
+            Feature::OnDuplicateKeyUpdate, Feature::OnConflictConstraint, Feature::DeleteUsing,
+            Feature::UpdateOrderByLimit, Feature::DeleteOrderByLimit, Feature::Merge, Feature::MergeReturning,
+            Feature::LateralJoin, Feature::Rollup, Feature::Cube, Feature::GroupingSets, Feature::IndexInTable,
+            Feature::ModifyColumn, Feature::RenameWithOtherChanges, Feature::NullsDistinct, Feature::Schemas,
+            Feature::Sequences, Feature::DropSequenceCascade => false,
+            default => parent::supportedSince($feature),
+        };
+    }
+
     /**
      * Quote a value, escaping only the single quote, and writing a boolean as `1` or `0`.
      *

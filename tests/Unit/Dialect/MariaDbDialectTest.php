@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -17,13 +18,11 @@ use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer;
-use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer105;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ExcludedExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer;
-use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer105;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JoinRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
@@ -34,7 +33,6 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SetRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer;
-use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer105;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ViewRenderer;
@@ -49,11 +47,8 @@ use Rak200\SqlBuilder\Dml\Update;
 #[CoversClass(MariaDbDialect::class)]
 #[CoversClass(MariaDb105Dialect::class)]
 #[CoversClass(InsertRenderer::class)]
-#[CoversClass(InsertRenderer105::class)]
 #[CoversClass(UpdateRenderer::class)]
-#[CoversClass(UpdateRenderer105::class)]
 #[CoversClass(DeleteRenderer::class)]
-#[CoversClass(DeleteRenderer105::class)]
 #[CoversClass(TableRenderer::class)]
 #[CoversClass(\Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer::class)]
 final class MariaDbDialectTest extends TestCase
@@ -93,7 +88,7 @@ final class MariaDbDialectTest extends TestCase
         ;
 
         $this->expectException(UnsupportedFeatureException::class);
-        $this->expectExceptionMessage('MariaDB does not support RETURNING on UPDATE.');
+        $this->expectExceptionMessage('MariaDB supports RETURNING on UPDATE from 13.0, and this dialect renders for 10.5.');
 
         $update->toSql(new MariaDb105Dialect());
     }
@@ -121,6 +116,7 @@ final class MariaDbDialectTest extends TestCase
         $update->toSql(new MariaDbDialect());
     }
 
+    /** On a version whose DELETE takes the alias, so that the alias is not what is refused. */
     public function testDeleteUsingRejected(): void
     {
         $delete = Delete::create()
@@ -129,7 +125,8 @@ final class MariaDbDialectTest extends TestCase
         ;
 
         $this->expectException(UnsupportedFeatureException::class);
-        $delete->toSql(new MariaDbDialect());
+        $this->expectExceptionMessage('MariaDB does not support DELETE ... USING');
+        $delete->toSql(new MariaDbDialect('11.8'));
     }
 
     public function testInsertOnDuplicateKeyUpdateStillSupported(): void
@@ -180,7 +177,7 @@ final class MariaDbDialectTest extends TestCase
     public function testDeleteWithReturningRejectedOnBaseDialect(): void
     {
         $this->expectException(UnsupportedFeatureException::class);
-        $this->expectExceptionMessage('MariaDB before 10.5 does not support RETURNING on DELETE.');
+        $this->expectExceptionMessage("MariaDB supports RETURNING on DELETE from 10.0.5, and this dialect has no version; give it the server's, or build it with Dialect::fromPdo().");
 
         Delete::create()->from('t')->returning('id')->toSql(new MariaDbDialect());
     }
@@ -193,7 +190,7 @@ final class MariaDbDialectTest extends TestCase
     public function testUpdateWithReturningRejectedOnBaseDialect(): void
     {
         $this->expectException(UnsupportedFeatureException::class);
-        $this->expectExceptionMessage('MariaDB does not support RETURNING on UPDATE.');
+        $this->expectExceptionMessage("MariaDB supports RETURNING on UPDATE from 13.0, and this dialect has no version; give it the server's, or build it with Dialect::fromPdo().");
 
         Update::create()->table('t')->set('a', 1)->returning('id')->toSql(new MariaDbDialect());
     }
@@ -256,41 +253,6 @@ final class MariaDbDialectTest extends TestCase
         ];
     }
 
-    /**
-     * A subclass reaches the accessor, and gets the same renderer back the second time.
-     *
-     * That is the contract `docs/renderers.md` gives a dialect: the accessor is what a dialect
-     * overrides, so it stays protected, and it builds its renderer once.
-     *
-     * @param class-string $renderer
-     */
-    #[DataProvider('mariaDb105AccessorProvider')]
-    public function testEachMariaDb105AccessorBuildsItsRendererOnce(string $accessor, string $renderer): void
-    {
-        $dialect = new class extends MariaDb105Dialect {
-            /** @return array{mixed, mixed} */
-            public function twice(string $accessor): array
-            {
-                return [$this->{$accessor}(), $this->{$accessor}()];
-            }
-        };
-
-        [$first, $second] = $dialect->twice($accessor);
-
-        $this->assertInstanceOf($renderer, $first);
-        $this->assertSame($first, $second);
-    }
-
-    /** @return array<string, array{string, class-string}> */
-    public static function mariaDb105AccessorProvider(): array
-    {
-        return [
-            'insertRenderer' => ['insertRenderer', InsertRenderer105::class],
-            'updateRenderer' => ['updateRenderer', UpdateRenderer105::class],
-            'deleteRenderer' => ['deleteRenderer', DeleteRenderer105::class],
-        ];
-    }
-
     public function testANameWithoutASchemaIsLeftAsItIs(): void
     {
         $dialect = new MariaDbDialect();
@@ -310,5 +272,71 @@ final class MariaDbDialectTest extends TestCase
 
         $this->assertSame('DELETE FROM `t` RETURNING `rep_ev`.`id`', Delete::create()->from('t')->returning('rep.ev.id')->toSql($dialect));
         $this->assertSame('INSERT INTO `t` (`a`) VALUES (1) RETURNING `rep_ev`.`id`', Insert::create()->into('t')->columns('a')->values(1)->returning('rep.ev.id')->toSql($dialect));
+    }
+
+    public function testEachReturningRendersFromTheVersionThatBroughtIt(): void
+    {
+        $this->assertSame('INSERT INTO `t` (`a`) VALUES (1) RETURNING `a`', Insert::create()->into('t')->columns('a')->values(1)->returning('a')->toSql(new MariaDbDialect('10.5')));
+        $this->assertSame('UPDATE `t` SET `a` = 1 RETURNING `a`', Update::create()->table('t')->set('a', 1)->returning('a')->toSql(new MariaDbDialect('13.0')));
+        $this->assertSame('DELETE FROM `t` RETURNING `a`', Delete::create()->from('t')->returning('a')->toSql(new MariaDbDialect('10.0.5')));
+    }
+
+    #[DataProvider('oneVersionTooEarly')]
+    public function testAFeatureIsRefusedInTheVersionBeforeItsOwn(Delete|Insert|Update $statement, string $version, string $message): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage($message);
+
+        $statement->toSql(new MariaDbDialect($version));
+    }
+
+    /** @return iterable<string, array{Delete|Insert|Update, string, string}> */
+    public static function oneVersionTooEarly(): iterable
+    {
+        yield 'RETURNING on INSERT' => [Insert::create()->into('t')->columns('a')->values(1)->returning('a'), '10.4.34', 'MariaDB supports RETURNING on INSERT from 10.5, and this dialect renders for 10.4.34.'];
+
+        yield 'RETURNING on UPDATE' => [Update::create()->table('t')->set('a', 1)->returning('a'), '12.3.4', 'MariaDB supports RETURNING on UPDATE from 13.0, and this dialect renders for 12.3.4.'];
+
+        yield 'RETURNING on DELETE' => [Delete::create()->from('t')->returning('a'), '10.0.4', 'MariaDB supports RETURNING on DELETE from 10.0.5, and this dialect renders for 10.0.4.'];
+
+        yield 'an alias on DELETE' => [Delete::create()->from('t', 'x'), '11.5.2', 'MariaDB supports an alias on DELETE from 11.6, and this dialect renders for 11.5.2.'];
+    }
+
+    public function testAnAliasOnDeleteRendersFrom116(): void
+    {
+        $delete = Delete::create()->from('t', 'x')->where(Expression::eq('x.a', 1))->orderBy('x.a')->limit(1)->returning('x.a');
+
+        $this->assertSame('DELETE FROM `t` AS `x` WHERE (`x`.`a` = 1) ORDER BY `x`.`a` ASC LIMIT 1 RETURNING `x`.`a`', $delete->toSql(new MariaDbDialect('11.6')));
+    }
+
+    public function testAnAliasOnDeleteIsRefusedWithoutAVersion(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage("MariaDB supports an alias on DELETE from 11.6, and this dialect has no version; give it the server's, or build it with Dialect::fromPdo().");
+
+        Delete::create()->from('t', 'x')->toSql(new MariaDbDialect());
+    }
+
+    public function testADeleteWithoutATableIsStillAskedForOne(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('DELETE requires a target table; call from().');
+
+        Delete::create()->toSql(new MariaDbDialect());
+    }
+
+    public function testThePresetRendersFor105OrForTheLaterVersionItIsGiven(): void
+    {
+        $this->assertSame('10.5', new MariaDb105Dialect()->version);
+        $this->assertSame('11.8.9', new MariaDb105Dialect('11.8.9-MariaDB-ubu2404')->version);
+        $this->assertSame('DELETE FROM `t` AS `x`', Delete::create()->from('t', 'x')->toSql(new MariaDb105Dialect('11.8')));
+    }
+
+    public function testThePresetRefusesAnEarlierVersion(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('MariaDb105Dialect renders for MariaDB 10.5 and later, and 10.4.34 is before it; give MariaDbDialect the version instead.');
+
+        new MariaDb105Dialect('10.4.34');
     }
 }

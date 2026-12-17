@@ -20,13 +20,13 @@ use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
  * - `postgres://...`, `pgsql://...`, `postgresql://...` → {@see PostgresDialect}
  * - `sqlite:...`, `sqlite3:...` → {@see SqliteDialect}
  *
- * Version hints come from the `version` query-string parameter; recognised
- * versions return a version-specific subclass:
- * - MariaDB ≥ 10.5 → {@see MariaDb105Dialect}
- * - PostgreSQL ≥ 15 → {@see Postgres15Dialect}
+ * The `version` query-string parameter becomes the dialect's version, and
+ * from the version a preset names, the preset carries it:
+ * - MariaDB 10.5 and later → {@see MariaDb105Dialect}
+ * - PostgreSQL 15 and later → {@see Postgres15Dialect}
  *
- * Unknown schemes or versions fall back to the closest base dialect rather
- * than throwing.
+ * An unknown scheme falls back to {@see DefaultDialect}, and a version that
+ * does not start with a digit to none, rather than throwing.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -39,13 +39,24 @@ final class DsnParser
      */
     public static function parse(string $dsn): Dialect
     {
-        $scheme = self::extractScheme($dsn);
-        $version = self::extractVersion($dsn);
+        return self::resolve(self::extractScheme($dsn), self::extractVersion($dsn));
+    }
+
+    /**
+     * Resolve the dialect for a scheme or a PDO driver's name, at a version.
+     *
+     * @param string  $scheme  a DSN's scheme or a driver's name in lower case, such as `mariadb` or `pgsql`
+     * @param ?string $version the engine's version, as {@see Dialect::__construct()} takes it; one that does
+     *                         not start with a digit counts as none
+     */
+    public static function resolve(string $scheme, ?string $version): Dialect
+    {
+        $version = preg_match('/^\d/', $version ?? '') === 1 ? $version : null;
 
         return match ($scheme) {
             'mariadb', 'mysql' => self::resolveMariaDb($version),
             'postgres', 'pgsql', 'postgresql' => self::resolvePostgres($version),
-            'sqlite', 'sqlite3' => new SqliteDialect(),
+            'sqlite', 'sqlite3' => new SqliteDialect($version),
             default => new DefaultDialect(),
         };
     }
@@ -74,24 +85,15 @@ final class DsnParser
 
     private static function resolveMariaDb(?string $version): Dialect
     {
-        if ($version !== null && self::versionAtLeast($version, '10.5')) {
-            return new MariaDb105Dialect();
-        }
+        $dialect = new MariaDbDialect($version);
 
-        return new MariaDbDialect();
+        return $dialect->versionAtLeast('10.5') ? new MariaDb105Dialect($dialect->version) : $dialect;
     }
 
     private static function resolvePostgres(?string $version): Dialect
     {
-        if ($version !== null && self::versionAtLeast($version, '15')) {
-            return new Postgres15Dialect();
-        }
+        $dialect = new PostgresDialect($version);
 
-        return new PostgresDialect();
-    }
-
-    private static function versionAtLeast(string $candidate, string $minimum): bool
-    {
-        return version_compare($candidate, $minimum, '>=');
+        return $dialect->versionAtLeast('15') ? new Postgres15Dialect($dialect->version) : $dialect;
     }
 }

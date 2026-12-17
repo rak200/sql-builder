@@ -199,7 +199,8 @@ Insert::create()
 
 ## RETURNING
 
-Supported on PostgreSQL, MariaDB ≥ 10.5, and SQLite ≥ 3.35, which rejects a qualified `t.*` there.
+Supported on PostgreSQL, on MariaDB from 10.5, and on SQLite from 3.35, which rejects a qualified
+`t.*` there.
 
 ```php
 Insert::create()
@@ -211,7 +212,13 @@ Insert::create()
 // MariaDB: UnsupportedFeatureException: ...
 ```
 
-On `MariaDbDialect` (base, < 10.5) it throws `UnsupportedFeatureException`. Use `MariaDb105Dialect` (or `Dialect::fromDsn('mariadb://h/db?version=10.5')`) to enable it on MariaDB.
+A MariaDB dialect renders it for 10.5 or a later version, which `Dialect::fromPdo()` takes from the
+server, and throws `UnsupportedFeatureException` for an earlier one or for none:
+
+```php
+Insert::create()->into('users')->columns('id')->values(1)->returning('id')->toSql(new MariaDbDialect('10.5'));
+// INSERT INTO `users` (`id`) VALUES (1) RETURNING `id`
+```
 
 [↑ Back to top](#)
 
