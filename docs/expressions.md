@@ -16,6 +16,7 @@ use Rak200\SqlBuilder\Dml\Select;
 - [Literals and raw SQL](#literals-and-raw-sql)
 - [Binary operators (predicates and arithmetic)](#binary-operators-predicates-and-arithmetic)
 - [Value predicates](#value-predicates)
+- [Searching text](#searching-text)
 - [Logical composition](#logical-composition)
 - [Arithmetic chains](#arithmetic-chains)
 - [Function calls and aggregates](#function-calls-and-aggregates)
@@ -108,7 +109,7 @@ Three operators shape their right operand, inline and under `prepare()` alike:
 
 A plain string on the right is still a column here. The [value predicates](#value-predicates) take a value instead.
 
-`Regexp` renders `REGEXP` on MariaDB, SQLite and the default dialect, and `~` on PostgreSQL, which has no `REGEXP`. The match is not the same everywhere: `~` is case-sensitive, MariaDB's `REGEXP` follows the collation, which is case-insensitive by default, and SQLite runs `REGEXP` only where the application registers a `regexp()` function.
+`Regexp` renders `REGEXP` on MariaDB, SQLite and the default dialect, and `~` on PostgreSQL, which has no `REGEXP`. The match is not the same everywhere: `~` is case-sensitive, MariaDB's `REGEXP` follows the collation, which is case-insensitive by default, and SQLite runs `REGEXP` only where the application registers a `regexp()` function. [`Expr::regexp()`](#searching-text) matches the same way on MariaDB and PostgreSQL.
 
 [↑ Back to top](#)
 
@@ -134,6 +135,58 @@ Expr::eqColumn('o.user_id', 'u.id');       // sql: (`o`.`user_id` = `u`.`id`) �
 - **`eq()` and `ne()` with `null`** render `IS NULL` and `IS NOT NULL`, the comparisons that can match: `= NULL` matches no row.
 - **An empty list** renders `(1 = 0)` for `in()`, which matches no row, and `(1 = 1)` for `notIn()`, which matches every row. MariaDB and PostgreSQL reject `IN ()`; only SQLite parses it.
 - **An array is a list only on the right of `IN` and `NOT IN`.** Anywhere else it is refused, bound or inline, since no placeholder can carry one.
+
+[↑ Back to top](#)
+
+## Searching text
+
+A value bound to `LIKE` is still a pattern, so a `%` or `_` in text a user typed is a wildcard there.
+The search helpers take text and match it as it was typed: they escape its `%`, `_` and `!` with
+`!`, the escape character they name, and the text binds as one value under `prepare()`:
+
+```php
+Expr::contains('name', '50%_off');        // sql: (`name` LIKE ? ESCAPE '!')
+// parameters: ['%50!%!_off%']
+Expr::startsWith('sku', 'A_1');           // parameters: ['A!_1%']
+Expr::endsWith('email', '@example.com');  // parameters: ['%@example.com']
+```
+
+**With `caseInsensitive: true`, the match ignores case on every dialect.** PostgreSQL writes
+`ILIKE`, and the other dialects lower both sides. `Expr::ilike()` does the same for a pattern of the
+application's own, whose wildcards stay wildcards:
+
+```php
+Expr::contains('name', 'ann', caseInsensitive: true);
+// default, MariaDB, SQLite: (LOWER(`name`) LIKE LOWER('%ann%') ESCAPE '!')
+// PostgreSQL: ("name" ILIKE '%ann%' ESCAPE '!')
+Expr::ilike('name', 'a_n%');              // PostgreSQL: ("name" ILIKE 'a_n%')
+```
+
+Without it, a match is as case-sensitive as the engine's `LIKE`: PostgreSQL's is, MariaDB's follows
+the column's collation, which ignores case by default, and SQLite's ignores the case of ASCII
+letters only. SQLite's `LOWER()` changes ASCII letters only too, so on SQLite `caseInsensitive` does
+not match `É` with `é`. On MariaDB, a column whose collation ignores case matches regardless of case
+without the option, and its index still serves `startsWith()`, which `LOWER()` prevents.
+
+**`Expr::regexp()` matches a regular expression case-sensitively on MariaDB and PostgreSQL alike.**
+MariaDB's `REGEXP` would otherwise follow the collation, so the pattern goes behind `(?-i)`, a flag
+MariaDB reads at the start of a pattern, and behind `(?i)` to ignore case, which PostgreSQL spells
+`~*`:
+
+```php
+Expr::regexp('sku', '^A[0-9]+$');
+// MariaDB: (`sku` REGEXP CONCAT('(?-i)', '^A[0-9]+$'))
+// PostgreSQL: ("sku" ~ '^A[0-9]+$')
+Expr::regexp('sku', '^a', caseInsensitive: true);
+// MariaDB: (`sku` REGEXP CONCAT('(?i)', '^a'))
+// PostgreSQL: ("sku" ~* '^a')
+// SQLite: UnsupportedFeatureException: SQLite does not support a regexp() that ignores case: ...
+```
+
+SQLite's `REGEXP` calls the `regexp()` function the application registers, with the pattern first,
+so the pattern reads as that function reads it, and SQLite refuses `caseInsensitive`: write that
+function's own flag in the pattern instead. All five helpers take an expression for the column, and
+`ilike()` and `regexp()` an expression for the pattern, as the value predicates do.
 
 [↑ Back to top](#)
 

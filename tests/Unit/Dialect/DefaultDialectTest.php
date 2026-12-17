@@ -23,9 +23,11 @@ use Rak200\SqlBuilder\Common\Expression\Excluded;
 use Rak200\SqlBuilder\Common\Expression\Exists;
 use Rak200\SqlBuilder\Common\Expression\Func;
 use Rak200\SqlBuilder\Common\Expression\Grouping;
+use Rak200\SqlBuilder\Common\Expression\Like;
 use Rak200\SqlBuilder\Common\Expression\NextValue;
 use Rak200\SqlBuilder\Common\Expression\Param;
 use Rak200\SqlBuilder\Common\Expression\Raw;
+use Rak200\SqlBuilder\Common\Expression\Regexp;
 use Rak200\SqlBuilder\Common\Expression\Subquery;
 use Rak200\SqlBuilder\Common\Expression\Unary as UnaryExpression;
 use Rak200\SqlBuilder\Common\Expression\UuidInput;
@@ -62,10 +64,12 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\ExistsExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\FunctionExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\LikeExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ParameterExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RawExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SimpleIdentifierRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SubqueryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\TableReferenceRenderer;
@@ -366,6 +370,8 @@ final class DefaultDialectTest extends TestCase
             'grouping expression' => [static fn (DefaultDialect $d): string => $d->renderGroupingExpression(new Grouping(GroupingMode::Rollup, 'a', 'b')), 'ROLLUP (`a`, `b`)'],
             'exists expression' => [static fn (DefaultDialect $d): string => $d->renderExistsExpression(new Exists(new Subquery($select))), 'EXISTS (SELECT `id` FROM `users`)'],
             'excluded expression' => [static fn (DefaultDialect $d): string => $d->renderExcludedExpression(new Excluded('email')), 'EXCLUDED.`email`'],
+            'like expression' => [static fn (DefaultDialect $d): string => $d->renderLikeExpression(new Like(new ColumnReference('a'), new Value('b%'), true, '!')), "(LOWER(`a`) LIKE LOWER('b%') ESCAPE '!')"],
+            'regexp expression' => [static fn (DefaultDialect $d): string => $d->renderRegexpExpression(new Regexp(new ColumnReference('a'), new Value('^b'))), "(`a` REGEXP '^b')"],
             'next value expression' => [static fn (DefaultDialect $d): string => $d->renderNextValueExpression(new NextValue('s')), 'NEXT VALUE FOR `s`'],
             'subquery expression' => [static fn (DefaultDialect $d): string => $d->renderProjection(new Subquery($select, 'sq')), '(SELECT `id` FROM `users`) AS `sq`'],
             'simple identifier' => [static fn (DefaultDialect $d): string => $d->renderSimpleIdentifier(new Identifier('account_id')), '`account_id`'],
@@ -391,6 +397,21 @@ final class DefaultDialectTest extends TestCase
         $this->assertSame('SELECT * FROM `users` WHERE (`id` = ?)', $sql);
         $this->assertSame([7], $binder->values());
         $this->assertSame(['id' => [0]], $binder->positions());
+    }
+
+    /** A LIKE and a regular expression render through renderers of the clone's own too, and bind there. */
+    public function testACloneWithABinderMatchesThroughRenderersOfItsOwn(): void
+    {
+        $dialect = new DefaultDialect();
+        $query = Select::create()->from('users')->where(Expression::and(Expression::contains('name', 'a'), Expression::regexp('name', '^b')));
+        // The original builds and keeps its renderers first, bound to itself and to no binder.
+        $dialect->renderSelect($query);
+
+        $binder = new Binder();
+        $sql = $dialect->withBinder($binder)->renderSelect($query);
+
+        $this->assertSame("SELECT * FROM `users` WHERE ((`name` LIKE ? ESCAPE '!') AND (`name` REGEXP ?))", $sql);
+        $this->assertSame(['%a%', '^b'], $binder->values());
     }
 
     /**
@@ -453,6 +474,8 @@ final class DefaultDialectTest extends TestCase
             'groupingExpressionRenderer' => ['groupingExpressionRenderer', GroupingExpressionRenderer::class],
             'existsExpressionRenderer' => ['existsExpressionRenderer', ExistsExpressionRenderer::class],
             'excludedExpressionRenderer' => ['excludedExpressionRenderer', ExcludedExpressionRenderer::class],
+            'likeExpressionRenderer' => ['likeExpressionRenderer', LikeExpressionRenderer::class],
+            'regexpExpressionRenderer' => ['regexpExpressionRenderer', RegexpExpressionRenderer::class],
             'nextValueExpressionRenderer' => ['nextValueExpressionRenderer', NextValueExpressionRenderer::class],
             'subqueryExpressionRenderer' => ['subqueryExpressionRenderer', SubqueryExpressionRenderer::class],
             'simpleIdentifierRenderer' => ['simpleIdentifierRenderer', SimpleIdentifierRenderer::class],
@@ -484,6 +507,8 @@ final class DefaultDialectTest extends TestCase
             'window expression' => [new WindowExpression(new Func('ROW_NUMBER'), Window::create()->orderBy('b')), 'ROW_NUMBER() OVER (ORDER BY "b" ASC)'],
             'next value' => [new NextValue('s'), "nextval('\"s\"')"],
             'excluded' => [new Excluded('email'), 'EXCLUDED."email"'],
+            'like' => [new Like(new ColumnReference('a'), new Value('b%'), true), '("a" ILIKE \'b%\')'],
+            'regexp' => [new Regexp(new ColumnReference('a'), new Value('^b'), true), '("a" ~* \'^b\')'],
             'binary' => [new BinaryExpression(new ColumnReference('a'), BinaryOperator::Eq, new Value(1)), '("a" = 1)'],
             'unary' => [new UnaryExpression(UnaryOperator::Not, new ColumnReference('active')), 'NOT ("active")'],
             'case' => [Expression::case()->when(Expression::raw('a > 0'), 'pos')->else('neg'), 'CASE WHEN a > 0 THEN \'pos\' ELSE \'neg\' END'],

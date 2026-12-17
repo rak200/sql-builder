@@ -12,6 +12,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as Defaul
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer as DefaultGroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer as DefaultJoinRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer as DefaultNextValueExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer as DefaultRegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UnaryExpressionRenderer as DefaultUnaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ForeignKeyRenderer as DefaultForeignKeyRenderer;
@@ -36,6 +37,7 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JoinRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\NextValueExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SetRenderer;
@@ -79,7 +81,9 @@ class SqliteDialect extends DefaultDialect
     /**
      * The version of SQLite from which this dialect renders a feature, which is never a version.
      *
-     * What it renders runs from 3.39, and what it refuses no release measured runs.
+     * What it renders runs from 3.39, and what it refuses no release measured runs, except a
+     * regular-expression match that ignores case: `REGEXP` calls the application's `regexp()`
+     * function, and only that function knows how a pattern says so.
      *
      * @return bool|string true for every version, false for none, or the first version that has it
      */
@@ -88,7 +92,7 @@ class SqliteDialect extends DefaultDialect
         return match ($feature) {
             Feature::OnDuplicateKeyUpdate, Feature::OnConflictConstraint, Feature::DeleteUsing,
             Feature::UpdateOrderByLimit, Feature::DeleteOrderByLimit, Feature::Merge, Feature::MergeReturning,
-            Feature::LateralJoin, Feature::Rollup, Feature::Cube, Feature::GroupingSets, Feature::IndexInTable,
+            Feature::LateralJoin, Feature::Rollup, Feature::Cube, Feature::GroupingSets, Feature::CaseInsensitiveRegexp, Feature::IndexInTable,
             Feature::ModifyColumn, Feature::RenameWithOtherChanges, Feature::NullsDistinct, Feature::Schemas,
             Feature::Sequences, Feature::DropSequenceCascade => false,
             default => parent::supportedSince($feature),
@@ -197,6 +201,11 @@ class SqliteDialect extends DefaultDialect
     protected function binaryExpressionRenderer(): DefaultBinaryExpressionRenderer
     {
         return $this->binaryExpressionRenderer ??= new BinaryExpressionRenderer($this);
+    }
+
+    protected function regexpExpressionRenderer(): DefaultRegexpExpressionRenderer
+    {
+        return $this->regexpExpressionRenderer ??= new RegexpExpressionRenderer($this);
     }
 
     protected function unaryExpressionRenderer(): DefaultUnaryExpressionRenderer

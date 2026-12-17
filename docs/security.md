@@ -18,6 +18,7 @@ use Rak200\SqlBuilder\Dml\Select;
 - [Inputs written as SQL](#inputs-written-as-sql)
 - [Names](#names)
 - [Values rendered inline](#values-rendered-inline)
+- [Search terms](#search-terms)
 
 [↑ Back to top](#)
 
@@ -100,5 +101,21 @@ way the dialect expects:
   MariaDB 11.8 with `charset=gbk`, and none with `charset=utf8mb4`.
 - **MariaDB with `NO_BACKSLASH_ESCAPES`** cannot be led out of a value that way, as the dialect
   doubles the quote as well as the backslash, but it reads every backslash in the value twice.
+
+[↑ Back to top](#)
+
+## Search terms
+
+A value bound to `LIKE` cannot change what the statement does, but it is still a pattern: a `%` or
+`_` in a search term is a wildcard, so a user who types `%` matches every row, and a term made of
+wildcards makes the engine scan for them. `Expr::contains()`, `startsWith()` and `endsWith()` match
+a term as it was typed, each of its characters matching itself:
+
+```php
+Expr::contains('name', '%');              // parameters: ['%!%%']
+Expr::like('name', '%');                  // parameters: ['%'] — every name
+```
+
+[Searching text](expressions.md#searching-text) has them, and the match that ignores case.
 
 [↑ Back to top](#)

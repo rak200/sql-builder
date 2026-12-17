@@ -6,6 +6,7 @@ namespace Rak200\SqlBuilder\Tests\Integration;
 
 use Closure;
 use PDO;
+use Pdo\Sqlite;
 use PDOException;
 use PDOStatement;
 use PHPUnit\Framework\Attributes\CoversNothing;
@@ -307,6 +308,46 @@ final class PdoSmokeTest extends TestCase
                 ['alice', 'bob', 'CAROL'],
             ],
         ];
+    }
+
+    /**
+     * Text matches as it was typed, and regardless of case where it is asked to, through `LOWER()`,
+     * which changes ASCII letters only on SQLite (#78).
+     */
+    public function testASearchMatchesTheTextAsItWasTyped(): void
+    {
+        $this->pdo->exec('CREATE TABLE `terms` (`id` INTEGER PRIMARY KEY, `term` TEXT NOT NULL)');
+        $this->pdo->exec("INSERT INTO `terms` VALUES (1, '50% off'), (2, '50x off'), (3, 'a_b'), (4, 'axb'), (5, 'a!b'), (6, 'ABC'), (7, 'abc'), (8, 'ÉTÉ'), (9, 'été')");
+        $ids = function (ExpressionInterface $condition): array {
+            $prepared = Select::create()->select('id')->from('terms')->where($condition)->orderBy('id')->prepare($this->dialect);
+            $statement = $this->pdo->prepare($prepared->sql);
+            $statement->execute($prepared->parameters);
+
+            return $statement->fetchAll(PDO::FETCH_COLUMN);
+        };
+
+        $this->assertSame([1], $ids(Expr::contains('term', '50%')));
+        $this->assertSame([3], $ids(Expr::startsWith('term', 'a_')));
+        $this->assertSame([5], $ids(Expr::endsWith('term', '!b')));
+        $this->assertSame([6, 7], $ids(Expr::contains('term', 'bC', caseInsensitive: true)));
+        $this->assertSame([6, 7], $ids(Expr::ilike('term', 'A_C')));
+        $this->assertSame([9], $ids(Expr::contains('term', 'été', caseInsensitive: true)));
+    }
+
+    /**
+     * `REGEXP` calls the `regexp()` function the application registers, with the pattern first,
+     * and SQLite implements nothing behind it (#57, #78).
+     */
+    public function testARegularExpressionRunsTheApplicationsFunction(): void
+    {
+        $pdo = new Sqlite('sqlite::memory:');
+        $pdo->createFunction('regexp', static fn (string $pattern, string $value): int => preg_match('/' . str_replace('/', '\/', $pattern) . '/u', $value) === 1 ? 1 : 0, 2);
+        $pdo->exec("CREATE TABLE `terms` (`id` INTEGER PRIMARY KEY, `term` TEXT NOT NULL); INSERT INTO `terms` VALUES (6, 'ABC'), (7, 'abc'), (8, 'abd')");
+        $prepared = Select::create()->select('id')->from('terms')->where(Expr::regexp('term', '^a.c$'))->prepare($this->dialect);
+        $statement = $pdo->prepare($prepared->sql);
+        $statement->execute($prepared->parameters);
+
+        $this->assertSame([7], $statement->fetchAll(PDO::FETCH_COLUMN));
     }
 
     public function testNullSafeComparisonsExecute(): void

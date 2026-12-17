@@ -16,8 +16,10 @@ use Rak200\SqlBuilder\Common\Expression\Excluded;
 use Rak200\SqlBuilder\Common\Expression\Exists;
 use Rak200\SqlBuilder\Common\Expression\Func;
 use Rak200\SqlBuilder\Common\Expression\Grouping;
+use Rak200\SqlBuilder\Common\Expression\Like;
 use Rak200\SqlBuilder\Common\Expression\Param;
 use Rak200\SqlBuilder\Common\Expression\Raw;
+use Rak200\SqlBuilder\Common\Expression\Regexp;
 use Rak200\SqlBuilder\Common\Expression\Subquery;
 use Rak200\SqlBuilder\Common\Expression\Unary;
 use Rak200\SqlBuilder\Common\Expression\UuidInput;
@@ -247,6 +249,68 @@ abstract class Expr implements ExpressionInterface
     public static function notLike(ExpressionInterface|string $column, mixed $pattern): Binary
     {
         return self::compare($column, BinaryOp::NotLike, $pattern);
+    }
+
+    /**
+     * Match a column against a pattern regardless of case, the pattern always a value:
+     * `column ILIKE pattern` on PostgreSQL, `LOWER(column) LIKE LOWER(pattern)` elsewhere.
+     *
+     * The pattern's `%` and `_` are wildcards. To match text as it was typed, use
+     * {@see contains()}, {@see startsWith()} or {@see endsWith()}.
+     */
+    public static function ilike(ExpressionInterface|string $column, mixed $pattern): Like
+    {
+        return new Like(self::normalize($column), self::operand($pattern), caseInsensitive: true);
+    }
+
+    /**
+     * Match a column that contains a text, each of its characters matching itself:
+     * `column LIKE '%text%' ESCAPE '!'`, with `%`, `_` and `!` escaped in the text, which binds as
+     * one value under `prepare()`.
+     *
+     * @param bool $caseInsensitive whether the match ignores case, as {@see ilike()} does; without it,
+     *                              the match is as case-sensitive as the engine's `LIKE`
+     */
+    public static function contains(ExpressionInterface|string $column, string $text, bool $caseInsensitive = false): Like
+    {
+        return self::search($column, '%' . self::literal($text) . '%', $caseInsensitive);
+    }
+
+    /**
+     * Match a column that starts with a text, each of its characters matching itself:
+     * `column LIKE 'text%' ESCAPE '!'`, as {@see contains()} builds it.
+     *
+     * @param bool $caseInsensitive whether the match ignores case, as {@see ilike()} does
+     */
+    public static function startsWith(ExpressionInterface|string $column, string $prefix, bool $caseInsensitive = false): Like
+    {
+        return self::search($column, self::literal($prefix) . '%', $caseInsensitive);
+    }
+
+    /**
+     * Match a column that ends with a text, each of its characters matching itself:
+     * `column LIKE '%text' ESCAPE '!'`, as {@see contains()} builds it.
+     *
+     * @param bool $caseInsensitive whether the match ignores case, as {@see ilike()} does
+     */
+    public static function endsWith(ExpressionInterface|string $column, string $suffix, bool $caseInsensitive = false): Like
+    {
+        return self::search($column, '%' . self::literal($suffix), $caseInsensitive);
+    }
+
+    /**
+     * Match a column against a regular expression, the pattern always a value: `REGEXP` on MariaDB,
+     * SQLite and the default dialect, `~` on PostgreSQL.
+     *
+     * The match is case-sensitive on MariaDB and PostgreSQL alike, whatever the column's collation,
+     * and with `caseInsensitive` it ignores case on both. SQLite's follows the application's
+     * `regexp()` function, and SQLite refuses `caseInsensitive`.
+     *
+     * @param bool $caseInsensitive whether the match ignores case
+     */
+    public static function regexp(ExpressionInterface|string $column, mixed $pattern, bool $caseInsensitive = false): Regexp
+    {
+        return new Regexp(self::normalize($column), self::operand($pattern), $caseInsensitive);
     }
 
     /**
@@ -504,6 +568,18 @@ abstract class Expr implements ExpressionInterface
     private static function compare(ExpressionInterface|string $column, BinaryOp $operator, mixed $value): Binary
     {
         return new Binary(self::normalize($column), $operator, self::operand($value));
+    }
+
+    /** A LIKE of a column against a pattern built from text, escaped as {@see literal()} escapes it. */
+    private static function search(ExpressionInterface|string $column, string $pattern, bool $caseInsensitive): Like
+    {
+        return new Like(self::normalize($column), new Value($pattern), $caseInsensitive, '!');
+    }
+
+    /** Text as a LIKE pattern that matches it and nothing else, with `!` as the escape character. */
+    private static function literal(string $text): string
+    {
+        return strtr($text, ['!' => '!!', '%' => '!%', '_' => '!_']);
     }
 
     /** A range predicate: a column, `BETWEEN` or `NOT BETWEEN`, and the two bounds joined by `AND`. */

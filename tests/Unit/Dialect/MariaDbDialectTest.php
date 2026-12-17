@@ -26,6 +26,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JoinRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SequenceRenderer;
@@ -238,6 +239,7 @@ final class MariaDbDialectTest extends TestCase
             'uniqueKeyRenderer' => ['uniqueKeyRenderer', UniqueKeyRenderer::class],
             'mergeRenderer' => ['mergeRenderer', MergeRenderer::class],
             'binaryExpressionRenderer' => ['binaryExpressionRenderer', BinaryExpressionRenderer::class],
+            'regexpExpressionRenderer' => ['regexpExpressionRenderer', RegexpExpressionRenderer::class],
             'columnRenderer' => ['columnRenderer', ColumnRenderer::class],
             'uuidInputExpressionRenderer' => ['uuidInputExpressionRenderer', UuidInputExpressionRenderer::class],
             'excludedExpressionRenderer' => ['excludedExpressionRenderer', ExcludedExpressionRenderer::class],

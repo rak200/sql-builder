@@ -206,6 +206,10 @@ and says how each writes it.
 | `NULLS FIRST` / `NULLS LAST` in `ORDER BY` | ✅ | ✅ | ✅ *(emulated)* | ✅ |
 | `OFFSET` without `LIMIT` | ✅ *(after `LIMIT -1`)* | ✅ | ✅ *(after the largest `LIMIT`)* | ✅ *(after `LIMIT -1`)* |
 | `Binary::Regexp` | ✅ *(as `REGEXP`)* | ✅ *(as `~`)* | ✅ *(as `REGEXP`)* | ✅ *(as `REGEXP`)* |
+| `Expr::contains()`, `startsWith()`, `endsWith()` | ✅ *(with `ESCAPE '!'`)* | ✅ *(with `ESCAPE '!'`)* | ✅ *(with `ESCAPE '!'`)* | ✅ *(with `ESCAPE '!'`)* |
+| A LIKE that ignores case (`Expr::ilike()`, `caseInsensitive`) | ✅ *(with `LOWER()`)* | ✅ *(as `ILIKE`)* | ✅ *(with `LOWER()`)* | ✅ *(with `LOWER()`, for ASCII letters)* |
+| `Expr::regexp()` | ✅ *(as `REGEXP`)* | ✅ *(as `~`)* | ✅ *(as `REGEXP`, behind `(?-i)`)* | ✅ *(as `REGEXP`)* |
+| `Expr::regexp()` ignoring case — `Feature::CaseInsensitiveRegexp` | ✅ *(behind `(?i)`)* | ✅ *(as `~*`)* | ✅ *(behind `(?i)`)* | ❌ |
 | Index inside `CREATE TABLE` / `ALTER TABLE` — `Feature::IndexInTable` | ✅ | ❌ | ✅ | ❌ |
 | `autoIncrement()` | ✅ | ✅ *(as an identity column)* | ✅ | ✅ *(on the whole primary key)* |
 | `modifyColumn()` — `Feature::ModifyColumn` | ✅ | ✅ *(as `ALTER COLUMN`)* | ✅ | ❌ |
@@ -242,6 +246,7 @@ machine would fail on the next. 3.54 also adds and drops a `CHECK` constraint th
 `autoIncrement()` is refused on a column that is not the whole primary key, which SQLite rejects,
 and beside a default, which SQLite ignores. `REGEXP` renders, and runs only where the application
 has registered a `regexp()` function: SQLite parses the operator and implements nothing behind it.
+So the dialect refuses a `regexp()` that ignores case, which only that function can express.
 
 [↑ Back to top](#)
 

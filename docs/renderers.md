@@ -91,6 +91,8 @@ the components under `Rak200\SqlBuilder\`.
 | `renderExistsExpression()` | `Common\Expression\Exists` | `Common\ExistsExpressionRenderer` | `existsExpressionRenderer()` |
 | `renderNextValueExpression()` | `Common\Expression\NextValue` | `Common\NextValueExpressionRenderer` | `nextValueExpressionRenderer()` |
 | `renderExcludedExpression()` | `Common\Expression\Excluded` | `Common\ExcludedExpressionRenderer` | `excludedExpressionRenderer()` |
+| `renderLikeExpression()` | `Common\Expression\Like` | `Common\LikeExpressionRenderer` | `likeExpressionRenderer()` |
+| `renderRegexpExpression()` | `Common\Expression\Regexp` | `Common\RegexpExpressionRenderer` | `regexpExpressionRenderer()` |
 | `renderSubqueryExpression()` | `Common\Expression\Subquery` | `Common\SubqueryExpressionRenderer` | `subqueryExpressionRenderer()` |
 | `renderSimpleIdentifier()` | `Common\Reference\Identifier` | `Common\SimpleIdentifierRenderer` | `simpleIdentifierRenderer()` |
 | `renderTableReference()` | `Common\Reference\Table` | `Common\TableReferenceRenderer` | `tableReferenceRenderer()` |
@@ -138,6 +140,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `JoinRenderer` | refuses a `LATERAL` join and a `FULL` join |
 | `MergeRenderer` | refuses MERGE, which neither MariaDB nor MySQL implements |
 | `OrderRenderer` | emulates `NULLS FIRST` / `NULLS LAST` with `expr IS NULL DESC` / `ASC` |
+| `RegexpExpressionRenderer` | puts the pattern behind `(?-i)`, or `(?i)` to ignore case, so that `REGEXP` does not follow the collation |
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is a database |
 | `SelectRenderer` | renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and refuses it beside `ORDER BY` |
 | `SequenceRenderer` | writes `NOCACHE` and `NOCYCLE`, and refuses DROP SEQUENCE's `CASCADE` and `RESTRICT` |
@@ -166,8 +169,10 @@ overrides `unboundedLimit()`.
 | `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
 | `IndexRenderer` | writes the table's schema before the index's name on DROP, which names no table |
 | `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form, and `DO UPDATE` without a conflict target, its columns or a constraint |
+| `LikeExpressionRenderer` | spells a match that ignores case `ILIKE` |
 | `MergeRenderer` | refuses MERGE before 15 and its `RETURNING` before 17 |
 | `NextValueExpressionRenderer` | writes `nextval('name')`, as PostgreSQL has no `NEXT VALUE FOR` |
+| `RegexpExpressionRenderer` | spells `Expr::regexp()` as `~`, and as `~*` where it ignores case |
 | `SequenceRenderer` | writes `noCache()` as `CACHE 1`, as PostgreSQL has no `NO CACHE` |
 | `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for, and a rename beside another operation; translates `MODIFY COLUMN` into `ALTER COLUMN` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` before 15 |
@@ -194,6 +199,7 @@ overrides `unboundedLimit()`.
 | `JoinRenderer` | refuses a `LATERAL` join |
 | `MergeRenderer` | refuses MERGE |
 | `NextValueExpressionRenderer` | refuses `nextVal()`, as SQLite has no sequences |
+| `RegexpExpressionRenderer` | refuses a `regexp()` that ignores case, which only the application's `regexp()` function can express |
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is an attached database |
 | `SequenceRenderer` | refuses every sequence statement |
 | `SetRenderer` | renders each operand bare, and one with a `WITH`, `ORDER BY`, `LIMIT` or `OFFSET` as `SELECT * FROM (…)`; leaves the running result without parentheses before an `INTERSECT`, as SQLite already evaluates a chain left to right |

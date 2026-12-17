@@ -18,12 +18,11 @@ dialects' answers.
 
 ### Safe by default
 
-1. **Safe LIKE search** (#78). A `%` or `_` in the input becomes a wildcard today, silently.
-2. **`whereEquals()`** (#83). A criteria map from a request whose values always bind, where a
+1. **`whereEquals()`** (#83). A criteria map from a request whose values always bind, where a
    plain string operand is a column reference.
-3. **`Expr::sql()`** (#76). A raw fragment that takes values, so that a function the factories
+2. **`Expr::sql()`** (#76). A raw fragment that takes values, so that a function the factories
    lack does not force interpolation.
-4. **Static-analysis guard rails** (#85). After #76, so that its template is marked
+3. **Static-analysis guard rails** (#85). After #76, so that its template is marked
    `literal-string` along with every other raw-SQL input.
 
 ### Composing queries
