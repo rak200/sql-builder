@@ -221,4 +221,46 @@ final class ValuePredicateTest extends TestCase
 
         $prepared->bind('id', [1, 2]);
     }
+
+    /** Each value binds: a list as `IN`, `null` as `IS NULL`, an expression as it is, joined with `AND` (#83). */
+    public function testEqualsMatchesEachColumnWithItsValue(): void
+    {
+        $prepared = Select::create()->from('t')->where(Expression::equals([
+            'status' => 'open',
+            'role' => ['admin', 'editor'],
+            'deleted_at' => null,
+            'team_id' => Expression::param('team', 7),
+        ]))->prepare(new DefaultDialect());
+
+        $this->assertSame('SELECT * FROM `t` WHERE ((((`status` = ?) AND (`role` IN (?, ?))) AND (`deleted_at` IS NULL)) AND (`team_id` = ?))', $prepared->sql);
+        $this->assertSame(['open', 'admin', 'editor', 7], $prepared->parameters);
+    }
+
+    public function testEqualsOfOneColumnIsItsPredicateAlone(): void
+    {
+        $this->assertSame("(`status` = 'open')", (string) Expression::equals(['status' => 'open']));
+    }
+
+    /** A string is a value under a key, never a column, and an empty list matches no row. */
+    public function testEqualsTakesAStringAsAValueAndAnEmptyListAsNoRow(): void
+    {
+        $this->assertSame("((`a` = 'b') AND (1 = 0))", (string) Expression::equals(['a' => 'b', 'c' => []]));
+    }
+
+    public function testEqualsRefusesAnEmptyMap(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('equals() takes at least one column.');
+
+        Expression::equals([]);
+    }
+
+    public function testEqualsRefusesAKeyThatIsNotAColumnsName(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("equals() takes a map of column to value, and key 1 is not a column's name.");
+
+        // @phpstan-ignore argument.type (a list's key is exactly what the guard refuses)
+        Expression::equals(['a' => 1, 1 => 'b']);
+    }
 }

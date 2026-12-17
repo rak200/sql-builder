@@ -18,11 +18,9 @@ dialects' answers.
 
 ### Safe by default
 
-1. **`whereEquals()`** (#83). A criteria map from a request whose values always bind, where a
-   plain string operand is a column reference.
-2. **`Expr::sql()`** (#76). A raw fragment that takes values, so that a function the factories
+1. **`Expr::sql()`** (#76). A raw fragment that takes values, so that a function the factories
    lack does not force interpolation.
-3. **Static-analysis guard rails** (#85). After #76, so that its template is marked
+2. **Static-analysis guard rails** (#85). After #76, so that its template is marked
    `literal-string` along with every other raw-SQL input.
 
 ### Composing queries

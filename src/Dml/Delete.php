@@ -93,6 +93,24 @@ final class Delete implements ExpressionInterface
         return $this;
     }
 
+    /**
+     * Add a `WHERE` predicate that matches each column of a map with its value, AND-composing with
+     * prior calls, as {@see Expression::equals()} builds it: every value binds under `prepare()`, a
+     * list becomes `IN` and `null` becomes `IS NULL`.
+     *
+     * @param array<string, mixed> $criteria each column's name, and the value it must equal
+     *
+     * @throws InvalidArgumentException when the map is empty, which would remove every row
+     */
+    public function whereEquals(array $criteria): static
+    {
+        if ($criteria === []) {
+            throw new InvalidArgumentException('whereEquals() takes at least one column on a DELETE, which would otherwise remove every row.');
+        }
+
+        return $this->where(Expression::equals($criteria));
+    }
+
     /** Alias of {@see where()}. */
     public function andWhere(ExpressionInterface $condition): static
     {

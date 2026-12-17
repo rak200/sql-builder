@@ -152,9 +152,18 @@ Select::create()
     ->andWhere(Expr::eq('role', 'admin'))
     ->orWhere(Expr::like('email', '%@example.com'));
 // ... WHERE (((`active` = 1) AND (`role` = 'admin')) OR (`email` LIKE '%@example.com'))
+
+// Match each column of a map with its value, every value bound:
+Select::create()
+    ->from('users')
+    ->whereEquals(['status' => 'open', 'role' => ['admin', 'editor'], 'deleted_at' => null]);
+// sql: ... WHERE (((`status` = ?) AND (`role` IN (?, ?))) AND (`deleted_at` IS NULL))
+// parameters: ['open', 'admin', 'editor']
 ```
 
 `andWhere()` is an alias for `where()`; both AND-compose. `orWhere()` OR-composes. For more control over grouping, build the predicate explicitly with `Expr::and()` / `Expr::or()` and pass it to `where()` once.
+
+`whereEquals()` AND-composes the predicate [`Expr::equals()`](expressions.md#value-predicates) builds: a list becomes `IN`, `null` becomes `IS NULL`, and every value is a value, a string included, where `Expr::binary()` would read a string as a column. An empty map, as a request with no filter gives, adds no condition. The keys are names, so take them from the columns you allow a filter on ([Security](security.md#names)).
 
 [↑ Back to top](#)
 

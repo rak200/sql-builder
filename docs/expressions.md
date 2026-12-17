@@ -136,6 +136,14 @@ Expr::eqColumn('o.user_id', 'u.id');       // sql: (`o`.`user_id` = `u`.`id`) â€
 - **An empty list** renders `(1 = 0)` for `in()`, which matches no row, and `(1 = 1)` for `notIn()`, which matches every row. MariaDB and PostgreSQL reject `IN ()`; only SQLite parses it.
 - **An array is a list only on the right of `IN` and `NOT IN`.** Anywhere else it is refused, bound or inline, since no placeholder can carry one.
 
+**`Expr::equals()` matches each column of a map with its value** and joins the predicates with `AND`: a list goes to `in()`, `null` to `isNull()`, and any other value to `eq()`, so every value is a value here too. The keys are names, which a request may not choose ([Security](security.md#names)). An empty map has no predicate to render and is refused; [`whereEquals()`](select.md#where) adds the same predicate to a statement, and reads an empty map as no filter on a SELECT.
+
+```php
+Expr::equals(['status' => 'open', 'role' => ['admin', 'editor'], 'deleted_at' => null]);
+// sql: (((`status` = ?) AND (`role` IN (?, ?))) AND (`deleted_at` IS NULL))
+// parameters: ['open', 'admin', 'editor']
+```
+
 [â†‘ Back to top](#)
 
 ## Searching text
