@@ -132,6 +132,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is a database |
 | `SelectRenderer` | renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and refuses it beside `ORDER BY` |
 | `SequenceRenderer` | writes `NOCACHE` and `NOCYCLE`, and refuses DROP SEQUENCE's `CASCADE` and `RESTRICT` |
+| `SetRenderer` | reads an operand with a `WITH` of its own from a named derived table, as MariaDB parses no `WITH` inside an operand in parentheses |
 | `TableRenderer` | refuses TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | refuses `FROM` and `RETURNING` |

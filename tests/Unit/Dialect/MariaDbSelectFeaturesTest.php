@@ -20,15 +20,18 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JoinRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SelectRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SetRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Set;
 
 /**
  * The SELECT features MariaDB has no form of, or spells its own way.
  *
  * The MariaDB dialects refuse LATERAL and FULL joins, CUBE and GROUPING SETS, render a ROLLUP that
  * is the whole GROUP BY as `WITH ROLLUP`, and emulate NULL placement. What each renders here was
- * executed against MariaDB 11.8 and 13.1 when the behaviour was written (#36).
+ * executed against MariaDB 11.8 and 13.1 when the behaviour was written (#36). They also read a set
+ * operand with a WITH of its own from a derived table, as executed against 10.5, 11.8 and 13.1 (#127).
  *
  * @internal
  */
@@ -36,6 +39,7 @@ use Rak200\SqlBuilder\Dml\Select;
 #[CoversClass(SelectRenderer::class)]
 #[CoversClass(GroupingExpressionRenderer::class)]
 #[CoversClass(OrderRenderer::class)]
+#[CoversClass(SetRenderer::class)]
 #[CoversClass(MariaDbDialect::class)]
 final class MariaDbSelectFeaturesTest extends TestCase
 {
@@ -83,6 +87,39 @@ final class MariaDbSelectFeaturesTest extends TestCase
             'USING' => [$using, $base],
             'NATURAL' => [$natural, $base],
             'USING, on 10.5 and later' => [$using, static fn (): Dialect => new MariaDb105Dialect()],
+        ];
+    }
+
+    /**
+     * MariaDB parses no WITH inside a parenthesized set operand, first or last, so the operand is
+     * read from a derived table, which MariaDB requires to be named. An operand without a WITH keeps
+     * its parentheses, with its ORDER BY and LIMIT inside them.
+     *
+     * @param Closure(): Dialect $dialect
+     */
+    #[DataProvider('mariaDbProvider')]
+    public function testASetOperandWithAWithOfItsOwnIsReadFromADerivedTable(Closure $dialect): void
+    {
+        $dialect = $dialect();
+        $counted = Select::create()->with('c', Select::create()->select(Expression::val(1)->as('n')))->select('n')->from('c');
+        $last = Select::create()->select(Expression::val(2)->as('n'))->orderBy('n')->limit(1);
+        $derived = '(SELECT * FROM (WITH `c` AS (SELECT 1 AS `n`) SELECT `n` FROM `c`) AS `operand`)';
+        $limited = '(SELECT 2 AS `n` ORDER BY `n` ASC LIMIT 1)';
+
+        $this->assertSame($derived . ' UNION ' . $limited, Set::create($counted)->union($last)->toSql($dialect));
+        $this->assertSame($limited . ' UNION ' . $derived, Set::create($last)->union($counted)->toSql($dialect));
+    }
+
+    /**
+     * Both MariaDB dialects.
+     *
+     * @return array<string, array{Closure(): Dialect}>
+     */
+    public static function mariaDbProvider(): array
+    {
+        return [
+            'MariaDbDialect' => [static fn (): Dialect => new MariaDbDialect()],
+            'MariaDb105Dialect' => [static fn (): Dialect => new MariaDb105Dialect()],
         ];
     }
 
