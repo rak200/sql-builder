@@ -157,3 +157,9 @@ expression is the decoding rather than the column.
 **`rak200/collections`** provides the typed `Vector` the builders keep their lists in, and
 **`rak200/utils`** the string helpers the renderers assemble SQL with. `ExpressionInterface` extends
 PHP's own `Stringable`, which is the whole of what an expression has to be.
+
+**`ext-pdo` is suggested, not required.** The builder renders a statement and its values without it,
+and only `PreparedStatement::bindTo()` and `types()` reach PDO, to bind through it: a caller with a
+`PDOStatement` to pass already has the extension. Requiring it would refuse an install that runs its
+statements another way. The dependency checker CI runs is told about `PDO` and `PDOStatement` in
+`composer-require-checker.json`, as the coding standard asks of an extension kept in `suggest`.
