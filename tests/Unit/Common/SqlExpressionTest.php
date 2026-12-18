@@ -67,6 +67,8 @@ final class SqlExpressionTest extends TestCase
     /**
      * Quoted text, a dollar quote and a comment keep their `?`, `??` and `{name}` as text, in both
      * renderings, and the placeholder after each still takes its value.
+     *
+     * @param literal-string $template
      */
     #[DataProvider('texts')]
     public function testQuotedTextAndCommentsAreText(string $template, string $inline): void
@@ -82,7 +84,7 @@ final class SqlExpressionTest extends TestCase
     /**
      * Each kind of text, and the fragment it renders inline with the value `1`.
      *
-     * @return iterable<string, array{string, string}>
+     * @return iterable<string, array{literal-string, string}>
      */
     public static function texts(): iterable
     {
@@ -119,6 +121,7 @@ final class SqlExpressionTest extends TestCase
      * A template whose text could end where the engines disagree, or whose placeholders and values
      * do not match, is refused.
      *
+     * @param literal-string           $template
      * @param array<int|string, mixed> $values
      */
     #[DataProvider('refusals')]
@@ -133,7 +136,7 @@ final class SqlExpressionTest extends TestCase
     /**
      * Each refused template, its values, and the refusal.
      *
-     * @return iterable<string, array{string, array<int|string, mixed>, string}>
+     * @return iterable<string, array{literal-string, array<int|string, mixed>, string}>
      */
     public static function refusals(): iterable
     {

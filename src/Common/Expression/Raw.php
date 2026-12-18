@@ -16,7 +16,8 @@ final class Raw extends Expr
     /**
      * Embed SQL verbatim, without quoting or escaping.
      *
-     * @param string $sql raw SQL string to embed verbatim
+     * @param literal-string $sql raw SQL string to embed verbatim, which the analyser holds to text
+     *                            written in the code
      */
     public function __construct(
         /** The SQL, emitted as written. */

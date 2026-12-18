@@ -93,6 +93,8 @@ final class Window
 
     /**
      * Set the frame clause verbatim (advanced).
+     *
+     * @param literal-string $frame the frame clause, which the analyser holds to text written in the code
      */
     public function frame(string $frame): static
     {
@@ -103,6 +105,8 @@ final class Window
 
     /**
      * `ROWS <spec>` shorthand. Example: `->rows('BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW')`.
+     *
+     * @param literal-string $spec the frame's extent, which the analyser holds to text written in the code
      */
     public function rows(string $spec): static
     {
@@ -113,6 +117,8 @@ final class Window
 
     /**
      * `RANGE <spec>` shorthand.
+     *
+     * @param literal-string $spec the frame's extent, which the analyser holds to text written in the code
      */
     public function range(string $spec): static
     {
@@ -123,6 +129,8 @@ final class Window
 
     /**
      * `GROUPS <spec>` shorthand (PostgreSQL 11+, etc.).
+     *
+     * @param literal-string $spec the frame's extent, which the analyser holds to text written in the code
      */
     public function groups(string $spec): static
     {

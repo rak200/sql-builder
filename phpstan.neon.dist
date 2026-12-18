@@ -2,6 +2,8 @@
 # vendor/rak200/coding-standard-php. What to look at, and where to cache, is ours.
 includes:
     - vendor/rak200/coding-standard-php/phpstan.neon.dist
+    # The rules this package ships for its users, run on its own code first.
+    - extension.neon
 
 parameters:
     paths:

@@ -386,7 +386,7 @@ final class PdoSmokeTest extends TestCase
     {
         $this->pdo->exec('CREATE TABLE `flags` (`id` INTEGER PRIMARY KEY, `value` INTEGER)');
         $this->pdo->exec('INSERT INTO `flags` VALUES (1, NULL), (2, 1), (3, 5)');
-        $ids = fn (Binary $operator, mixed $value): array => $this->column(
+        $ids = fn (Binary $operator, ?bool $value): array => $this->column(
             Select::create()->select('id')->from('flags')->where(Expr::binary('value', $operator, $value))->orderBy('id')
         );
 

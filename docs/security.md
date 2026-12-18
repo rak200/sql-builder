@@ -42,7 +42,9 @@ A function's name is SQL like the rest:
 Expr::func('SLEEP(5) OR LOWER', 'name'); // SLEEP(5) OR LOWER(`name`)
 ```
 
-Every other input is a name, a value, an enum case or an integer.
+Every other input is a name, a value, an enum case or an integer. Each input above takes a
+`literal-string`, so PHPStan reports one built from anything but strings written in the code
+([Static analysis](static-analysis.md#inputs-written-as-sql)).
 
 [↑ Back to top](#)
 
@@ -59,14 +61,17 @@ Select::create()->from('users')->orderBy('name` DESC; --');
 Quoted is not the same as chosen. A name taken from a request still decides which table or column the
 statement reads: an `orderBy()` given a request's sort key sorts by any column it names, a password
 hash included, and the order of the rows tells the caller about the values in it. Map request data to
-the names you allow:
+the names you allow, which `Expr::pick()` does: it takes the request's choice, each choice allowed
+with the name it stands for, and what any other input stands for, and refuses one where nothing
+does. The input only selects; it is never written into the statement.
 
 ```php
 $request = ['sort' => 'joined'];
-$sortable = ['name' => 'name', 'joined' => 'created_at'];
 
-Select::create()->from('users')->orderBy($sortable[$request['sort']] ?? 'id');
+Select::create()->from('users')->orderBy(Expr::pick($request['sort'] ?? null, ['name' => 'name', 'joined' => 'created_at'], 'id'));
 // SELECT * FROM `users` ORDER BY `created_at` ASC
+Expr::pick('password_hash', ['name' => 'name', 'joined' => 'created_at']);
+// InvalidArgumentException: The input is none of the choices allowed: name, joined.
 ```
 
 The keys of `whereEquals()` and `Expr::equals()` are names as well. A request that chooses them can
@@ -84,8 +89,9 @@ Select::create()->from('users')->whereEquals(array_intersect_key($request, $filt
 **A string is a name wherever an expression goes**: in `select()`, `groupBy()` and `orderBy()`, on
 either side of `Expr::binary()`, as an argument of `Expr::func()` or of an aggregate, and in the
 arithmetic helpers. So `Expr::binary('email', Binary::Eq, $input)` compares two columns when
-`$input` names one, and `email` compared with itself matches every row where it is set. The value
-predicates read their second argument as a value, always:
+`$input` names one, and `email` compared with itself matches every row where it is set; a rule the
+package ships for PHPStan reports that call ([Static analysis](static-analysis.md#the-value-side-of-exprbinary)).
+The value predicates read their second argument as a value, always:
 
 ```php
 Expr::binary('email', Binary::Eq, 'email'); // (`email` = `email`)

@@ -19,7 +19,8 @@ For a package overview, see the [top-level README](../README.md).
 11. [Renderers](renderers.md) — the extension API: the `Dialect` contract, every renderer and the accessor that wires it in, the MariaDB, PostgreSQL and SQLite overrides, writing a renderer
 12. [Prepared statements](prepared-statements.md) — `prepare(Dialect)`, `Expr::param()`, one `?` per value on every dialect, and rebinding a key with `bind()`
 13. [PDO cookbook](pdo-cookbook.md) — running what the library renders: one dialect per connection, binding each value with its type, `RETURNING` or `lastInsertId()`, logging
-14. [Security](security.md) — the inputs written as SQL, what is quoted as a name and what is bound as a value, and why inline values are for reading
+14. [Security](security.md) — the inputs written as SQL, what is quoted as a name and what is bound as a value, choosing a name from a list with `Expr::pick()`, and why inline values are for reading
+15. [Static analysis](static-analysis.md) — the inputs typed `literal-string`, the PHPStan rule for the value side of `Expr::binary()`, and enabling it
 
 [↑ Back to top](#)
 

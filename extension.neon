@@ -1,0 +1,11 @@
+# The analyser rules this package ships, for the PHPStan of a project that uses it.
+# phpstan/extension-installer includes this file by itself; without the installer, a
+# project includes it by hand:
+#
+#   includes:
+#       - vendor/rak200/sql-builder/extension.neon
+#
+# A suppression names the rule's identifier and says why:
+# `// @phpstan-ignore sqlBuilder.binaryValueSide (the reason)`.
+rules:
+    - Rak200\SqlBuilder\PHPStan\BinaryValueSideRule

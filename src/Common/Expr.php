@@ -95,7 +95,12 @@ abstract class Expr implements ExpressionInterface
         return Dialect::default()->quoteValue($value);
     }
 
-    /** Create a raw SQL expression. */
+    /**
+     * Create a raw SQL expression, written into the statement as it is.
+     *
+     * @param literal-string $sql the SQL, which the analyser holds to text written in the code, so
+     *                            that request data cannot reach it
+     */
     public static function raw(string $sql): Raw
     {
         return new Raw($sql);
@@ -111,6 +116,9 @@ abstract class Expr implements ExpressionInterface
      * used as it is, and a `Select` becomes a subquery. The template is SQL, written as it is, so it
      * must not hold request data, and {@see Sql} says where a placeholder is read: `??` is a
      * literal question mark, and quoted text or a comment is text.
+     *
+     * @param literal-string $template the SQL, which the analyser holds to text written in the code;
+     *                                 request data goes in the values
      *
      * @throws InvalidArgumentException when a quote or a comment is never closed, quoted text holds
      *                                  a backslash, or the placeholders and the values do not match
@@ -193,7 +201,12 @@ abstract class Expr implements ExpressionInterface
         return new Param($key, $value);
     }
 
-    /** Create a function call expression. */
+    /**
+     * Create a function call expression.
+     *
+     * @param literal-string $name the function's name, written as it is, which the analyser holds
+     *                             to text written in the code
+     */
     public static function func(string $name, mixed ...$arguments): Func
     {
         return new Func($name, ...$arguments);
@@ -431,6 +444,32 @@ abstract class Expr implements ExpressionInterface
         }
 
         return self::and(...$terms);
+    }
+
+    /**
+     * Pick what a request's choice stands for, from the choices allowed: the key a request sends, and
+     * the column or expression it stands for, as in
+     * `->orderBy(Expr::pick($request['sort'] ?? null, ['name' => 'u.name', 'joined' => 'u.created_at'], 'u.id'))`.
+     *
+     * The input only selects, and is never written into the statement. An input that is none of the
+     * keys, or no string or integer at all, gives the default, and is refused where there is none.
+     *
+     * @template T of ExpressionInterface|string
+     *
+     * @param array<array-key, T> $allowed each choice a request may send, and what it stands for
+     * @param null|T              $default what any other input stands for
+     *
+     * @return T
+     *
+     * @throws InvalidArgumentException when the input is none of the keys and there is no default
+     */
+    public static function pick(mixed $input, array $allowed, ExpressionInterface|string|null $default = null): ExpressionInterface|string
+    {
+        if ((is_string($input) || is_int($input)) && array_key_exists($input, $allowed)) {
+            return $allowed[$input];
+        }
+
+        return $default ?? throw new InvalidArgumentException('The input is none of the choices allowed: ' . implode(', ', array_keys($allowed)) . '.');
     }
 
     /** Create a logical AND expression combining multiple conditions. */

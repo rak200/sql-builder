@@ -16,7 +16,8 @@
     "rak200/utils": "^4.4.0"
   },
   "suggest": {
-    "ext-pdo": "To bind a prepared statement's values with their types, through PreparedStatement::bindTo(), and to pick the dialect and version from a connection, through Dialect::fromPdo()"
+    "ext-pdo": "To bind a prepared statement's values with their types, through PreparedStatement::bindTo(), and to pick the dialect and version from a connection, through Dialect::fromPdo()",
+    "phpstan/phpstan": "To report a string on the value side of Expr::binary() that may hold request data, with the rule in extension.neon"
   },
   "repositories": [
     {
@@ -70,6 +71,13 @@
     "coverage": "The coverage floor, from .coverage-floor",
     "scan": "The security scanner, from Layer 2 (semgrep itself is installed outside Composer)",
     "mutation": "The mutation floor; CI narrows it to the changed lines on a pull request"
+  },
+  "extra": {
+    "phpstan": {
+      "includes": [
+        "extension.neon"
+      ]
+    }
   },
   "config": {
     "allow-plugins": {
