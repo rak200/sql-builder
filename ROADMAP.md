@@ -18,9 +18,7 @@ dialects' answers.
 
 ### Composing queries
 
-1. **Rows from associative arrays** (#82). Columns taken from the keys, where positional
-   `values()` depends on their order.
-2. **Debug rendering for logs** (#84). It shows each value as it is bound, now that every value
+1. **Debug rendering for logs** (#84). It shows each value as it is bound, now that every value
    is one PDO binds. The binder records where each value sits in the parameter list but not where
    its placeholder sits in the SQL, which this needs.
 

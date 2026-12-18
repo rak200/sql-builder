@@ -11,6 +11,7 @@ receives exactly as it was given.
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Update;
 ```
 
 ## Contents
@@ -84,6 +85,16 @@ $filterable = ['status' => true, 'role' => true];
 
 Select::create()->from('users')->whereEquals(array_intersect_key($request, $filterable));
 // SELECT * FROM `users` WHERE (`status` = 'open')
+```
+
+The keys of `Insert::rows()` and `Update::setAll()` are names too. There, a request that chooses them writes any column it names, a role or a password hash included, which is mass assignment. Keep the keys you allow there as well:
+
+```php
+$request = ['name' => 'Eve', 'role' => 'admin'];
+$writable = ['name' => true, 'email' => true];
+
+Update::create()->table('users')->setAll(array_intersect_key($request, $writable))->where(Expr::eq('id', 7));
+// UPDATE `users` SET `name` = 'Eve' WHERE (`id` = 7)
 ```
 
 **A string is a name wherever an expression goes**: in `select()`, `groupBy()` and `orderBy()`, on

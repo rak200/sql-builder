@@ -35,6 +35,18 @@ Update::create()
 
 `set()` adds (or replaces) an assignment. Scalars are wrapped in `Expr::val()`; pre-built expressions pass through.
 
+`setAll()` adds one for each entry of a map, which is how keyed data arrives:
+
+```php
+Update::create()
+    ->table('users')
+    ->setAll(['name' => 'New Name', 'email' => 'new@example.com'])
+    ->where(Expr::eq('id', 42));
+// UPDATE `users` SET `name` = 'New Name', `email` = 'new@example.com' WHERE (`id` = 42)
+```
+
+An empty map adds none, and the statement still refuses to render without an assignment. The keys are names, which a request may not choose: a map built from one assigns whatever columns it names, a role included ([Security](security.md#names)).
+
 [↑ Back to top](#)
 
 ## Table alias

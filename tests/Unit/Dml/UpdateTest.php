@@ -317,6 +317,41 @@ final class UpdateTest extends TestCase
         $this->assertStringEndsWith(' WHERE (`id` = 1)', Update::create()->table('t')->set('a', 1)->where(Expression::and(Expression::eq('id', 1), Expression::and()))->toSql(new DefaultDialect()));
     }
 
+    /** Each entry of the map is an assignment, as set() adds one (#82). */
+    public function testSetAllAssignsEachColumnOfAMap(): void
+    {
+        $update = Update::create()->table('users')->set('name', 'old');
+
+        $this->assertSame($update, $update->setAll(['name' => 'n', 'email' => Expression::raw('LOWER(email)')]));
+
+        $prepared = $update->where(Expression::eq('id', 1))->prepare(new PostgresDialect());
+
+        $this->assertSame('UPDATE "users" SET "name" = ?, "email" = LOWER(email) WHERE ("id" = ?)', $prepared->sql);
+        $this->assertSame(['n', 1], $prepared->parameters);
+    }
+
+    /** An empty map adds no assignment, so the statement still refuses to render without one. */
+    public function testSetAllOfAnEmptyMapAssignsNothing(): void
+    {
+        $update = Update::create()->table('users')->setAll([]);
+
+        $this->assertSame([], $update->assignments);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('UPDATE requires at least one SET assignment.');
+
+        $update->toSql(new DefaultDialect());
+    }
+
+    public function testSetAllRefusesAKeyThatIsNotAColumn(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("setAll() takes a map of column to value, and key 0 is not a column's name.");
+
+        // @phpstan-ignore argument.type (a list's key is exactly what the guard refuses)
+        Update::create()->table('users')->setAll(['n']);
+    }
+
     /** A default dialect quoting with double quotes, so a list rendered with any other dialect shows. */
     private static function doubleQuoting(): DefaultDialect
     {

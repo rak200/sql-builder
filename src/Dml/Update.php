@@ -103,6 +103,30 @@ final class Update implements ExpressionInterface
         return $this;
     }
 
+    /**
+     * Add a `column = value` assignment for each entry of a map, as {@see set()} adds one. An empty
+     * map adds none, so the statement still refuses to render without an assignment.
+     *
+     * The keys are names, which a request may not choose: a map built from one assigns whatever
+     * columns it names.
+     *
+     * @param array<string, mixed> $assignments each column, and the value it is set to
+     *
+     * @throws InvalidArgumentException when a key is not a column's name
+     */
+    public function setAll(array $assignments): static
+    {
+        foreach ($assignments as $column => $value) {
+            if (!is_string($column)) {
+                throw new InvalidArgumentException("setAll() takes a map of column to value, and key {$column} is not a column's name.");
+            }
+
+            $this->set($column, $value);
+        }
+
+        return $this;
+    }
+
     /** Append a table to the multi-table `FROM` clause (PostgreSQL). */
     public function from(string $table, ?string $alias = null): static
     {

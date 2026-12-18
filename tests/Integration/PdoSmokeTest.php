@@ -423,6 +423,29 @@ final class PdoSmokeTest extends TestCase
     }
 
     /**
+     * Records keyed by column insert in the list's order, a map updates, and the chunks of an insert
+     * run one after another (#82).
+     */
+    public function testKeyedRowsAndChunksRun(): void
+    {
+        $this->pdo->exec('CREATE TABLE `people` (`id` INTEGER PRIMARY KEY, `name` TEXT NOT NULL, `email` TEXT NOT NULL)');
+
+        $this->pdo->exec(Insert::create()->into('people')->rows([['id' => 1, 'name' => 'a', 'email' => 'a@x'], ['email' => 'b@x', 'id' => 2, 'name' => 'b']])->toSql($this->dialect));
+        $this->pdo->exec(Update::create()->table('people')->setAll(['email' => 'z@x', 'name' => 'z'])->where(Expr::eq('id', 2))->toSql($this->dialect));
+
+        $this->assertSame(['a', 'z'], $this->column(Select::create()->select('name')->from('people')->orderBy('id')));
+        $this->assertSame(['a@x', 'z@x'], $this->column(Select::create()->select('email')->from('people')->orderBy('id')));
+
+        $more = array_map(static fn (int $id): array => ['name' => "n{$id}", 'email' => "{$id}@x", 'id' => $id], range(3, 7));
+        foreach (Insert::create()->into('people')->rows($more)->chunk(2) as $chunk) {
+            $this->pdo->exec($chunk->toSql($this->dialect));
+        }
+
+        $this->assertSame([1, 2, 3, 4, 5, 6, 7], $this->column(Select::create()->select('id')->from('people')->orderBy('id')));
+        $this->assertSame(['n7'], $this->column(Select::create()->select('name')->from('people')->where(Expr::eq('id', 7))));
+    }
+
+    /**
      * A page, the count and the existence test come from one definition, and keyset pages walk the
      * rows in their order, whichever way the columns sort (#71).
      */

@@ -545,6 +545,53 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * Records keyed by column insert in the list's order, a map updates, and chunks run an insert
+     * past the 65,535 placeholders that a statement prepared on the server takes (#82).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testKeyedRowsAndChunksRun(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec('CREATE TEMPORARY TABLE people (id INT PRIMARY KEY, name VARCHAR(20) NOT NULL, email VARCHAR(40) NOT NULL)');
+        $this->pdo->exec('CREATE TEMPORARY TABLE numbers (n INT PRIMARY KEY, m INT NOT NULL)');
+        $run = function (Insert|Update $statement): void {
+            $prepared = $statement->prepare($this->dialect);
+            $this->prepare($prepared)->execute($prepared->parameters);
+        };
+        $column = fn (string $name, string $table, string $order): array => $this->rows(Select::create()->select($name)->from($table)->orderBy($order)->prepare($this->dialect));
+
+        $run(Insert::create()->into('people')->rows([['id' => 1, 'name' => 'a', 'email' => 'a@x'], ['email' => 'b@x', 'id' => 2, 'name' => 'b']]));
+        $run(Update::create()->table('people')->setAll(['email' => 'z@x', 'name' => 'z'])->where(Expr::eq('id', 2)));
+
+        $this->assertSame(['a', 'z'], $column('name', 'people', 'id'));
+        $this->assertSame(['a@x', 'z@x'], $column('email', 'people', 'id'));
+
+        $insert = Insert::create()->into('numbers')->rows((static function (): iterable {
+            for ($n = 1; $n <= 32768; ++$n) {
+                yield ['m' => -$n, 'n' => $n];
+            }
+        })());
+
+        if (!$emulate) {
+            try {
+                $run($insert);
+                $this->fail('One statement prepared on the server bound 65,536 values.');
+            } catch (PDOException $exception) {
+                $this->assertStringContainsString($engine === 'mariadb' ? 'too many placeholders' : 'between 0 and 65535', $exception->getMessage());
+            }
+        }
+
+        foreach ($insert->chunk(16384) as $chunk) {
+            $run($chunk);
+        }
+
+        $this->assertSame([32768], $this->rows(Select::create()->select(Expr::count())->from('numbers')->prepare($this->dialect)));
+        $this->assertSame([-1], $this->rows(Select::create()->select('m')->from('numbers')->where(Expr::eq('n', 1))->prepare($this->dialect)));
+    }
+
+    /**
      * A page, the count and the existence test come from one definition, and keyset pages walk the
      * rows in their order, whichever way the columns sort (#71).
      *
