@@ -80,6 +80,18 @@ Delete::create()
 // InvalidArgumentException: whereEquals() takes at least one column on a DELETE, which would otherwise remove every row.
 ```
 
+A condition that holds for every row is refused as well, in `where()`, `andWhere()` and `orWhere()`
+alike: an [`Expr::and()` of no terms](expressions.md#logical-composition), or an `Expr::or()` that
+one of those settles. A filter list on a write that comes back empty is a mistake to stop, as the
+empty map is:
+
+```php
+Delete::create()
+    ->from('sessions')
+    ->where(Expr::and());
+// InvalidArgumentException: The condition holds for every row, as an Expr::and() of no terms does, and on a DELETE would remove every row.
+```
+
 [↑ Back to top](#)
 
 ## Multi-table DELETE (PostgreSQL USING)

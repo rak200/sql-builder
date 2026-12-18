@@ -6,6 +6,7 @@ namespace Rak200\SqlBuilder\Dml;
 
 use InvalidArgumentException;
 use Rak200\Collections\Vector;
+use Rak200\SqlBuilder\Common\Composable;
 use Rak200\SqlBuilder\Common\Enum\JoinType;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
@@ -30,6 +31,8 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  */
 final class Select implements ExpressionInterface
 {
+    use Composable;
+
     /**
      * Common Table Expressions declared via with()/withRecursive().
      *
@@ -396,10 +399,21 @@ final class Select implements ExpressionInterface
         return $this;
     }
 
-    /** Add a `HAVING` predicate. Successive calls AND-compose. */
+    /**
+     * Add a `HAVING` predicate. Successive calls AND-compose; use {@see orHaving()} to OR-compose
+     * instead.
+     */
     public function having(ExpressionInterface $condition): static
     {
         $this->having = $this->having === null ? $condition : Expression::and($this->having, $condition);
+
+        return $this;
+    }
+
+    /** Add a `HAVING` predicate, OR-composing with the existing condition. */
+    public function orHaving(ExpressionInterface $condition): static
+    {
+        $this->having = $this->having === null ? $condition : Expression::or($this->having, $condition);
 
         return $this;
     }
@@ -442,6 +456,68 @@ final class Select implements ExpressionInterface
             throw new InvalidArgumentException('OFFSET must be zero or greater.');
         }
         $this->offset = $offset;
+
+        return $this;
+    }
+
+    /**
+     * Drop the projections, so that {@see select()} starts the list again. With none, the statement
+     * selects `*`.
+     */
+    public function resetSelect(): static
+    {
+        $this->columns->clear();
+
+        return $this;
+    }
+
+    /** Drop the `WHERE` condition, so that {@see where()} starts it again. */
+    public function resetWhere(): static
+    {
+        $this->where = null;
+
+        return $this;
+    }
+
+    /** Drop the `GROUP BY` expressions, so that {@see groupBy()} starts the list again. */
+    public function resetGroupBy(): static
+    {
+        $this->groupBy->clear();
+
+        return $this;
+    }
+
+    /** Drop the `HAVING` condition, so that {@see having()} starts it again. */
+    public function resetHaving(): static
+    {
+        $this->having = null;
+
+        return $this;
+    }
+
+    /**
+     * Drop the `ORDER BY` entries, so that {@see orderBy()} starts the list again: for a count,
+     * which has nothing to sort, or for the same rows sorted another way.
+     */
+    public function resetOrderBy(): static
+    {
+        $this->orderBy->clear();
+
+        return $this;
+    }
+
+    /** Drop the `LIMIT`. */
+    public function resetLimit(): static
+    {
+        $this->limit = null;
+
+        return $this;
+    }
+
+    /** Drop the `OFFSET`. */
+    public function resetOffset(): static
+    {
+        $this->offset = null;
 
         return $this;
     }

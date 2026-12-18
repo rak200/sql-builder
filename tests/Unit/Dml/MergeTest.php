@@ -260,4 +260,21 @@ final class MergeTest extends TestCase
         // @phpstan-ignore argument.type (an unknown kind is exactly what the arm refuses)
         $renderer->call('renderClause', new MergeClause($kind, true));
     }
+
+    /** An ON that holds for every row is refused, since it would pair every source row with every target row (#74). */
+    public function testAnOnThatHoldsForEveryRowIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The condition holds for every row, as an Expr::and() of no terms does, and as the ON of a MERGE would pair every source row with every target row.');
+
+        Merge::create()->into('t')->using('s')->on(Expr::or(Expr::eq('t.id', Expr::ref('s.id')), Expr::and()));
+    }
+
+    /** An ON that holds for no row is taken (#74). */
+    public function testAnOnThatHoldsForNoRowIsTaken(): void
+    {
+        $merge = Merge::create()->into('t')->using('s')->on(Expr::or())->whenMatchedDelete();
+
+        $this->assertStringContainsString(' ON (1 = 0) ', $merge->toSql(new DefaultDialect()));
+    }
 }

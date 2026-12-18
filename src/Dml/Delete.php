@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Dml;
 
 use InvalidArgumentException;
+use Rak200\SqlBuilder\Common\Composable;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Common\Expression\Truth;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Common\Reference\Table as TableReference;
@@ -27,6 +29,8 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  */
 final class Delete implements ExpressionInterface
 {
+    use Composable;
+
     /**
      * Target table reference.
      */
@@ -85,9 +89,14 @@ final class Delete implements ExpressionInterface
         return $this;
     }
 
-    /** Add a `WHERE` predicate, AND-composing with prior calls. */
+    /**
+     * Add a `WHERE` predicate, AND-composing with prior calls.
+     *
+     * @throws InvalidArgumentException when the condition holds for every row, which would remove every row
+     */
     public function where(ExpressionInterface $condition): static
     {
+        self::refuseEveryRow($condition);
         $this->where = $this->where === null ? $condition : Expression::and($this->where, $condition);
 
         return $this;
@@ -117,9 +126,14 @@ final class Delete implements ExpressionInterface
         return $this->where($condition);
     }
 
-    /** Add a `WHERE` predicate, OR-composing with prior calls. */
+    /**
+     * Add a `WHERE` predicate, OR-composing with prior calls.
+     *
+     * @throws InvalidArgumentException when the condition holds for every row, which would remove every row
+     */
     public function orWhere(ExpressionInterface $condition): static
     {
+        self::refuseEveryRow($condition);
         $this->where = $this->where === null ? $condition : Expression::or($this->where, $condition);
 
         return $this;
@@ -182,6 +196,22 @@ final class Delete implements ExpressionInterface
         $sql = $dialect->withBinder($binder)->renderDelete($this);
 
         return new PreparedStatement($sql, $binder->values(), $binder->positions(), $dialect);
+    }
+
+    /**
+     * Refuse a condition that holds for every row, as an {@see Expression::and()} of no terms does,
+     * or an {@see Expression::or()} that one of those settles: on a DELETE, it would remove every row.
+     *
+     * A filter list on a write that comes back empty is a mistake to stop, as an empty map given to
+     * {@see whereEquals()} is.
+     *
+     * @throws InvalidArgumentException when the condition holds for every row
+     */
+    private static function refuseEveryRow(ExpressionInterface $condition): void
+    {
+        if ($condition instanceof Truth && $condition->holds) {
+            throw new InvalidArgumentException('The condition holds for every row, as an Expr::and() of no terms does, and on a DELETE would remove every row.');
+        }
     }
 
     /**

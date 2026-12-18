@@ -281,6 +281,42 @@ final class UpdateTest extends TestCase
         $this->assertSame('UPDATE "t" SET "a" = 1 FROM "o" ORDER BY "a" ASC RETURNING "id"', Update::create()->table('t')->set('a', 1)->from('o')->orderBy('a')->returning('id')->toSql(self::doubleQuoting()));
     }
 
+    /**
+     * A condition that holds for every row is refused wherever it would reach the WHERE, as an empty
+     * `whereEquals()` map is (#74).
+     */
+    #[DataProvider('everyRow')]
+    public function testAConditionThatHoldsForEveryRowIsRefused(callable $add): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The condition holds for every row, as an Expr::and() of no terms does, and on an UPDATE would change every row.');
+
+        $add(Update::create()->table('t')->set('a', 1));
+    }
+
+    /**
+     * Each way a condition that holds for every row reaches the WHERE.
+     *
+     * @return iterable<string, array{callable(Update): Update}>
+     */
+    public static function everyRow(): iterable
+    {
+        yield 'where()' => [static fn (Update $q): Update => $q->where(Expression::and())];
+
+        yield 'andWhere(), after a condition' => [static fn (Update $q): Update => $q->where(Expression::eq('id', 1))->andWhere(Expression::and())];
+
+        yield 'orWhere(), after a condition' => [static fn (Update $q): Update => $q->where(Expression::eq('id', 1))->orWhere(Expression::and())];
+
+        yield 'an OR that one settles' => [static fn (Update $q): Update => $q->where(Expression::or(Expression::eq('id', 1), Expression::and()))];
+    }
+
+    /** A condition that holds for no row is taken, and an empty AND inside a condition drops out (#74). */
+    public function testAConditionThatHoldsForNoRowIsTaken(): void
+    {
+        $this->assertStringEndsWith(' WHERE (1 = 0)', Update::create()->table('t')->set('a', 1)->where(Expression::or())->toSql(new DefaultDialect()));
+        $this->assertStringEndsWith(' WHERE (`id` = 1)', Update::create()->table('t')->set('a', 1)->where(Expression::and(Expression::eq('id', 1), Expression::and()))->toSql(new DefaultDialect()));
+    }
+
     /** A default dialect quoting with double quotes, so a list rendered with any other dialect shows. */
     private static function doubleQuoting(): DefaultDialect
     {

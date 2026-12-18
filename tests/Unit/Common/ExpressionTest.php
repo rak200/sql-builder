@@ -167,20 +167,6 @@ final class ExpressionTest extends TestCase
         $this->assertSame('((`x` = 1) OR (`y` = 2))', (string) Expression::or($a, $b));
     }
 
-    public function testAndRequiresAtLeastOneExpression(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-
-        Expression::and();
-    }
-
-    public function testOrRequiresAtLeastOneExpression(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-
-        Expression::or();
-    }
-
     public function testExistsWrapsSubquery(): void
     {
         $sub = Select::create()->select('1')->from('users');

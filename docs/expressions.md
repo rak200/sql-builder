@@ -231,6 +231,21 @@ Expr::not($a);           // NOT ((`active` = 1))
 
 `and()` / `or()` are left-associative and accept any number of operands. Anything implementing `ExpressionInterface` works.
 
+With no operands, `and()` is the condition that holds for every row and `or()` the one that holds for none, a `Common\Expression\Truth` rendered `(1 = 1)` or `(1 = 0)`, as an empty `in()` list is. So a list of filters may start empty. Such a condition drops out where it changes nothing, an empty `and()` from an AND and an empty `or()` from an OR, and stands for the whole where it settles it. SQL's own logic agrees, `NULL` included: `x AND TRUE` is `x` and `x OR TRUE` is `TRUE` whatever `x` is.
+
+```php
+$active = Expr::eq('active', 1);
+$adult = Expr::gt('age', 17);
+
+Expr::and();                             // (1 = 1)
+Expr::or();                              // (1 = 0)
+Expr::and(Expr::and(), $active);         // (`active` = 1)
+Expr::or($active, Expr::and());          // (1 = 1)
+Expr::and($active, Expr::or(), $adult);  // (1 = 0)
+```
+
+An [UPDATE](update.md#where-composition) or a [DELETE](delete.md#where-composition) refuses a condition that holds for every row, and a [MERGE](merge.md#validation) refuses one as its `on()`.
+
 `not()` is one case of `Expr::unary()`, which applies any `Unary` operator (`Rak200\SqlBuilder\Common\Enum\Operator\Unary`) to one operand and returns an `Expression\Unary`. The cases are `Not`, `Exists`, `All`, `Any`, `Some`, `Minus`, `Plus`, `BitwiseNot` and `Distinct`. The SQLite dialect refuses `All`, `Any` and `Some`, which SQLite has no form of: compare with a subquery that selects a `MIN()` or a `MAX()` instead.
 
 ```php

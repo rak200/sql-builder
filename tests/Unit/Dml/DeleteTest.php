@@ -218,6 +218,42 @@ final class DeleteTest extends TestCase
         $this->assertSame('DELETE FROM "t" USING "o" ORDER BY "a" ASC RETURNING "id"', Delete::create()->from('t')->using('o')->orderBy('a')->returning('id')->toSql(self::doubleQuoting()));
     }
 
+    /**
+     * A condition that holds for every row is refused wherever it would reach the WHERE, as an empty
+     * `whereEquals()` map is (#74).
+     */
+    #[DataProvider('everyRow')]
+    public function testAConditionThatHoldsForEveryRowIsRefused(callable $add): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The condition holds for every row, as an Expr::and() of no terms does, and on a DELETE would remove every row.');
+
+        $add(Delete::create()->from('t'));
+    }
+
+    /**
+     * Each way a condition that holds for every row reaches the WHERE.
+     *
+     * @return iterable<string, array{callable(Delete): Delete}>
+     */
+    public static function everyRow(): iterable
+    {
+        yield 'where()' => [static fn (Delete $q): Delete => $q->where(Expression::and())];
+
+        yield 'andWhere(), after a condition' => [static fn (Delete $q): Delete => $q->where(Expression::eq('id', 1))->andWhere(Expression::and())];
+
+        yield 'orWhere(), after a condition' => [static fn (Delete $q): Delete => $q->where(Expression::eq('id', 1))->orWhere(Expression::and())];
+
+        yield 'an OR that one settles' => [static fn (Delete $q): Delete => $q->where(Expression::or(Expression::eq('id', 1), Expression::and()))];
+    }
+
+    /** A condition that holds for no row is taken, and an empty AND inside a condition drops out (#74). */
+    public function testAConditionThatHoldsForNoRowIsTaken(): void
+    {
+        $this->assertStringEndsWith(' WHERE (1 = 0)', Delete::create()->from('t')->where(Expression::or())->toSql(new DefaultDialect()));
+        $this->assertStringEndsWith(' WHERE (`id` = 1)', Delete::create()->from('t')->where(Expression::and(Expression::eq('id', 1), Expression::and()))->toSql(new DefaultDialect()));
+    }
+
     /** A default dialect quoting with double quotes, so a list rendered with any other dialect shows. */
     private static function doubleQuoting(): DefaultDialect
     {

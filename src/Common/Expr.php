@@ -22,6 +22,7 @@ use Rak200\SqlBuilder\Common\Expression\Raw;
 use Rak200\SqlBuilder\Common\Expression\Regexp;
 use Rak200\SqlBuilder\Common\Expression\Sql;
 use Rak200\SqlBuilder\Common\Expression\Subquery;
+use Rak200\SqlBuilder\Common\Expression\Truth;
 use Rak200\SqlBuilder\Common\Expression\Unary;
 use Rak200\SqlBuilder\Common\Expression\UuidInput;
 use Rak200\SqlBuilder\Common\Expression\UuidOutput;
@@ -472,16 +473,28 @@ abstract class Expr implements ExpressionInterface
         return $default ?? throw new InvalidArgumentException('The input is none of the choices allowed: ' . implode(', ', array_keys($allowed)) . '.');
     }
 
-    /** Create a logical AND expression combining multiple conditions. */
+    /**
+     * Join conditions with AND, left-associatively.
+     *
+     * With no terms it is the condition that holds for every row, `(1 = 1)`, so that a list of
+     * filters may start empty. That condition changes nothing in an AND, so it drops out of one,
+     * and settles an OR, which it stands for whole; an empty {@see or()} does the reverse.
+     */
     public static function and(ExpressionInterface ...$terms): ExpressionInterface
     {
-        return self::combine(BinaryOp::And, ...$terms);
+        return self::logical(BinaryOp::And, $terms);
     }
 
-    /** Create a logical OR expression combining multiple conditions. */
+    /**
+     * Join conditions with OR, left-associatively.
+     *
+     * With no terms it is the condition that holds for no row, `(1 = 0)`. That condition changes
+     * nothing in an OR, so it drops out of one, and settles an AND, which it stands for whole; an
+     * empty {@see and()} does the reverse.
+     */
     public static function or(ExpressionInterface ...$terms): ExpressionInterface
     {
-        return self::combine(BinaryOp::Or, ...$terms);
+        return self::logical(BinaryOp::Or, $terms);
     }
 
     /** Create an EXISTS expression for subqueries. */
@@ -642,6 +655,32 @@ abstract class Expr implements ExpressionInterface
         }
 
         return $expression;
+    }
+
+    /**
+     * Join conditions with AND or OR, where a condition that holds for every row or for none
+     * either changes nothing or settles the whole.
+     *
+     * Both hold under SQL's three-valued logic: `x AND TRUE` and `x OR FALSE` are `x` whatever `x`
+     * is, `NULL` included, and `x OR TRUE` is `TRUE` and `x AND FALSE` is `FALSE` likewise.
+     *
+     * @param array<ExpressionInterface> $terms
+     */
+    private static function logical(BinaryOp $operator, array $terms): ExpressionInterface
+    {
+        // What an AND of no terms is, and so what drops out of one: TRUE. For an OR, FALSE.
+        $identity = $operator === BinaryOp::And;
+        $kept = [];
+
+        foreach ($terms as $term) {
+            if (!$term instanceof Truth) {
+                $kept[] = $term;
+            } elseif ($term->holds !== $identity) {
+                return $term;
+            }
+        }
+
+        return $kept === [] ? new Truth($identity) : self::combine($operator, ...$kept);
     }
 
     /**

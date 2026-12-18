@@ -18,15 +18,13 @@ dialects' answers.
 
 ### Composing queries
 
-1. **Conditional building** (#74). `when()`, `unless()`, `reset*()`, `orHaving()`, and an empty
-   `Expr::and()` that does not throw.
-2. **A set operation wherever a SELECT is accepted** (#87). A `Set` passed to `from()` is a
+1. **A set operation wherever a SELECT is accepted** (#87). A `Set` passed to `from()` is a
    `TypeError` today.
-3. **Pagination helpers** (#71). After #74, whose `reset*()` drops the ORDER BY and LIMIT that a
-   count must not carry, and #87, so that a count can wrap a set operation.
-4. **Rows from associative arrays** (#82). Columns taken from the keys, where positional
+2. **Pagination helpers** (#71). After #87, so that a count can wrap a set operation. The
+   `reset*()` methods already drop the ORDER BY and LIMIT that a count must not carry.
+3. **Rows from associative arrays** (#82). Columns taken from the keys, where positional
    `values()` depends on their order.
-5. **Debug rendering for logs** (#84). It shows each value as it is bound, now that every value
+4. **Debug rendering for logs** (#84). It shows each value as it is bound, now that every value
    is one PDO binds. The binder records where each value sits in the parameter list but not where
    its placeholder sits in the SQL, which this needs.
 
