@@ -55,7 +55,7 @@ class ViewRenderer implements ComponentRenderer
         );
 
         $sql .= $this->renderColumnList($component);
-        $sql .= ' AS ' . $this->dialect->renderSelect($component->query);
+        $sql .= ' AS ' . $this->dialect->renderExpression($component->query);
         $sql .= $this->renderCheckOption($component);
 
         return $sql;

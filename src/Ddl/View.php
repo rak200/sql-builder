@@ -8,6 +8,7 @@ use Rak200\SqlBuilder\Common\Enum\CheckOption;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Set;
 
 /**
  * DDL View builder.
@@ -49,9 +50,9 @@ class View implements ExpressionInterface
     public private(set) array $columns = [];
 
     /**
-     * The SELECT statement that defines the view.
+     * The SELECT statement, or the set operation, that defines the view.
      */
-    public private(set) ?Select $query = null;
+    public private(set) Select|Set|null $query = null;
 
     /** Whether the view carries `WITH CHECK OPTION`. */
     public private(set) bool $withCheckOption = false;
@@ -133,8 +134,8 @@ class View implements ExpressionInterface
         return $this;
     }
 
-    /** Set the SELECT statement that defines the view body. */
-    public function query(Select $query): static
+    /** Set the SELECT statement, or the set operation, that defines the view body. */
+    public function query(Select|Set $query): static
     {
         $this->query = $query;
 

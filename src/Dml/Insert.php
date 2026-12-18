@@ -51,9 +51,10 @@ final class Insert implements ExpressionInterface
     public private(set) array $rows = [];
 
     /**
-     * Source SELECT for INSERT ... SELECT (mutually exclusive with).
+     * The SELECT, or the set operation, whose rows an `INSERT ... SELECT` inserts; never beside VALUES
+     * rows or DEFAULT VALUES.
      */
-    public private(set) ?Select $select = null;
+    public private(set) Select|Set|null $select = null;
 
     /**
      * Whether the statement inserts one row of every column's default, by {@see defaultValues()}.
@@ -178,11 +179,11 @@ final class Insert implements ExpressionInterface
     }
 
     /**
-     * Set a SELECT statement as the row source (`INSERT INTO ... SELECT ...`).
+     * Set a SELECT statement, or a set operation, as the row source (`INSERT INTO ... SELECT ...`).
      *
      * @throws InvalidArgumentException when the statement already has VALUES rows or DEFAULT VALUES
      */
-    public function select(Select $query): static
+    public function select(Select|Set $query): static
     {
         if ($this->rows !== []) {
             throw new InvalidArgumentException('INSERT cannot mix VALUES and SELECT.');

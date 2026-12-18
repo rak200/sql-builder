@@ -9,7 +9,8 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
 
 /**
- * Renders a {@see SubqueryExpression} as `(SELECT ...)` with optional alias.
+ * Renders a {@see SubqueryExpression} as `(SELECT ...)` with optional alias, a set operation in the
+ * same parentheses.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -21,7 +22,7 @@ class SubqueryExpressionRenderer implements ComponentRenderer
     /** Render a subquery used as an expression. */
     public function render(SubqueryExpression $component): string
     {
-        $sql = '(' . $this->dialect->renderSelect($component->query) . ')';
+        $sql = '(' . $this->dialect->renderExpression($component->query) . ')';
 
         if ($component->alias !== null && $this->dialect->isProjection($component)) {
             $sql .= ' AS ' . $this->dialect->quoteIdentifier($component->alias);

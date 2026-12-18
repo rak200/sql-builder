@@ -18,13 +18,11 @@ dialects' answers.
 
 ### Composing queries
 
-1. **A set operation wherever a SELECT is accepted** (#87). A `Set` passed to `from()` is a
-   `TypeError` today.
-2. **Pagination helpers** (#71). After #87, so that a count can wrap a set operation. The
-   `reset*()` methods already drop the ORDER BY and LIMIT that a count must not carry.
-3. **Rows from associative arrays** (#82). Columns taken from the keys, where positional
+1. **Pagination helpers** (#71). The `reset*()` methods drop the ORDER BY and LIMIT that a count
+   must not carry, and a count can wrap a set operation as it wraps a SELECT.
+2. **Rows from associative arrays** (#82). Columns taken from the keys, where positional
    `values()` depends on their order.
-4. **Debug rendering for logs** (#84). It shows each value as it is bound, now that every value
+3. **Debug rendering for logs** (#84). It shows each value as it is bound, now that every value
    is one PDO binds. The binder records where each value sits in the parameter list but not where
    its placeholder sits in the SQL, which this needs.
 

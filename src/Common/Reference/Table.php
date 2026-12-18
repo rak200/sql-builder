@@ -8,9 +8,11 @@ use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Set;
 
 /**
- * SQL table or subquery reference with optional alias for use in FROM and JOIN clauses.
+ * SQL table or subquery reference with optional alias for use in FROM and JOIN clauses. A subquery is
+ * a SELECT or a set operation.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -19,18 +21,18 @@ final class Table implements ExpressionInterface
     /**
      * Reference a table by name, or a subquery under the alias it must carry.
      *
-     * @param Select|string $source table name or SELECT subquery
-     * @param null|string   $alias  optional alias; required when source is a subquery
+     * @param Select|Set|string $source table name, or a SELECT or a set operation read as a table
+     * @param null|string       $alias  optional alias; required when source is a subquery
      *
      * @throws InvalidArgumentException if a subquery is provided without an alias
      */
     public function __construct(
-        /** The table name, or the SELECT read as a table. */
-        public readonly Select|string $source,
+        /** The table name, or the SELECT or the set operation read as a table. */
+        public readonly Select|Set|string $source,
         /** The alias, required when the source is a subquery. */
         public readonly ?string $alias = null
     ) {
-        if ($source instanceof Select && $alias === null) {
+        if (!is_string($source) && $alias === null) {
             throw new InvalidArgumentException('Subqueries in FROM must have an alias.');
         }
     }

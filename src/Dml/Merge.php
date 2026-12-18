@@ -81,7 +81,7 @@ final class Merge implements ExpressionInterface
     }
 
     /** Set the source, a table or a subquery, optionally under an alias: `USING s`. */
-    public function using(Select|string $source, ?string $alias = null): static
+    public function using(Select|Set|string $source, ?string $alias = null): static
     {
         $this->source = new TableReference($source, $alias);
 

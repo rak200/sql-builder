@@ -76,6 +76,8 @@ Merge::create()
     );
 ```
 
+`using()` takes a set operation as well, under its alias ([A set as a relation](set-operations.md#a-set-as-a-relation)).
+
 [↑ Back to top](#)
 
 ## Branch helpers

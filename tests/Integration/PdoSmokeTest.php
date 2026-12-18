@@ -422,6 +422,32 @@ final class PdoSmokeTest extends TestCase
         $this->assertSame(['e', 'n'], $this->column($query));
     }
 
+    /**
+     * A set operation runs wherever a SELECT does on SQLite, which takes no parenthesized operand:
+     * one that is a set of its own is read from a derived table, and so is the set an upsert reads
+     * its rows from (#87).
+     */
+    public function testASetOperationRunsWhereverASelectDoes(): void
+    {
+        foreach (['a' => '1), (2), (3', 'b' => '3), (4', 'c' => '1), (4', 't' => '1'] as $table => $rows) {
+            $this->pdo->exec("CREATE TABLE `{$table}` (`id` INTEGER PRIMARY KEY)");
+            $this->pdo->exec("INSERT INTO `{$table}` VALUES ({$rows})");
+        }
+        $ids = static fn (string $table): Select => Select::create()->select('id')->from($table);
+        $ab = static fn (): Set => Set::create($ids('a'))->union($ids('b'));
+
+        $this->assertSame([1, 2, 3, 4], $this->column(Select::create()->select('id')->from($ab(), 'u')->orderBy('id')));
+        $this->assertSame([1, 4], $this->column($ids('c')->where(Expr::in('id', $ab()))->orderBy('id')));
+        $this->assertSame([1, 4], $this->column(Set::create($ab())->intersect($ids('c'))->orderBy('id')));
+        $this->assertSame([2], $this->column(Set::create($ids('a'))->except(Set::create($ids('b'))->union($ids('c')))));
+
+        $this->pdo->exec(Insert::create()->into('t')->columns('id')->select($ab())->onConflict('id')->doNothing()->toSql($this->dialect));
+        $this->assertSame([1, 2, 3, 4], $this->column(Select::create()->select('id')->from('t')->orderBy('id')));
+
+        $this->pdo->exec(View::create('v')->query(Set::create($ids('a'))->except($ids('c')))->toSql($this->dialect));
+        $this->assertSame([2, 3], $this->column(Select::create()->select('id')->from('v')->orderBy('id')));
+    }
+
     public function testNullSafeComparisonsExecute(): void
     {
         $this->pdo->exec('CREATE TABLE `flags` (`id` INTEGER PRIMARY KEY, `value` INTEGER)');
