@@ -7,11 +7,20 @@ namespace Rak200\SqlBuilder\Tests\Unit\Prepared;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
+use LogicException;
 use PDO;
 use PDOStatement;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
+use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
+use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Prepared\PreparedStatement;
 use Rak200\SqlBuilder\Tests\Fixtures\Priority;
 use Rak200\SqlBuilder\Tests\Fixtures\Status;
@@ -139,6 +148,118 @@ final class PreparedStatementTest extends TestCase
         $stmt->bindTo($statement)->execute();
 
         $this->assertSame(['a', 'b'], $statement->fetch(PDO::FETCH_NUM));
+    }
+
+    #[DataProvider('debugRenderings')]
+    public function testTheDebugRenderingWritesEachValueAsTheDialectDoes(Dialect $dialect, string $sql): void
+    {
+        $prepared = Select::create()->select('id')->from('notes')
+            ->where(Expr::eq('body', "a\\b 'c' ?"))
+            ->andWhere(Expr::eq('done', true))
+            ->andWhere(Expr::gt('score', 1.5))
+            ->andWhere(Expr::binary('tag', Binary::Eq, Expr::param('tag', null)))
+            ->prepare($dialect)
+        ;
+
+        $this->assertSame($sql, $prepared->toDebugSql());
+    }
+
+    /**
+     * Each value is written as the statement's dialect writes one inline: PostgreSQL and SQLite keep
+     * a backslash as it is, and SQLite writes a boolean as 1 (#84).
+     *
+     * @return iterable<string, array{Dialect, string}>
+     */
+    public static function debugRenderings(): iterable
+    {
+        $where = ' WHERE ((((`body` = \'a\b \'\'c\'\' ?\') AND (`done` = %s)) AND (`score` > 1.5)) AND (`tag` = NULL))';
+
+        yield 'default' => [new DefaultDialect(), 'SELECT `id` FROM `notes`' . sprintf(str_replace('a\b', 'a\\\b', $where), 'TRUE')];
+
+        yield 'MariaDB' => [new MariaDbDialect(), 'SELECT `id` FROM `notes`' . sprintf(str_replace('a\b', 'a\\\b', $where), 'TRUE')];
+
+        yield 'PostgreSQL' => [new PostgresDialect(), str_replace('`', '"', 'SELECT `id` FROM `notes`' . sprintf($where, 'TRUE'))];
+
+        yield 'SQLite' => [new SqliteDialect(), 'SELECT `id` FROM `notes`' . sprintf($where, '1')];
+    }
+
+    /** The values are the current ones, a key rebound included, and an int is written bare. */
+    public function testTheDebugRenderingWritesTheCurrentValues(): void
+    {
+        $prepared = Select::create()->from('t')->where(Expr::eq('id', Expr::param('id', 7)))->orWhere(Expr::eq('parent', Expr::param('id')))->prepare(new DefaultDialect());
+
+        $this->assertSame('SELECT * FROM `t` WHERE ((`id` = 7) OR (`parent` = 7))', $prepared->toDebugSql());
+        $this->assertSame('SELECT * FROM `t` WHERE ((`id` = 9) OR (`parent` = 9))', $prepared->bind('id', 9)->toDebugSql());
+    }
+
+    /** A `??` PDO reads as a literal question mark is written as one, before a placeholder or after. */
+    public function testTheDebugRenderingWritesALiteralQuestionMarkAsOne(): void
+    {
+        $prepared = Select::create()->from('t')->where(Expr::sql('?? ? ?? ?', 1, 2))->prepare(new DefaultDialect());
+
+        $this->assertSame('SELECT * FROM `t` WHERE ?? ? ?? ?', $prepared->sql);
+        $this->assertSame('SELECT * FROM `t` WHERE ? 1 ? 2', $prepared->toDebugSql());
+    }
+
+    /**
+     * A question mark in a name or in a raw fragment is text the statement holds, not a placeholder,
+     * so it stays as it is, and the value goes to the placeholder after it.
+     */
+    public function testTheDebugRenderingLeavesAQuestionMarkThatIsNoPlaceholder(): void
+    {
+        $prepared = Select::create()->select('why?')->from('t')->where(Expr::raw("note <> '?'"))->andWhere(Expr::eq('id', 5))->prepare(new DefaultDialect());
+
+        $this->assertSame("SELECT `why?` FROM `t` WHERE (note <> '?' AND (`id` = ?))", $prepared->sql);
+        $this->assertSame("SELECT `why?` FROM `t` WHERE (note <> '?' AND (`id` = 5))", $prepared->toDebugSql());
+    }
+
+    /** Made directly, a statement takes where its placeholders sit, and its values count by position. */
+    public function testAStatementMadeDirectlyWritesItsValuesWhereItIsTold(): void
+    {
+        $statement = new PreparedStatement('SELECT ?, ??, ?', [3 => 'a', 7 => 'b'], [], null, [7, 14], [10]);
+
+        $this->assertSame("SELECT 'a', ?, 'b'", $statement->toDebugSql());
+        $this->assertSame('{"sql":"SELECT ?, ??, ?","parameters":["a","b"]}', json_encode($statement));
+        $this->assertSame('SELECT 1', new PreparedStatement('SELECT 1')->toDebugSql());
+        $this->assertSame('SELECT ?1', new PreparedStatement('SELECT ???', [1], [], null, [9], [7])->toDebugSql(), 'a placeholder right after an escape');
+    }
+
+    /** An offset the statement was made with that misses its `?` or `??` is refused, not written over. */
+    #[DataProvider('offsetsAmiss')]
+    public function testAnOffsetThatMissesItsTextIsRefused(PreparedStatement $statement, string $message): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage($message);
+
+        $statement->toDebugSql();
+    }
+
+    /** @return iterable<string, array{PreparedStatement, string}> */
+    public static function offsetsAmiss(): iterable
+    {
+        yield 'a placeholder on other text' => [new PreparedStatement('SELECT ?', [1], [], null, [6]), 'The statement records ? at byte 6 of its SQL, which holds no ? of its own there: the offsets it was made with do not match it.'];
+
+        yield 'a placeholder past the end' => [new PreparedStatement('SELECT ?', [1], [], null, [20]), 'The statement records ? at byte 20 of its SQL, which holds no ? of its own there: the offsets it was made with do not match it.'];
+
+        yield 'an escape on other text' => [new PreparedStatement('SELECT ?', [], [], null, [], [6]), 'The statement records ?? at byte 6 of its SQL, which holds no ?? of its own there: the offsets it was made with do not match it.'];
+
+        yield 'a placeholder inside an escape' => [new PreparedStatement('SELECT ???', [1], [], null, [8], [7]), 'The statement records ? at byte 8 of its SQL, which holds no ? of its own there: the offsets it was made with do not match it.'];
+    }
+
+    public function testAStatementThatDoesNotKnowWhereItsPlaceholdersSitCannotWriteItsValues(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('The statement knows where 1 of its 2 placeholders sit, and toDebugSql() writes a value in place of each. prepare() records where they sit, unless its binder writes its own `?`.');
+
+        new PreparedStatement('SELECT ?, ?', [1, 2], [], null, [7])->toDebugSql();
+    }
+
+    /** As JSON, the statement is the SQL and its values apart, as PDO is sent them. */
+    public function testItEncodesAsTheSqlAndItsValuesApart(): void
+    {
+        $prepared = Select::create()->from('t')->where(Expr::eq('name', 'x'))->andWhere(Expr::sql('tags ?? ?', 'php'))->prepare(new PostgresDialect());
+
+        $this->assertSame('{"sql":"SELECT * FROM \"t\" WHERE ((\"name\" = ?) AND tags ?? ?)","parameters":["x","php"]}', json_encode($prepared));
     }
 
     /** A date and time with no microseconds, three hours west of UTC. */

@@ -185,10 +185,9 @@ final class Merge implements ExpressionInterface
     /** Render this statement in bind mode for the given dialect. */
     public function prepare(Dialect $dialect): PreparedStatement
     {
-        $binder = $dialect->newBinder();
-        $sql = $dialect->withBinder($binder)->renderMerge($this);
+        $binder = $dialect->newBinder()->marking();
 
-        return new PreparedStatement($sql, $binder->values(), $binder->positions(), $dialect);
+        return $binder->prepared($dialect->withBinder($binder)->renderMerge($this), $dialect);
     }
 
     /**

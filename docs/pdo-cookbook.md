@@ -183,15 +183,17 @@ What it returns differs by engine:
 
 ## Logging
 
-Log the SQL and its parameters apart, as PDO sent them:
+Log the SQL and its parameters apart, as PDO sent them, which is what the statement encodes to:
 
 ```php
-json_encode(['sql' => $active->sql, 'parameters' => $active->parameters]);
+json_encode($active);
 // {"sql":"SELECT `id`, `name` FROM `users` WHERE (`active` = ?)","parameters":[1]}
 ```
 
 The parameters are request data, and often personal: log them only where such data may be kept. Do
-not log `toSql()` instead. It writes the values into the SQL, which then reads like the statement
-that ran, and is not the statement that ran: the engine received the SQL and the values apart.
+not log `toDebugSql()` or `toSql()` instead. Both write the values into the SQL, which then reads
+like the statement that ran, and is not the statement that ran: the engine received the SQL and the
+values apart. `toDebugSql()` is for reading one statement, or pasting it into a console, as
+[Prepared statements](prepared-statements.md#reading-a-statement--todebugsql) shows.
 
 [↑ Back to top](#)

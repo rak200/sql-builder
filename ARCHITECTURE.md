@@ -93,6 +93,15 @@ appearance is a `?` of its own carrying the key's first value, the statement rec
 landed, and `PreparedStatement::bind()` rebinds them together. [`docs/prepared-statements.md`](docs/prepared-statements.md)
 has the table.
 
+**The statement knows where each placeholder sits, from marks the binder writes while it renders.**
+A search for `?` in the finished SQL cannot tell a placeholder from a question mark inside a quoted
+value, an identifier, a comment or PDO's `??`, and no renderer knows where its piece will land in the
+whole. So under `prepare()` each placeholder and each literal question mark is first written as a
+mark carrying a random part, and once the SQL is finished the binder turns each back into its `?` or
+`??` and records where it sits, which is where `PreparedStatement::toDebugSql()` writes the values.
+A mark out of the order its value was bound in, repeated or missing fails the `prepare()`: a
+renderer moved, copied or dropped a piece, and the values would bind to the wrong placeholders.
+
 ## A builder renders one statement
 
 **A table renders as a single statement, its indexes included.** Inside `CREATE TABLE` and

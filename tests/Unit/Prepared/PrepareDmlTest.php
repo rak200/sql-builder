@@ -407,6 +407,21 @@ final class PrepareDmlTest extends TestCase
         $this->assertSame(['2026-12-16 10:00:00'], $prepare($at, new DefaultDialect())->parameters);
     }
 
+    /**
+     * Every statement knows where its placeholder sits, and writes its value there for a reader, as
+     * the dialect it is prepared for writes one inline (#84).
+     *
+     * @param Closure(DateTimeImmutable, Dialect): PreparedStatement $prepare
+     */
+    #[DataProvider('statements')]
+    public function testEveryStatementWritesItsValueForAReader(Closure $prepare): void
+    {
+        $prepared = $prepare(new DateTimeImmutable('2026-12-16 10:00:00', new DateTimeZone('-03:00')), new Postgres15Dialect());
+
+        $this->assertSame(1, substr_count($prepared->sql, '?'), 'one placeholder, and no other question mark');
+        $this->assertSame(str_replace('?', "'2026-12-16 10:00:00-03:00'", $prepared->sql), $prepared->toDebugSql());
+    }
+
     /** @return iterable<string, array{Closure(DateTimeImmutable, Dialect): PreparedStatement}> */
     public static function statements(): iterable
     {

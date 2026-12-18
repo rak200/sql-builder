@@ -49,6 +49,12 @@ Every renderable component — a statement, a clause, an expression, a DDL objec
 - **`newBinder()` returns the binder `prepare()` fills**: a `Binder`, on every dialect here.
   [Prepared statements](prepared-statements.md) describes the placeholders it emits, and why a
   binder for another engine emits `?` and records where each key landed.
+- **A renderer keeps each piece that holds a placeholder, once, in the order its value was bound.**
+  Under `prepare()`, the binder finds each placeholder again in the finished SQL to record where it
+  sits, and refuses SQL in which one was moved, copied or dropped, with `LogicException`, since its
+  values would bind to the wrong placeholders. A literal question mark is written as
+  `$this->dialect->binder?->questionMark() ?? '?'`, which is the `??` PDO reads as one under
+  `prepare()`, and stays `?` inline.
 
 [↑ Back to top](#)
 

@@ -423,6 +423,42 @@ final class PdoSmokeTest extends TestCase
     }
 
     /**
+     * The debug rendering runs as the prepared statement does: the row it inserts is the row the
+     * bound values find, a backslash, a quote and a question mark in a string included (#84).
+     */
+    public function testTheDebugRenderingRunsAsThePreparedStatementDoes(): void
+    {
+        $this->pdo->exec('CREATE TABLE `notes` (`id` INTEGER PRIMARY KEY, `body` TEXT NOT NULL, `done` INTEGER NOT NULL, `score` REAL NOT NULL, `tag` TEXT)');
+        $body = "a\\b 'c' ?";
+
+        $this->pdo->exec(Insert::create()->into('notes')->rows([['id' => 1, 'body' => $body, 'done' => true, 'score' => 1.5, 'tag' => null]])->prepare($this->dialect)->toDebugSql());
+
+        $select = Select::create()->select('id')->from('notes')
+            ->where(Expr::eq('body', $body))
+            ->andWhere(Expr::eq('done', true))
+            ->andWhere(Expr::eq('score', 1.5))
+            ->andWhere(Expr::isNull('tag'))
+            ->andWhere(Expr::eq('id', Expr::param('id', 1)))
+            ->prepare($this->dialect)
+        ;
+        $bound = function () use ($select): array {
+            $statement = $this->pdo->prepare($select->sql);
+            $this->assertInstanceOf(PDOStatement::class, $statement);
+            $select->bindTo($statement)->execute();
+
+            return $statement->fetchAll(PDO::FETCH_COLUMN);
+        };
+
+        $this->assertSame([1], $bound());
+        $this->assertSame([1], $this->column($select->toDebugSql()));
+
+        $select->bind('id', 2);
+
+        $this->assertSame([], $bound());
+        $this->assertSame([], $this->column($select->toDebugSql()));
+    }
+
+    /**
      * Records keyed by column insert in the list's order, a map updates, and the chunks of an insert
      * run one after another (#82).
      */
