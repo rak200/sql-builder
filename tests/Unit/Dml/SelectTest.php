@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Dml;
 
 use InvalidArgumentException;
+use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -16,6 +17,7 @@ use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
@@ -373,6 +375,155 @@ final class SelectTest extends TestCase
 
         $this->assertSame('SELECT COUNT(*) AS `COUNT` FROM `users` WHERE (`active` = TRUE)', $count->toSql(new DefaultDialect()));
         $this->assertSame('SELECT `id`, `name` FROM `users` WHERE (`active` = TRUE) ORDER BY `name` ASC LIMIT 20 OFFSET 40', $base->toSql(new DefaultDialect()));
+    }
+
+    /** Columns that all sort one way compare as two rows: `>` ascending, `<` descending (#71). */
+    public function testASeekOverColumnsSortedOneWayComparesTwoRows(): void
+    {
+        $this->assertSame(
+            "SELECT * FROM `posts` WHERE ((`created_at`, `id`) > ('2026-01-01', 7)) ORDER BY `created_at` ASC, `id` ASC",
+            (string) Select::create()->from('posts')->orderBy('created_at')->orderBy('id')->seekAfter(['created_at' => '2026-01-01', 'id' => 7])
+        );
+        $this->assertSame(
+            "SELECT * FROM `posts` WHERE ((`created_at`, `id`) < ('2026-01-01', 7)) ORDER BY `created_at` DESC, `id` DESC",
+            (string) Select::create()->from('posts')->orderBy('created_at', SortDirection::DESC)->orderBy('id', SortDirection::DESC)
+                ->seekAfter(['created_at' => '2026-01-01', 'id' => 7])
+        );
+    }
+
+    public function testASeekOverOneColumnComparesIt(): void
+    {
+        $this->assertSame('SELECT * FROM `t` WHERE (`id` > 7) ORDER BY `id` ASC', (string) Select::create()->from('t')->orderBy('id')->seekAfter(['id' => 7]));
+        $this->assertSame(
+            'SELECT * FROM `t` WHERE (`id` < 7) ORDER BY `id` DESC',
+            (string) Select::create()->from('t')->orderBy('id', SortDirection::DESC)->seekAfter(['id' => 7])
+        );
+    }
+
+    /** A row comparison has one direction, so columns sorted both ways compare one by one. */
+    public function testASeekOverColumnsSortedBothWaysComparesThemOneByOne(): void
+    {
+        $this->assertSame(
+            'SELECT * FROM `t` WHERE (((`a` > 1) OR ((`a` = 1) AND (`b` < 2))) OR (((`a` = 1) AND (`b` = 2)) AND (`c` > 3)))'
+            . ' ORDER BY `a` ASC, `b` DESC, `c` ASC',
+            (string) Select::create()->from('t')->orderBy('a')->orderBy('b', SortDirection::DESC)->orderBy('c')->seekAfter(['a' => 1, 'b' => 2, 'c' => 3])
+        );
+        $this->assertSame(
+            'SELECT * FROM `t` WHERE ((`a` < 1) OR ((`a` = 1) AND (`b` > 2))) ORDER BY `a` DESC, `b` ASC',
+            (string) Select::create()->from('t')->orderBy('a', SortDirection::DESC)->orderBy('b')->seekAfter(['a' => 1, 'b' => 2])
+        );
+    }
+
+    /** Every value binds, a parameter stays one to rebind, and the condition joins the WHERE. */
+    public function testASeekBindsItsValuesAndJoinsTheCondition(): void
+    {
+        $prepared = Select::create()->from('t')->where(Expression::eq('published', true))
+            ->orderBy('a')->orderBy('b', SortDirection::DESC)->seekAfter(['a' => 'x', 'b' => Expression::param('b', 5)])
+            ->prepare(new PostgresDialect())
+        ;
+
+        $this->assertSame('SELECT * FROM "t" WHERE (("published" = ?) AND (("a" > ?) OR (("a" = ?) AND ("b" < ?)))) ORDER BY "a" ASC, "b" DESC', $prepared->sql);
+        $this->assertSame([true, 'x', 'x', 5], $prepared->parameters);
+
+        $rows = Select::create()->from('t')->orderBy('a')->orderBy('b')->seekAfter(['a' => 'x', 'b' => 5])->prepare(new PostgresDialect());
+
+        $this->assertSame('SELECT * FROM "t" WHERE (("a", "b") > (?, ?)) ORDER BY "a" ASC, "b" ASC', $rows->sql);
+        $this->assertSame(['x', 5], $rows->parameters);
+    }
+
+    /** A query given as a value is a subquery, in a row as in a comparison of its own. */
+    public function testASeekReadsAQueryAsASubquery(): void
+    {
+        $created = Select::create()->select('created_at')->from('posts')->where(Expression::eq('id', 42));
+        $latest = Set::create(Select::create()->select('id')->from('a'))->union(Select::create()->select('id')->from('b'));
+
+        $this->assertSame(
+            'SELECT * FROM `posts` WHERE ((`created_at`, `id`) > ((SELECT `created_at` FROM `posts` WHERE (`id` = 42)), ((SELECT `id` FROM `a`) UNION (SELECT `id` FROM `b`))))'
+            . ' ORDER BY `created_at` ASC, `id` ASC',
+            (string) Select::create()->from('posts')->orderBy('created_at')->orderBy('id')->seekAfter(['created_at' => $created, 'id' => $latest])
+        );
+        $this->assertSame(
+            'SELECT * FROM `posts` WHERE ((`created_at` > (SELECT `created_at` FROM `posts` WHERE (`id` = 42))) OR ((`created_at` = (SELECT `created_at` FROM `posts` WHERE (`id` = 42))) AND (`id` < 42)))'
+            . ' ORDER BY `created_at` ASC, `id` DESC',
+            (string) Select::create()->from('posts')->orderBy('created_at')->orderBy('id', SortDirection::DESC)->seekAfter(['created_at' => $created, 'id' => 42])
+        );
+    }
+
+    public function testASeekWithNoOrderIsRefused(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('seekAfter() follows the ORDER BY, and the query has none: call orderBy() first.');
+
+        Select::create()->from('t')->seekAfter(['id' => 1]);
+    }
+
+    /**
+     * @param array<mixed> $cursor
+     */
+    #[DataProvider('seeksRefused')]
+    public function testASeekTheOrderCannotFollowIsRefused(Select $query, array $cursor, string $message): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        // @phpstan-ignore argument.type (a cursor keyed by position is what the case refuses)
+        $query->seekAfter($cursor);
+    }
+
+    /**
+     * @return iterable<string, array{Select, array<mixed>, string}>
+     */
+    public static function seeksRefused(): iterable
+    {
+        $ordered = static fn (): Select => Select::create()->from('t')->orderBy('a')->orderBy('id');
+
+        yield 'an order by an expression' => [
+            Select::create()->from('t')->orderBy('a')->orderBy(Expression::func('LOWER', 'name')),
+            ['a' => 1, 'name' => 'x'],
+            'seekAfter() keys the cursor by the columns the ORDER BY sorts on, and it sorts on an expression.',
+        ];
+
+        yield 'an order that places NULLs' => [
+            Select::create()->from('t')->orderBy('a')->orderBy('b', SortDirection::ASC, NullsPlacement::LAST),
+            ['a' => 1, 'b' => 2],
+            'The ORDER BY places the NULLs of b, which seekAfter() cannot follow, as no comparison matches a NULL.',
+        ];
+
+        yield 'the columns in another order' => [
+            $ordered(),
+            ['id' => 1, 'a' => 2],
+            'The cursor is keyed by id, a, and the ORDER BY sorts on a, id: seekAfter() takes a value for each of those columns, keyed by it, in that order.',
+        ];
+
+        yield 'a column missing' => [
+            $ordered(),
+            ['a' => 1],
+            'The cursor is keyed by a, and the ORDER BY sorts on a, id: seekAfter() takes a value for each of those columns, keyed by it, in that order.',
+        ];
+
+        yield 'a column more' => [
+            $ordered(),
+            ['a' => 1, 'id' => 2, 'title' => 'x'],
+            'The cursor is keyed by a, id, title, and the ORDER BY sorts on a, id: seekAfter() takes a value for each of those columns, keyed by it, in that order.',
+        ];
+
+        yield 'no value' => [
+            $ordered(),
+            [],
+            'The cursor is keyed by nothing, and the ORDER BY sorts on a, id: seekAfter() takes a value for each of those columns, keyed by it, in that order.',
+        ];
+
+        yield 'values by position' => [
+            $ordered(),
+            [1, 2],
+            'The cursor is keyed by 0, 1, and the ORDER BY sorts on a, id: seekAfter() takes a value for each of those columns, keyed by it, in that order.',
+        ];
+
+        yield 'a null value' => [
+            $ordered(),
+            ['a' => 1, 'id' => null],
+            'The cursor holds a null for id, which no comparison matches.',
+        ];
     }
 
     /** `orHaving()` OR-composes with the condition before it, and starts one where there is none (#74). */

@@ -423,6 +423,46 @@ final class PdoSmokeTest extends TestCase
     }
 
     /**
+     * A page, the count and the existence test come from one definition, and keyset pages walk the
+     * rows in their order, whichever way the columns sort (#71).
+     */
+    public function testPagesCountsAndSeeksRun(): void
+    {
+        $this->pdo->exec('CREATE TABLE `posts` (`id` INTEGER PRIMARY KEY, `author` INTEGER NOT NULL, `created` INTEGER NOT NULL)');
+        $this->pdo->exec('INSERT INTO `posts` VALUES (1, 1, 10), (2, 1, 20), (3, 2, 20), (4, 2, 30), (5, 3, 30), (6, 3, 30), (7, 1, 40)');
+        $this->pdo->exec('CREATE TABLE `authors` (`id` INTEGER PRIMARY KEY, `name` TEXT NOT NULL)');
+        $this->pdo->exec("INSERT INTO `authors` VALUES (1, 'a'), (2, 'b'), (3, 'c')");
+        $created = [1 => 10, 2 => 20, 3 => 20, 4 => 30, 5 => 30, 6 => 30, 7 => 40];
+        $newest = static fn (): Select => Select::create()->select('id')->from('posts')->orderBy('created', Direction::DESC)->orderBy('id', Direction::DESC);
+
+        $this->assertSame([4, 3, 2], $this->column($newest()->page(2, 3)));
+        $this->assertSame([6], $this->column($newest()->where(Expr::gt('created', 15))->page(2, 3)->toCount()));
+        $this->assertSame([3], $this->column(Select::create()->select('author')->from('posts')->groupBy('author')->toCount()));
+        $this->assertSame([4], $this->column(Select::create()->distinct()->select('created')->from('posts')->toCount()));
+        $this->assertSame([7], $this->column(Select::create()->from('posts')->join('authors', null, Expr::eqColumn('authors.id', 'posts.author'))->toCount()));
+        $this->assertSame([3], $this->column(Set::create(Select::create()->select('author')->from('posts')->where(Expr::eq('created', 30)))
+            ->union(Select::create()->select('id')->from('authors')->where(Expr::eq('name', 'a')))->orderBy('author')->limit(1)->toCount()));
+        $this->assertSame([1], $this->column($newest()->where(Expr::gt('created', 35))->limit(0)->toExists()));
+        $this->assertSame([0], $this->column($newest()->where(Expr::gt('created', 40))->toExists()));
+
+        $walk = function (Select $ordered) use ($created): array {
+            $seen = [];
+            $page = (clone $ordered)->limit(2);
+            while (($ids = $this->column($page)) !== []) {
+                array_push($seen, ...$ids);
+                $last = $ids[array_key_last($ids)];
+                $this->assertIsInt($last);
+                $page = (clone $ordered)->limit(2)->seekAfter(['created' => $created[$last], 'id' => $last]);
+            }
+
+            return $seen;
+        };
+
+        $this->assertSame([7, 6, 5, 4, 3, 2, 1], $walk($newest()));
+        $this->assertSame([1, 3, 2, 6, 5, 4, 7], $walk(Select::create()->select('id')->from('posts')->orderBy('created')->orderBy('id', Direction::DESC)));
+    }
+
+    /**
      * A set operation runs wherever a SELECT does on SQLite, which takes no parenthesized operand:
      * one that is a set of its own is read from a derived table, and so is the set an upsert reads
      * its rows from (#87).

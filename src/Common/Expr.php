@@ -20,6 +20,7 @@ use Rak200\SqlBuilder\Common\Expression\Like;
 use Rak200\SqlBuilder\Common\Expression\Param;
 use Rak200\SqlBuilder\Common\Expression\Raw;
 use Rak200\SqlBuilder\Common\Expression\Regexp;
+use Rak200\SqlBuilder\Common\Expression\Row;
 use Rak200\SqlBuilder\Common\Expression\Sql;
 use Rak200\SqlBuilder\Common\Expression\Subquery;
 use Rak200\SqlBuilder\Common\Expression\Truth;
@@ -212,6 +213,21 @@ abstract class Expr implements ExpressionInterface
     public static function func(string $name, mixed ...$arguments): Func
     {
         return new Func($name, ...$arguments);
+    }
+
+    /**
+     * A row value, `(a, b)`, which compares with another row item by item, in order:
+     * `Expr::gt(Expr::row('created_at', 'id'), Expr::row(Expr::val($createdAt), $id))` is
+     * `((created_at, id) > (?, ?))`.
+     *
+     * Each item is read as a function's argument is: an expression as it is, a string as a column,
+     * and anything else as a value, so a string value goes through {@see val()}.
+     *
+     * @throws InvalidArgumentException when no item is given
+     */
+    public static function row(mixed ...$items): Row
+    {
+        return new Row(...array_map(self::normalize(...), $items));
     }
 
     /** Create a subquery expression. */
