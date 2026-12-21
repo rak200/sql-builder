@@ -151,7 +151,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `OrderRenderer` | emulates `NULLS FIRST` / `NULLS LAST` with `expr IS NULL DESC` / `ASC` |
 | `RegexpExpressionRenderer` | puts the pattern behind `(?-i)`, or `(?i)` to ignore case, so that `REGEXP` does not follow the collation |
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is a database |
-| `SelectRenderer` | renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and refuses it beside `ORDER BY` |
+| `SelectRenderer` | renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and refuses it beside `ORDER BY`; writes a share lock as `LOCK IN SHARE MODE`, and refuses a lock that names its tables, and `SKIP LOCKED` before 10.6 |
 | `SequenceRenderer` | writes `NOCACHE` and `NOCYCLE`, and refuses DROP SEQUENCE's `CASCADE` and `RESTRICT` |
 | `SetRenderer` | reads an operand with a `WITH` of its own from a named derived table, as MariaDB parses no `WITH` inside an operand in parentheses |
 | `TableRenderer` | refuses TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
@@ -182,7 +182,9 @@ overrides `unboundedLimit()`.
 | `MergeRenderer` | refuses MERGE before 15 and its `RETURNING` before 17 |
 | `NextValueExpressionRenderer` | writes `nextval('name')`, as PostgreSQL has no `NEXT VALUE FOR` |
 | `RegexpExpressionRenderer` | spells `Expr::regexp()` as `~`, and as `~*` where it ignores case |
+| `SelectRenderer` | refuses a lock on a query with `GROUP BY`, `HAVING` or `DISTINCT` |
 | `SequenceRenderer` | writes `noCache()` as `CACHE 1`, as PostgreSQL has no `NO CACHE` |
+| `SetRenderer` | refuses an operand that locks its rows |
 | `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for, and a rename beside another operation; translates `MODIFY COLUMN` into `ALTER COLUMN` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` before 15 |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
@@ -210,6 +212,7 @@ overrides `unboundedLimit()`.
 | `NextValueExpressionRenderer` | refuses `nextVal()`, as SQLite has no sequences |
 | `RegexpExpressionRenderer` | refuses a `regexp()` that ignores case, which only the application's `regexp()` function can express |
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is an attached database |
+| `SelectRenderer` | refuses every lock, as SQLite has no row locks |
 | `SequenceRenderer` | refuses every sequence statement |
 | `SetRenderer` | renders each operand bare, and one with a `WITH`, `ORDER BY`, `LIMIT` or `OFFSET` as `SELECT * FROM (…)`; leaves the running result without parentheses before an `INTERSECT`, as SQLite already evaluates a chain left to right |
 | `TableRenderer` | makes the columns of a primary key `NOT NULL` and moves a one-column key onto its auto-increment column; renders TRUNCATE as `DELETE FROM`; refuses an index inside CREATE or ALTER TABLE, more than one ALTER operation, `MODIFY COLUMN`, `ADD` and `DROP CONSTRAINT`, an added primary key, a new name with a schema, TRUNCATE's `RESTART IDENTITY`, and `CASCADE` and `RESTRICT` on DROP and TRUNCATE |
@@ -218,8 +221,9 @@ overrides `unboundedLimit()`.
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT` |
 | `ViewRenderer` | refuses `orReplace()`, `WITH CHECK OPTION`, and DROP VIEW's `CASCADE` and `RESTRICT` |
 
-`SqliteDialect` also overrides `quoteValue()` and `columnType()`. Four default renderers keep each
-step it changes in a protected method of its own: `SetRenderer::renderOperand()`,
+`SqliteDialect` also overrides `quoteValue()` and `columnType()`. Five default renderers keep each
+step it changes in a protected method of its own: `SelectRenderer::renderLock()`, which MariaDB's
+and PostgreSQL's override too, beside `renderLockStrength()`, `SetRenderer::renderOperand()`,
 `renderSetOperand()` and `renderRunningResult()`, `InsertRenderer::renderSource()`, `ColumnRenderer::renderDefault()`, and
 `IndexRenderer::renderName()` and `renderTable()`.
 

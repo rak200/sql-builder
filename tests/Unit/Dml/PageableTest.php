@@ -174,6 +174,19 @@ final class PageableTest extends TestCase
         $this->assertSame('SELECT `id` FROM `posts` WHERE (`published` = TRUE) ORDER BY `id` ASC LIMIT 10 OFFSET 80', (string) $query);
     }
 
+    /**
+     * Counting and checking for rows read them without the lock, as without the order and the page:
+     * neither result is a row to update (#69).
+     */
+    public function testCountingAndCheckingLeaveTheLockOut(): void
+    {
+        $query = Select::create()->from('jobs')->where(Expression::isNull('taken_at'))->forUpdate()->skipLocked();
+
+        $this->assertSame('SELECT COUNT(*) AS `COUNT` FROM (SELECT 1 FROM `jobs` WHERE (`taken_at` IS NULL)) AS `counted`', (string) $query->toCount());
+        $this->assertSame('SELECT EXISTS (SELECT 1 FROM `jobs` WHERE (`taken_at` IS NULL)) AS `EXISTS`', (string) $query->toExists());
+        $this->assertSame('SELECT * FROM `jobs` WHERE (`taken_at` IS NULL) FOR UPDATE SKIP LOCKED', (string) $query);
+    }
+
     /** Two queries combined, ordered by their one column. */
     private static function set(): Set
     {

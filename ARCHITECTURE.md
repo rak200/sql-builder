@@ -73,6 +73,11 @@ closest dialect rather than refusing a DSN it does not recognise. `SqliteDialect
 its version: it renders for SQLite 3.39 and later, and an older SQLite rejects what it lacks with an
 error of its own rather than running something else.
 
+**A refusal reads what the builder holds, and the engine reports the rest.** PostgreSQL rejects a
+lock on a query with GROUP BY or DISTINCT, which its dialect refuses, and beside an aggregate, which
+it does not: an aggregate is a function, and nothing in a function's name says whether it aggregates.
+A partial check would read as complete, so the documentation names what PostgreSQL reports itself.
+
 **What a version brought is refused below it, never rewritten.** MariaDB's multi-table DELETE takes
 an alias in every version measured, but through 10.11 it fails once a subquery reads the same
 table, the one statement that needs the alias, so the rewrite would trade a refusal at render time

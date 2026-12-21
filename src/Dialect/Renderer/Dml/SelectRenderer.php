@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\Renderer\Dml;
 
+use Rak200\SqlBuilder\Common\Enum\Lock\Strength;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
@@ -33,6 +34,7 @@ class SelectRenderer implements ComponentRenderer
         $sql .= $this->renderHaving($component);
         $sql .= $this->renderOrderBy($component);
         $sql .= $this->renderLimitOffset($component);
+        $sql .= $this->renderLock($component);
 
         return trim($sql);
     }
@@ -124,6 +126,31 @@ class SelectRenderer implements ComponentRenderer
 
         return Str::wrap((string) $limit, ' LIMIT ')
              . Str::wrap((string) $component->offset, ' OFFSET ');
+    }
+
+    /**
+     * Render the locking clause: its strength, the tables after `OF`, then `NOWAIT` or
+     * `SKIP LOCKED`. It goes after LIMIT and OFFSET, the one place MariaDB takes it, and a place
+     * PostgreSQL takes it too.
+     */
+    protected function renderLock(Select $component): string
+    {
+        $lock = $component->lock;
+        if ($lock === null) {
+            return '';
+        }
+
+        $tables = array_map($this->dialect->quoteIdentifier(...), $lock->tables);
+
+        return ' ' . $this->renderLockStrength($lock->strength)
+            . Str::wrap(implode(', ', $tables), ' OF ')
+            . Str::wrap($lock->wait->value, ' ');
+    }
+
+    /** The keywords of a lock's strength: `FOR UPDATE` or `FOR SHARE`. */
+    protected function renderLockStrength(Strength $strength): string
+    {
+        return $strength->value;
     }
 
     /**

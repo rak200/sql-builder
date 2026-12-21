@@ -12,8 +12,9 @@ use Rak200\SqlBuilder\Common\Expr;
  * any, all from one definition. {@see Select} and {@see Set} take it.
  *
  * The count and the test read a copy of the statement without its `ORDER BY`, `LIMIT` and
- * `OFFSET`, which divide the result into pages, so they see the rows every page together holds.
- * Each is a statement of its own, made when it is asked for, and later changes to the statement
+ * `OFFSET`, which divide the result into pages, so they see the rows every page together holds. A
+ * query's lock is left out of the copy too, as neither result is a row to update. Each is a
+ * statement of its own, made when it is asked for, and later changes to the statement
  * leave it alone.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
@@ -76,6 +77,6 @@ trait Pageable
     /** Set the `OFFSET`. */
     abstract public function offset(int $offset): static;
 
-    /** A copy of the statement without its `ORDER BY`, `LIMIT` and `OFFSET`. */
+    /** A copy of the statement without its `ORDER BY`, `LIMIT`, `OFFSET` and lock. */
     abstract private function unpaged(): Select|Set;
 }

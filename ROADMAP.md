@@ -18,16 +18,14 @@ dialects' answers.
 
 ### Engine coverage
 
-1. **Row locking** (#69). `SKIP LOCKED` needs MariaDB 10.6, which 10.4 and 10.5 reject, so the
-   MariaDB dialect gates it on its version. `toCount()` and `toExists()` copy the query, so they
-   leave a lock out as they leave out the ORDER BY, LIMIT and OFFSET.
-2. **EXCEPT ALL and INTERSECT ALL** (#88). MariaDB 10.5 runs both, so no version gate is needed;
+1. **EXCEPT ALL and INTERSECT ALL** (#88). MariaDB 10.5 runs both, so no version gate is needed;
    SQLite rejects both, and its dialect refuses them.
-3. **DISTINCT ON** (#89). The first row per group on PostgreSQL; the other dialects refuse it.
-4. **Portable functions** (#79). Each of them needs a per-engine `Expr::raw()` today.
-5. **Multi-table UPDATE and DELETE on MariaDB** (#80). The MariaDB dialects refuse `from()` and
+2. **DISTINCT ON** (#89). The first row per group on PostgreSQL; the other dialects refuse it.
+   PostgreSQL rejects a lock beside it, as beside DISTINCT, so its dialect refuses the pair too.
+3. **Portable functions** (#79). Each of them needs a per-engine `Expr::raw()` today.
+4. **Multi-table UPDATE and DELETE on MariaDB** (#80). The MariaDB dialects refuse `from()` and
    `using()`, and point at a JOIN form that no builder can express.
-6. **JSON access** (#81). Last of the stage, as its largest.
+5. **JSON access** (#81). Last of the stage, as its largest.
 
 ### DDL
 
