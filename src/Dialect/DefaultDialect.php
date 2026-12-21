@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect;
 
+use BackedEnum;
+use DateTimeInterface;
 use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Expression\Binary as BinaryExpression;
 use Rak200\SqlBuilder\Common\Expression\CaseWhen as CaseExpression;
@@ -156,6 +158,10 @@ class DefaultDialect extends Dialect
      *
      * A float keeps a decimal point or an exponent, so no engine reads it as an integer, and as many
      * digits as it takes to read back as the same double. INF and NAN have no literal, and are refused.
+     * A backed enum is quoted as its value, a date and time as the text {@see dateTimeLiteral()}
+     * writes, and a Stringable as its string, in that order, so that a date class with a string of
+     * its own is still written as a date. Each is quoted by calling this method again, so that a
+     * dialect that overrides only the quoting of a string quotes all of them its own way.
      */
     public function quoteValue(mixed $value): string
     {
@@ -164,10 +170,13 @@ class DefaultDialect extends Dialect
             is_int($value) => (string) $value,
             is_float($value) => self::quoteFloat($value),
             is_bool($value) => $value ? 'TRUE' : 'FALSE',
-            is_string($value), $value instanceof Stringable => "'" . str_replace(
+            $value instanceof BackedEnum => $this->quoteValue($value->value),
+            $value instanceof DateTimeInterface => $this->quoteValue($this->dateTimeLiteral($value)),
+            $value instanceof Stringable => $this->quoteValue((string) $value),
+            is_string($value) => "'" . str_replace(
                 ['\\', "'"],
                 ['\\\\', "''"],
-                mb_convert_encoding((string) $value, 'UTF-8', 'UTF-8')
+                mb_convert_encoding($value, 'UTF-8', 'UTF-8')
             ) . "'",
             default => throw new InvalidArgumentException(
                 'Cannot quote a value of type ' . get_debug_type($value) . '.'

@@ -7,7 +7,9 @@ use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Prepared\PreparedStatement;
 ```
 
 When user input flows into value positions, **always** use prepared statements rather than inlining values. The library produces SQL with placeholders and a parallel parameter array; you hand both to PDO (or any driver that accepts the same shape).
@@ -17,6 +19,7 @@ When user input flows into value positions, **always** use prepared statements r
 ## Contents
 
 - [API](#api)
+- [What a placeholder carries](#what-a-placeholder-carries)
 - [Inline values become anonymous placeholders](#inline-values-become-anonymous-placeholders)
 - [Explicit parameters with `Expr::param()`](#explicit-parameters-with-exprparam)
 - [Placeholder shapes by dialect](#placeholder-shapes-by-dialect)
@@ -36,10 +39,48 @@ Every DML builder and every expression has a `prepare(Dialect $dialect)` method 
 - `public private(set) array $parameters`: one value per `?`, in order.
 - `public readonly array $positions`: each key, with the positions of its placeholders.
 - `public function bind(int|string $key, mixed $value): static`: sets a key's value in every position it holds.
+- `public function types(): array`: the PDO type of each value, in order.
+- `public function bindTo(PDOStatement $statement): PDOStatement`: binds each value to a PDO statement with its type, and returns the statement.
 
-`prepare()` builds it with `__construct(string $sql, array $parameters = [], array $positions = [])`, from the three properties above.
+`prepare()` builds it with `__construct(string $sql, array $parameters = [], array $positions = [], ?Dialect $dialect = null)`, from the three properties above and the dialect it prepared for.
 
-`$parameters` goes straight to `PDOStatement::execute()`. It is read-only from outside: a key can stand in several placeholders, and `bind()` changes all of them at once, where assigning one entry would leave the others behind.
+Run it with `bindTo()` and `execute()` with no arguments. `execute($parameters)` sends every value as a string, and some values do not survive that: `false` arrives as `''`, which PostgreSQL rejects for a `BOOLEAN`, and MariaDB in its default strict mode for an `INT`. [Wiring into PDO](#wiring-into-pdo) shows both.
+
+`$parameters` is read-only from outside: a key can stand in several placeholders, and `bind()` changes all of them at once, where assigning one entry would leave the others behind.
+
+[↑ Back to top](#)
+
+## What a placeholder carries
+
+Every value in `$parameters` is one PDO binds: null, a bool, an int, a float or a string. The dialect the statement is prepared for converts any other value, under `prepare()` and in `bind()`, as it does inline:
+
+- a backed enum becomes its value;
+- a date and time becomes the text the dialect writes for it, `Dialect::dateTimeLiteral()`, even when its class has a string of its own;
+- a `Stringable` becomes its string.
+
+```php
+$at = new DateTimeImmutable('2026-12-16 10:00:00', new DateTimeZone('-03:00'));
+
+Insert::create()->into('events')->columns('at')->values($at)->prepare(new DefaultDialect())->parameters;
+// ['2026-12-16 10:00:00']
+Insert::create()->into('events')->columns('at')->values($at)->prepare(new PostgresDialect())->parameters;
+// ['2026-12-16 10:00:00-03:00']
+```
+
+A date and time is written in its own time zone, with its microseconds when it has any. PostgreSQL also receives its offset, which a `TIMESTAMPTZ` column needs to store the instant the value names, and which a `TIMESTAMP` column ignores. MariaDB rejects an offset, and reads the time in the session's time zone; SQLite keeps the text. A `DATE` column keeps the date, and a column without fractional seconds drops them: MariaDB truncates them, PostgreSQL rounds.
+
+Any other value is refused with `InvalidArgumentException` while the statement is prepared, rather than when PDO fails to bind it: an array, a pure enum, an object of any other kind.
+
+```php
+new PreparedStatement('SELECT ?', [new ArrayObject()]); // InvalidArgumentException: Cannot bind a value of type ArrayObject.
+```
+
+`types()` gives each value's PDO type: `PDO::PARAM_INT` for an int, `PDO::PARAM_BOOL` for a bool, `PDO::PARAM_NULL` for null, and `PDO::PARAM_STR` for a string and for a float, which PDO has no type of its own for.
+
+```php
+new PreparedStatement('SELECT ?, ?, ?, ?', [7, false, null, 'x'])->types();
+// [1, 5, 0, 2] — PDO::PARAM_INT, PDO::PARAM_BOOL, PDO::PARAM_NULL, PDO::PARAM_STR
+```
 
 [↑ Back to top](#)
 
@@ -142,22 +183,27 @@ $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY)');
 
 $stmt = $pdo->prepare($prepared->sql);
 
-$stmt->execute($prepared->bind('id', 42)->parameters);
+$prepared->bind('id', 42)->bindTo($stmt)->execute();
 
 // The same statement, run again
-$stmt->execute($prepared->bind('id', 43)->parameters);
+$prepared->bind('id', 43)->bindTo($stmt)->execute();
 ```
 
 `bind()` refuses a key that no placeholder carries, with `InvalidArgumentException`, so a typo fails where it is made rather than as a NULL at execution.
 
-**On SQLite, a number passed to `execute()` arrives as text**, because `execute()` binds every value as a string. SQLite converts it back only to compare it with a column of a numeric type. Against anything else, such as `COUNT(*)`, `LENGTH(name)`, `COALESCE(a, 0)` or `a + 0`, it compares a number with a string, which it orders before every string: `HAVING COUNT(*) > ?` matches no row whatever the value, without an error. `false` arrives as `''`, which matches no `0`, even in a numeric column. Bind such a value with its type instead, through `PDOStatement::bindValue()` with `PDO::PARAM_INT` or `PDO::PARAM_BOOL`.
+`bindTo()` binds each value with `PDOStatement::bindValue()` and its type from `types()`, under native and emulated prepares alike. `execute($prepared->parameters)` sends every value as a string instead, and the engine converts it back where it can:
+
+- **`false` arrives as `''`.** PostgreSQL rejects it for a `BOOLEAN`, MariaDB in its default strict mode rejects it for an `INT`, and SQLite stores the empty string.
+- **On SQLite, a number arrives as text.** SQLite converts it back only to compare it with a column of a numeric type. Against anything else, such as `COUNT(*)`, `LENGTH(name)`, `COALESCE(a, 0)` or `a + 0`, it compares a number with a string, which it orders before every string: `HAVING COUNT(*) > ?` matches no row whatever the value, without an error.
+
+A float has no PDO type of its own, so it arrives as a string either way.
 
 [↑ Back to top](#)
 
 ## Edge cases
 
 - **Outside `prepare()`**: rendering a builder containing `Expr::param()` via `__toString()` or `toSql()` (no binder attached) throws `LogicException`. The placeholder cannot be rendered without a binder.
-- **Arrays**: no placeholder carries a list, so an array is refused as one value, under `prepare()` as inline, and `PreparedStatement::bind()` refuses one too. On the right of `IN` and `NOT IN` an array is a list instead, one placeholder per item: `Expr::in('id', [1, 2])` renders `` (`id` IN (?, ?)) ``, and an empty list renders `(1 = 0)`, or `(1 = 1)` for `NOT IN`.
+- **Arrays**: no placeholder carries a list, so an array is refused as one value, under `prepare()` as inline, and `PreparedStatement::bind()` refuses one too, as it refuses any [value PDO cannot bind](#what-a-placeholder-carries). On the right of `IN` and `NOT IN` an array is a list instead, one placeholder per item: `Expr::in('id', [1, 2])` renders `` (`id` IN (?, ?)) ``, and an empty list renders `(1 = 0)`, or `(1 = 1)` for `NOT IN`.
 - **`IS NULL`, `IS TRUE`, `IS FALSE`** keep their keywords under `prepare()`: `Expr::binary('a', Binary::Is, null)` and `Expr::isNull('a')` render `` (`a` IS NULL) ``, never `IS ?`, which MariaDB and PostgreSQL reject.
 - **`Expr::raw()`** never becomes a placeholder — it's the explicit "I know what I'm doing, pass this through" escape hatch. Don't put user input there.
 - **`LIMIT` / `OFFSET`**: these are inlined integers even in bind mode (most drivers can't bind LIMIT placeholders portably). Pass `Expr::param()` to `limit()` is not supported — the builder requires `int`.

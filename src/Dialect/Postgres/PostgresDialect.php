@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\Postgres;
 
+use DateTimeInterface;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
@@ -34,7 +35,6 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer as DefaultInsertRender
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer as DefaultMergeRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
-use Stringable;
 
 /**
  * PostgreSQL dialect.
@@ -72,11 +72,22 @@ class PostgresDialect extends DefaultDialect
     /** Quote a string escaping only the single quote, as a standard Postgres string does, and any other value as the default dialect does. */
     public function quoteValue(mixed $value): string
     {
-        if (is_string($value) || $value instanceof Stringable) {
-            return "'" . str_replace("'", "''", mb_convert_encoding((string) $value, 'UTF-8', 'UTF-8')) . "'";
+        if (is_string($value)) {
+            return "'" . str_replace("'", "''", mb_convert_encoding($value, 'UTF-8', 'UTF-8')) . "'";
         }
 
         return parent::quoteValue($value);
+    }
+
+    /**
+     * The default text, then the value's UTC offset: a `TIMESTAMPTZ` column needs it to store the
+     * instant the value names, and a `TIMESTAMP` column, which keeps no time zone, ignores it.
+     *
+     * @param DateTimeInterface $value the date and time to write
+     */
+    public function dateTimeLiteral(DateTimeInterface $value): string
+    {
+        return parent::dateTimeLiteral($value) . $value->format('P');
     }
 
     /** None: PostgreSQL takes an OFFSET alone, and rejects both `-1` and the largest unsigned BIGINT. */

@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Prepared;
 
+use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Enum\Operator\Math as ArithmeticOperator;
@@ -14,11 +18,14 @@ use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\Param;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ParameterExpressionRenderer;
 use Rak200\SqlBuilder\Dml\Delete;
 use Rak200\SqlBuilder\Dml\Insert;
+use Rak200\SqlBuilder\Dml\Merge;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Set;
 use Rak200\SqlBuilder\Dml\Update;
 use Rak200\SqlBuilder\Prepared\Binder;
 use Rak200\SqlBuilder\Prepared\PreparedStatement;
@@ -35,6 +42,9 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
 #[CoversClass(Insert::class)]
 #[CoversClass(Update::class)]
 #[CoversClass(Delete::class)]
+#[CoversClass(Merge::class)]
+#[CoversClass(Set::class)]
+#[CoversClass(Expr::class)]
 #[CoversClass(PostgresDialect::class)]
 final class PrepareDmlTest extends TestCase
 {
@@ -385,5 +395,33 @@ final class PrepareDmlTest extends TestCase
         $this->expectExceptionMessage('ParameterExpression can only be rendered through prepare(); use Expression::val() or inline scalars for __toString().');
 
         (string) Expr::param('id');
+    }
+
+    /** @param Closure(DateTimeImmutable, Dialect): PreparedStatement $prepare */
+    #[DataProvider('statements')]
+    public function testEveryStatementConvertsItsValuesWithTheDialectItIsPreparedFor(Closure $prepare): void
+    {
+        $at = new DateTimeImmutable('2026-12-16 10:00:00', new DateTimeZone('-03:00'));
+
+        $this->assertSame(['2026-12-16 10:00:00-03:00'], $prepare($at, new Postgres15Dialect())->parameters);
+        $this->assertSame(['2026-12-16 10:00:00'], $prepare($at, new DefaultDialect())->parameters);
+    }
+
+    /** @return iterable<string, array{Closure(DateTimeImmutable, Dialect): PreparedStatement}> */
+    public static function statements(): iterable
+    {
+        yield 'SELECT' => [static fn (DateTimeImmutable $at, Dialect $dialect): PreparedStatement => Select::create()->from('t')->where(Expr::eq('at', $at))->prepare($dialect)];
+
+        yield 'INSERT' => [static fn (DateTimeImmutable $at, Dialect $dialect): PreparedStatement => Insert::create()->into('t')->columns('at')->values($at)->prepare($dialect)];
+
+        yield 'UPDATE' => [static fn (DateTimeImmutable $at, Dialect $dialect): PreparedStatement => Update::create()->table('t')->set('at', $at)->prepare($dialect)];
+
+        yield 'DELETE' => [static fn (DateTimeImmutable $at, Dialect $dialect): PreparedStatement => Delete::create()->from('t')->where(Expr::eq('at', $at))->prepare($dialect)];
+
+        yield 'MERGE' => [static fn (DateTimeImmutable $at, Dialect $dialect): PreparedStatement => Merge::create()->into('t')->using('s')->on(Expr::eqColumn('t.id', 's.id'))->whenMatchedUpdate(['at' => $at])->prepare($dialect)];
+
+        yield 'a set operation' => [static fn (DateTimeImmutable $at, Dialect $dialect): PreparedStatement => Set::create(Select::create()->from('t')->where(Expr::eq('at', $at)))->union(Select::create()->from('u'))->prepare($dialect)];
+
+        yield 'an expression' => [static fn (DateTimeImmutable $at, Dialect $dialect): PreparedStatement => Expr::eq('at', $at)->prepare($dialect)];
     }
 }
