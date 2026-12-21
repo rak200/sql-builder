@@ -13,7 +13,7 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
 /**
  * SQL INSERT statement builder.
  *
- * Supports literal VALUES (single or multi-row), `INSERT ... SELECT`, plus
+ * Supports literal VALUES (single or multi-row), `INSERT ... SELECT`, a row of defaults, plus
  * dialect extensions:
  * - **ON DUPLICATE KEY UPDATE** (MySQL / MariaDB) for upserts
  * - **RETURNING** (PostgreSQL, MariaDB, SQLite) to read inserted rows
@@ -25,6 +25,9 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  */
 final class Insert implements ExpressionInterface
 {
+    /** The refusal of a row source or a column list beside DEFAULT VALUES. */
+    private const string DEFAULT_VALUES_ALONE = 'INSERT DEFAULT VALUES takes no columns, VALUES or SELECT.';
+
     /**
      * Target table name.
      */
@@ -50,6 +53,11 @@ final class Insert implements ExpressionInterface
     public private(set) ?Select $select = null;
 
     /**
+     * Whether the statement inserts one row of every column's default, by {@see defaultValues()}.
+     */
+    public private(set) bool $defaultValues = false;
+
+    /**
      * ON DUPLICATE KEY UPDATE assignments.
      *
      * @var array<string, ExpressionInterface>
@@ -57,14 +65,20 @@ final class Insert implements ExpressionInterface
     public private(set) array $onDuplicateKey = [];
 
     /**
-     * Portable upsert target columns, or null when no `onConflict()` call was made.
+     * Portable upsert target columns, or null when neither `onConflict()` nor
+     * `onConflictConstraint()` was called.
      *
-     * Empty array means "no conflict target" (Postgres allows it for a
-     * primary-key implicit target; MariaDB ignores the target list entirely).
+     * Empty array means "no conflict columns": no target at all, or the constraint in
+     * {@see $conflictConstraint}. MariaDB ignores the target entirely.
      *
      * @var null|string[]
      */
     public private(set) ?array $conflictColumns = null;
+
+    /**
+     * The constraint `onConflictConstraint()` named as the conflict target, or null.
+     */
+    public private(set) ?string $conflictConstraint = null;
 
     /**
      * DO UPDATE SET assignments, or null for DO NOTHING.
@@ -104,9 +118,14 @@ final class Insert implements ExpressionInterface
         return $this;
     }
 
-    /** Declare the column list, fixing the row arity for subsequent `values()` calls. */
+    /**
+     * Declare the column list, fixing the row arity for subsequent `values()` calls.
+     *
+     * @throws InvalidArgumentException when the statement inserts DEFAULT VALUES
+     */
     public function columns(string ...$names): static
     {
+        $this->refuseBesideDefaultValues();
         $this->columns = $names;
 
         return $this;
@@ -122,8 +141,9 @@ final class Insert implements ExpressionInterface
      * the order they are written, so none would be matched to its column.
      *
      * @throws InvalidArgumentException when the statement already has a SELECT
-     *                                  source, when a value is passed by name, or when the row
-     *                                  arity disagrees with the declared columns / earlier rows
+     *                                  source or DEFAULT VALUES, when a value is passed by name,
+     *                                  or when the row arity disagrees with the declared columns /
+     *                                  earlier rows
      */
     public function values(mixed ...$row): static
     {
@@ -134,6 +154,8 @@ final class Insert implements ExpressionInterface
         if ($this->select !== null) {
             throw new InvalidArgumentException('INSERT cannot mix VALUES and SELECT.');
         }
+
+        $this->refuseBesideDefaultValues();
 
         $expected = $this->expectedRowSize();
         if ($expected !== null && count($row) !== $expected) {
@@ -155,7 +177,7 @@ final class Insert implements ExpressionInterface
     /**
      * Set a SELECT statement as the row source (`INSERT INTO ... SELECT ...`).
      *
-     * @throws InvalidArgumentException when the statement already has VALUES rows
+     * @throws InvalidArgumentException when the statement already has VALUES rows or DEFAULT VALUES
      */
     public function select(Select $query): static
     {
@@ -163,7 +185,26 @@ final class Insert implements ExpressionInterface
             throw new InvalidArgumentException('INSERT cannot mix VALUES and SELECT.');
         }
 
+        $this->refuseBesideDefaultValues();
         $this->select = $query;
+
+        return $this;
+    }
+
+    /**
+     * Insert one row of every column's default: `DEFAULT VALUES`, or `() VALUES ()` on MariaDB,
+     * which has no `DEFAULT VALUES`.
+     *
+     * @throws InvalidArgumentException when the statement already has a column list, VALUES rows
+     *                                  or a SELECT source
+     */
+    public function defaultValues(): static
+    {
+        if ($this->columns !== [] || $this->rows !== [] || $this->select !== null) {
+            throw new InvalidArgumentException(self::DEFAULT_VALUES_ALONE);
+        }
+
+        $this->defaultValues = true;
 
         return $this;
     }
@@ -198,6 +239,24 @@ final class Insert implements ExpressionInterface
     public function onConflict(array|string $columns = []): static
     {
         $this->conflictColumns = is_array($columns) ? array_values($columns) : [$columns];
+        $this->conflictConstraint = null;
+
+        return $this;
+    }
+
+    /**
+     * Declare a named constraint as the conflict target: `ON CONFLICT ON CONSTRAINT name`.
+     *
+     * Follow with {@see doUpdate()} or {@see doNothing()}, as after {@see onConflict()}. Only
+     * PostgreSQL names a constraint there; the MariaDB and SQLite dialects refuse it with
+     * `UnsupportedFeatureException`.
+     *
+     * @param string $name the constraint's name, quoted whole as one identifier
+     */
+    public function onConflictConstraint(string $name): static
+    {
+        $this->conflictColumns = [];
+        $this->conflictConstraint = $name;
 
         return $this;
     }
@@ -208,12 +267,13 @@ final class Insert implements ExpressionInterface
      * @param array<string, mixed> $assignments column-to-value map; scalars
      *                                          are wrapped in {@see Expression::val()}
      *
-     * @throws InvalidArgumentException when called before {@see onConflict()}
+     * @throws InvalidArgumentException when called before {@see onConflict()} or
+     *                                  {@see onConflictConstraint()}
      */
     public function doUpdate(array $assignments): static
     {
         if ($this->conflictColumns === null) {
-            throw new InvalidArgumentException('doUpdate() requires a prior onConflict() call.');
+            throw new InvalidArgumentException('doUpdate() requires a prior onConflict() or onConflictConstraint() call.');
         }
         $this->conflictDoNothing = false;
         $this->conflictUpdates = [];
@@ -229,15 +289,16 @@ final class Insert implements ExpressionInterface
     /**
      * Resolve a previously-declared `onConflict()` to ignore the conflicting row.
      *
-     * Translates to `ON CONFLICT ... DO NOTHING` on Postgres; rejected on
-     * MariaDB / MySQL (use the engine-specific `INSERT IGNORE` instead).
+     * Renders `ON CONFLICT ... DO NOTHING`. MariaDB has none, and is given an `ON DUPLICATE KEY
+     * UPDATE` that sets one column to itself, which leaves the existing row as it was.
      *
-     * @throws InvalidArgumentException when called before {@see onConflict()}
+     * @throws InvalidArgumentException when called before {@see onConflict()} or
+     *                                  {@see onConflictConstraint()}
      */
     public function doNothing(): static
     {
         if ($this->conflictColumns === null) {
-            throw new InvalidArgumentException('doNothing() requires a prior onConflict() call.');
+            throw new InvalidArgumentException('doNothing() requires a prior onConflict() or onConflictConstraint() call.');
         }
         $this->conflictDoNothing = true;
         $this->conflictUpdates = null;
@@ -295,6 +356,18 @@ final class Insert implements ExpressionInterface
         $sql = $dialect->withBinder($binder)->renderInsert($this);
 
         return new PreparedStatement($sql, $binder->values(), $binder->positions(), $dialect);
+    }
+
+    /**
+     * Refuse a row source or a column list once the statement inserts DEFAULT VALUES.
+     *
+     * @throws InvalidArgumentException when it does
+     */
+    private function refuseBesideDefaultValues(): void
+    {
+        if ($this->defaultValues) {
+            throw new InvalidArgumentException(self::DEFAULT_VALUES_ALONE);
+        }
     }
 
     /** @return null|int Expected number of values per row, or null when neither columns nor prior rows are set. */

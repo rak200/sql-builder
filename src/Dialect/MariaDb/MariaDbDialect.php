@@ -8,6 +8,7 @@ use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ExcludedExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
@@ -26,6 +27,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ViewRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as DefaultBinaryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ExcludedExpressionRenderer as DefaultExcludedExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer as DefaultGroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer as DefaultJoinRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer as DefaultOrderRenderer;
@@ -168,6 +170,11 @@ class MariaDbDialect extends DefaultDialect
     protected function uuidInputExpressionRenderer(): DefaultUuidInputExpressionRenderer
     {
         return $this->uuidInputExpressionRenderer ??= new UuidInputExpressionRenderer($this);
+    }
+
+    protected function excludedExpressionRenderer(): DefaultExcludedExpressionRenderer
+    {
+        return $this->excludedExpressionRenderer ??= new ExcludedExpressionRenderer($this);
     }
 
     protected function uuidOutputExpressionRenderer(): DefaultUuidOutputExpressionRenderer

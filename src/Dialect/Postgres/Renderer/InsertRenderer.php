@@ -31,10 +31,10 @@ class InsertRenderer extends BaseInsertRenderer
         return '';
     }
 
-    /** Render ON CONFLICT, refusing DO UPDATE without a conflict target. */
+    /** Render ON CONFLICT, refusing DO UPDATE without a conflict target, columns or a constraint. */
     protected function renderOnConflict(Insert $component): string
     {
-        if ($component->conflictColumns === [] && !$component->conflictDoNothing) {
+        if ($component->conflictColumns === [] && $component->conflictConstraint === null && !$component->conflictDoNothing) {
             throw new UnsupportedFeatureException('PostgreSQL requires a conflict target for ON CONFLICT DO UPDATE; name the columns in onConflict().');
         }
 

@@ -24,6 +24,7 @@ use Rak200\SqlBuilder\Dml\Select;
 - [Window functions (OVER)](#window-functions-over)
 - [GROUP BY extensions](#group-by-extensions)
 - [UUID wrappers](#uuid-wrappers)
+- [The incoming row of an upsert](#the-incoming-row-of-an-upsert)
 - [Prepared-statement parameters](#prepared-statement-parameters)
 - [Aliasing](#aliasing)
 
@@ -312,6 +313,21 @@ Expr::uuidColumn('id', 'user_id');
 ```
 
 `uuid()` returns an `Expression\UuidInput`, and `uuidColumn()` an `Expression\UuidOutput`. See [Dialects](dialects.md) for the exact per-vendor transformation, and [Renderers](renderers.md#the-engine-renderers) for the renderers that apply it.
+
+[↑ Back to top](#)
+
+## The incoming row of an upsert
+
+`Expr::excluded()` names a column of the row an upsert tried to insert, for the update that resolves the conflict. Each engine spells it its own way, and the name is quoted whole, as one identifier:
+
+```php
+Expr::excluded('email');
+// default, SQLite: EXCLUDED.`email`
+// PostgreSQL:      EXCLUDED."email"
+// MariaDB:         VALUES(`email`)
+```
+
+It returns an `Expression\Excluded`. Only the update of an upsert reads it: `doUpdate()`, `onConflictWhere()` and `onDuplicateKeyUpdate()`, which [INSERT](insert.md#portable-upsert--onconflict) shows.
 
 [↑ Back to top](#)
 

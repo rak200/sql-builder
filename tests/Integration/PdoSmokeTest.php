@@ -605,6 +605,42 @@ final class PdoSmokeTest extends TestCase
         $this->assertSame('alice-v2', $this->query('SELECT `name` FROM `users` WHERE `id` = 1')->fetchColumn());
     }
 
+    public function testAnUpsertUpdatesFromTheExcludedRow(): void
+    {
+        $sql = Insert::create()->into('users')->columns('id', 'name', 'email')->values(1, 'alicia', 'a@example.com')
+            ->onConflict('id')->doUpdate(['name' => Expr::excluded('name')])
+            ->toSql($this->dialect)
+        ;
+
+        $this->pdo->exec($sql);
+
+        $this->assertSame(['alicia', 'bob', 'carol'], $this->column(Select::create()->select('name')->from('users')->orderBy('id')));
+    }
+
+    public function testDoNothingKeepsTheExistingRow(): void
+    {
+        $this->pdo->exec('CREATE TABLE `staging` (`id` INTEGER, `name` TEXT)');
+        $this->pdo->exec("INSERT INTO `staging` VALUES (1, 'zed'), (4, 'dani')");
+
+        $sql = Insert::create()->into('users')->columns('id', 'name')
+            ->select(Select::create()->select('id', 'name')->from('staging'))
+            ->onConflict('id')->doNothing()
+            ->toSql($this->dialect)
+        ;
+
+        $this->assertSame(1, $this->pdo->exec($sql));
+        $this->assertSame(['alice', 'bob', 'carol', 'dani'], $this->column(Select::create()->select('name')->from('users')->orderBy('id')));
+    }
+
+    public function testARowOfDefaultsReturnsItsKey(): void
+    {
+        $this->pdo->exec('CREATE TABLE `tickets` (`id` INTEGER PRIMARY KEY, `state` TEXT NOT NULL DEFAULT \'open\')');
+
+        $sql = Insert::create()->into('tickets')->defaultValues()->returning('id', 'state')->toSql($this->dialect);
+
+        $this->assertSame(['id' => 1, 'state' => 'open'], $this->query($sql)->fetch(PDO::FETCH_ASSOC));
+    }
+
     public function testInsertReturningExecutes(): void
     {
         // SQLite 3.35+ supports RETURNING.
