@@ -7,6 +7,7 @@ namespace Rak200\SqlBuilder\Dialect;
 use BackedEnum;
 use DateTimeInterface;
 use InvalidArgumentException;
+use PDO;
 use Rak200\SqlBuilder\Common\Expression\Binary as BinaryExpression;
 use Rak200\SqlBuilder\Common\Expression\CaseWhen as CaseExpression;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
@@ -61,9 +62,15 @@ use Stringable;
  * need to deviate (e.g. PostgreSQL uses double-quoted identifiers and rejects
  * `ON DUPLICATE KEY UPDATE`).
  *
+ * A dialect renders for one version of its engine, {@see $version}, and refuses
+ * what that version lacks; {@see supports()} answers ahead of rendering. One
+ * with no version renders for none in particular, and refuses everything its
+ * engine gained in a version this library records.
+ *
  * Dialects are stateless after construction and may be shared safely. The
  * default singleton is exposed via {@see Dialect::default()}; runtime
- * selection from a PDO-style DSN is provided by {@see Dialect::fromDsn()}.
+ * selection from a connection is provided by {@see Dialect::fromPdo()}, and
+ * from a PDO-style DSN by {@see Dialect::fromDsn()}.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -81,10 +88,76 @@ abstract class Dialect
      */
     public private(set) ?Binder $binder = null;
 
+    /**
+     * The version of its engine this dialect renders for, as digits and dots (`11.8.9`), or null
+     * when it renders for none in particular.
+     */
+    public private(set) ?string $version = null;
+
     /** The expression {@see renderProjection()} is rendering, or null outside one. */
     private ?ExpressionInterface $projection = null;
 
     private static ?Dialect $default = null;
+
+    /**
+     * Take the version of the engine the dialect renders for.
+     *
+     * @param ?string $version The engine's version, such as `11.8` or `17.2`. Its leading digits and
+     *                         dots are kept and the rest is dropped, so a server's own report of its
+     *                         version, `11.8.9-MariaDB-ubu2404`, is taken as it is. Null renders for
+     *                         no version in particular.
+     *
+     * @throws InvalidArgumentException when the version does not start with a digit
+     */
+    public function __construct(?string $version = null)
+    {
+        if ($version === null) {
+            return;
+        }
+
+        if (preg_match('/^\d+(?:\.\d+)*/', $version, $match) !== 1) {
+            throw new InvalidArgumentException("A dialect's version starts with its digits, such as 11.8; got '{$version}'.");
+        }
+
+        $this->version = $match[0];
+    }
+
+    /**
+     * Whether this dialect renders a feature, for the version it renders for.
+     *
+     * A feature its engine gained in a later version, or in any recorded version when the dialect has
+     * none, is not supported, and rendering it throws {@see UnsupportedFeatureException}.
+     */
+    public function supports(Feature $feature): bool
+    {
+        $since = $this->supportedSince($feature);
+
+        return is_string($since) ? $this->versionAtLeast($since) : $since;
+    }
+
+    /**
+     * The version of its engine from which this dialect renders a feature.
+     *
+     * Every feature, from every version, here: a dialect that refuses one overrides this, and the
+     * renderers that gate on a version read it through {@see supports()}.
+     *
+     * @return bool|string true for every version, false for none, or the first version that has it
+     */
+    public function supportedSince(Feature $feature): bool|string
+    {
+        return true;
+    }
+
+    /**
+     * Whether this dialect renders for the version given or a later one; never, when it has none.
+     *
+     * @param string $version A version as digits and dots, such as `10.6`.
+     */
+    public function versionAtLeast(string $version): bool
+    {
+        // No version compares below every version: version_compare() puts the empty string first.
+        return version_compare($this->version ?? '', $version, '>=');
+    }
 
     /**
      * Factory for the dialect's preferred binder.
@@ -498,8 +571,9 @@ abstract class Dialect
      * Resolve a dialect from a PDO-style DSN.
      *
      * Unknown schemes fall back to {@see DefaultDialect}. A `version`
-     * query-string parameter, when recognised, selects a version-specific
-     * subclass (e.g. `mariadb://h/db?version=10.5` → MariaDb105).
+     * query-string parameter becomes the dialect's version, on the preset
+     * that names it from that version on (`mariadb://h/db?version=11.8` is a
+     * {@see MariaDb\MariaDb105Dialect} for 11.8).
      *
      * @param string $dsn the DSN string
      *
@@ -508,5 +582,38 @@ abstract class Dialect
     public static function fromDsn(string $dsn): self
     {
         return DsnParser::parse($dsn);
+    }
+
+    /**
+     * Resolve the dialect for the server a connection is open to, with that server's version.
+     *
+     * The driver picks the engine and the server reports its version. PDO's `mysql` driver serves
+     * MariaDB and MySQL alike, and MariaDB names itself in its version; a MySQL server gets the
+     * MariaDB dialect with no version, as a MySQL version is no measure of MariaDB's features. Any
+     * other driver gets {@see DefaultDialect}.
+     *
+     * @return self the dialect for the server, at its version
+     */
+    public static function fromPdo(PDO $pdo): self
+    {
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+
+        // MariaDB names itself after its version, past the `5.5.5-` an older server puts first for
+        // MySQL's clients, and the dialect keeps the version's digits and drops the name.
+        return match ($driver) {
+            'mysql' => preg_match('/\d+(?:\.\d+)*-MariaDB/', self::serverVersion($pdo), $match) === 1
+                ? DsnParser::resolve('mariadb', $match[0])
+                : new MariaDbDialect(),
+            'pgsql', 'sqlite' => DsnParser::resolve($driver, self::serverVersion($pdo)),
+            default => new DefaultDialect(),
+        };
+    }
+
+    /** The version a connection's server reports, or an empty string where it reports none. */
+    private static function serverVersion(PDO $pdo): string
+    {
+        $version = $pdo->getAttribute(PDO::ATTR_SERVER_VERSION);
+
+        return is_string($version) ? $version : '';
     }
 }

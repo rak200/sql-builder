@@ -15,7 +15,7 @@ For a package overview, see the [top-level README](../README.md).
 7. [DML — MERGE](merge.md) — SQL:2003 `Merge` builder with WHEN MATCHED / NOT MATCHED branches
 8. [DML — Set operations](set-operations.md) — `Set` builder: UNION / UNION ALL / EXCEPT / INTERSECT
 9. [DDL](ddl.md) — `Table`, `Column`, `View`, `Sequence`, `Index`, `Schema`, and constraints (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`); CREATE / ALTER / DROP / TRUNCATE
-10. [Dialects](dialects.md) — `Dialect` abstraction, `DefaultDialect`, MariaDB / PostgreSQL variants, `SqliteDialect`, `Dialect::fromDsn()`, vendor-specific feature gates, writing your own dialect
+10. [Dialects](dialects.md) — `Dialect` abstraction, `DefaultDialect`, MariaDB / PostgreSQL and their versions, `SqliteDialect`, `Dialect::fromPdo()`, `Dialect::fromDsn()`, vendor-specific feature gates and `Feature`, writing your own dialect
 11. [Renderers](renderers.md) — the extension API: the `Dialect` contract, every renderer and the accessor that wires it in, the MariaDB, PostgreSQL and SQLite overrides, writing a renderer
 12. [Prepared statements](prepared-statements.md) — `prepare(Dialect)`, `Expr::param()`, one `?` per value on every dialect, and rebinding a key with `bind()`
 13. [PDO cookbook](pdo-cookbook.md) — running what the library renders: one dialect per connection, binding each value with its type, `RETURNING` or `lastInsertId()`, logging
@@ -48,7 +48,7 @@ echo $query;
 
 - Code examples use the default dialect output (backticks) unless a vendor-specific section says otherwise.
 - `Expr::binary($column, Binary::Eq, $value)` wraps its result in parentheses (`(a = b)`) — this is intentional to keep nested predicates unambiguous and is reflected in the example output.
-- Where a feature is dialect-gated, the gate is noted inline (e.g. "Postgres 15+", "MariaDB ≥ 10.5 only").
+- Where a feature is dialect-gated, the gate is noted inline (e.g. "PostgreSQL from 15", "MariaDB from 10.5").
 - Every `php` block runs in CI, a page at a time, top to bottom, as one script. A page imports what its examples use, once, and defines every variable they read.
 - A `//` comment on a statement's last line, or on the lines right below it, is what the statement must render. `...` stands for any text, a label such as `PostgreSQL:` renders through that dialect, `sql:` and `parameters:` read the prepared statement, and anything after ` — ` is a note. A comment after a blank line is prose.
 

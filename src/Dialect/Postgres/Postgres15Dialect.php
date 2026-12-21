@@ -4,28 +4,33 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\Postgres;
 
-use Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer;
-use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer;
+use InvalidArgumentException;
 
 /**
  * PostgreSQL 15+ dialect.
  *
- * Re-enables features the base {@see PostgresDialect} rejects because they
- * landed in PostgreSQL 15: `NULLS [NOT] DISTINCT` on `UNIQUE` constraints
- * and the SQL:2003 `MERGE` statement. Both come back by reverting to the
- * permissive default renderers.
+ * A preset of {@see PostgresDialect} for 15, the release that brought `MERGE` and `NULLS [NOT]
+ * DISTINCT` on UNIQUE constraints, or for a later version it is given. What it renders is read from
+ * the version, as on its parent: from 15, both of those, and not yet `RETURNING` on MERGE, which
+ * arrived in 17.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
 class Postgres15Dialect extends PostgresDialect
 {
-    protected function uniqueKeyRenderer(): UniqueKeyRenderer
+    /**
+     * Take the version of PostgreSQL the dialect renders for, 15 when none is given.
+     *
+     * @param ?string $version the server's version, 15 or later, taken as {@see PostgresDialect} takes it
+     *
+     * @throws InvalidArgumentException when the version is not one, or is before 15
+     */
+    public function __construct(?string $version = null)
     {
-        return $this->uniqueKeyRenderer ??= new UniqueKeyRenderer($this);
-    }
+        parent::__construct($version ?? '15');
 
-    protected function mergeRenderer(): MergeRenderer
-    {
-        return $this->mergeRenderer ??= new MergeRenderer($this);
+        if (!$this->versionAtLeast('15')) {
+            throw new InvalidArgumentException("Postgres15Dialect renders for PostgreSQL 15 and later, and {$this->version} is before it; give PostgresDialect the version instead.");
+        }
     }
 }

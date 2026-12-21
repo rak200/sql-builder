@@ -58,6 +58,28 @@ final class MergeDialectTest extends TestCase
         $this->sampleMerge()->toSql(new MariaDb105Dialect());
     }
 
+    public function testPostgresRendersMergeFrom15AndItsReturningFrom17(): void
+    {
+        $this->assertStringStartsWith('MERGE INTO "target"', $this->sampleMerge()->toSql(new PostgresDialect('15')));
+        $this->assertStringEndsWith(' RETURNING "t"."id"', $this->sampleMerge()->returning('t.id')->toSql(new PostgresDialect('17')));
+    }
+
+    public function testPostgresRefusesMergeBefore15(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('PostgreSQL supports MERGE from 15, and this dialect renders for 14.25.');
+
+        $this->sampleMerge()->toSql(new PostgresDialect('14.25'));
+    }
+
+    public function testPostgresRefusesTheReturningOfAMergeBefore17(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('PostgreSQL supports RETURNING on MERGE from 17, and this dialect renders for 16.16.');
+
+        $this->sampleMerge()->returning('t.id')->toSql(new Postgres15Dialect('16.16'));
+    }
+
     private function sampleMerge(): Merge
     {
         return Merge::create()

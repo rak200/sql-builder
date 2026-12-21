@@ -26,29 +26,31 @@ use Rak200\SqlBuilder\Dml\Select;
 
 ## One dialect per connection
 
-Resolve the dialect from the DSN that PDO connects with, once, and prepare every statement for it:
+Resolve the dialect from the connection, once, and prepare every statement for it:
 
 ```php
-$dsn = 'sqlite::memory:';
-
-$pdo = new PDO($dsn);
-$dialect = Dialect::fromDsn($dsn); // SqliteDialect
+$pdo = new PDO('sqlite::memory:');
+$dialect = Dialect::fromPdo($pdo); // SqliteDialect
 ```
 
-`Dialect::fromDsn()` reads the driver's name in front of the first colon, so a PDO DSN resolves as
-it is written:
+`Dialect::fromPdo()` asks the server which engine and which version it is, so the dialect renders
+what that version runs and refuses what it does not, `RETURNING` on MariaDB from 10.5 among them,
+with no version to keep in step with the server by hand.
+
+`Dialect::fromDsn()` resolves a dialect without a connection, from the driver's name in front of the
+first colon, and a PDO DSN carries no version, so it gives the engine's dialect with none, which
+refuses everything a version of the engine brought:
 
 ```php
 Dialect::fromDsn('mysql:host=db;dbname=app;charset=utf8mb4'); // MariaDbDialect
 Dialect::fromDsn('pgsql:host=db;dbname=app');                 // PostgresDialect
 ```
 
-A PDO DSN names no server version, so it resolves to the engine's base dialect. Where a version runs
-more than the base renders, such as `RETURNING` on MariaDB 10.5, construct the versioned dialect, or
-give the version in a URL DSN:
+Where there is no connection to ask, give the version to the dialect, or in a URL DSN:
 
 ```php
-Dialect::fromDsn('mariadb://db/app?version=10.5'); // MariaDb105Dialect
+new MariaDbDialect('11.8');                        // MariaDbDialect
+Dialect::fromDsn('mariadb://db/app?version=11.8'); // MariaDb105Dialect
 ```
 
 A query rendered with no dialect, `(string) $query`, goes through the default dialect, which is no
@@ -148,8 +150,9 @@ $statement->execute();
 $statement->fetchColumn(); // 4
 ```
 
-It runs on PostgreSQL, on SQLite from 3.35, and on MariaDB from 10.5, through `MariaDb105Dialect`.
-`MariaDbDialect` renders for the versions before it, and refuses it:
+It runs on PostgreSQL, on SQLite from 3.35, and on MariaDB from 10.5, through a dialect for 10.5
+or later, which is what `Dialect::fromPdo()` gives a connection to one. A MariaDB dialect for an
+earlier version, or for none, refuses it:
 
 ```php
 Insert::create()->into('users')->columns('name')->values('erin')->returning('id')->toSql(new MariaDbDialect());

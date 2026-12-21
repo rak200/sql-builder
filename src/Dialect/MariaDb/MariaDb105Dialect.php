@@ -4,37 +4,33 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\MariaDb;
 
-use Rak200\SqlBuilder\Dialect\Renderer\Dml\DeleteRenderer;
-use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer;
-use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer;
+use InvalidArgumentException;
 
 /**
  * MariaDB 10.5+ dialect.
  *
- * Re-enables `RETURNING` on INSERT and DELETE, which MariaDB has accepted
- * since 10.5, with renderers that otherwise refuse what their
- * {@see MariaDbDialect} parents refuse. `RETURNING` on UPDATE stays refused:
- * MariaDB rejects it as a syntax error through 11.8, measured, and accepts it
- * by 13.1, so it belongs to a dialect for the release that introduced it.
- * Postgres-only multi-table forms (`UPDATE ... FROM`, `DELETE ... USING`)
- * remain rejected via the {@see MariaDbDialect} overrides for those clauses.
+ * A preset of {@see MariaDbDialect} for 10.5, the release that brought `RETURNING` on INSERT, or for
+ * a later version it is given. What it renders is read from the version, as on its parent: from
+ * 10.5, `RETURNING` on INSERT and DELETE, and not yet on UPDATE, which arrived in 13.0, or an alias on
+ * DELETE, which arrived in 11.6.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
 class MariaDb105Dialect extends MariaDbDialect
 {
-    protected function insertRenderer(): InsertRenderer
+    /**
+     * Take the version of MariaDB the dialect renders for, 10.5 when none is given.
+     *
+     * @param ?string $version The server's version, 10.5 or later, taken as {@see MariaDbDialect} takes it.
+     *
+     * @throws InvalidArgumentException when the version is not one, or is before 10.5
+     */
+    public function __construct(?string $version = null)
     {
-        return $this->insertRenderer ??= new Renderer\InsertRenderer105($this);
-    }
+        parent::__construct($version ?? '10.5');
 
-    protected function updateRenderer(): UpdateRenderer
-    {
-        return $this->updateRenderer ??= new Renderer\UpdateRenderer105($this);
-    }
-
-    protected function deleteRenderer(): DeleteRenderer
-    {
-        return $this->deleteRenderer ??= new Renderer\DeleteRenderer105($this);
+        if (!$this->versionAtLeast('10.5')) {
+            throw new InvalidArgumentException("MariaDb105Dialect renders for MariaDB 10.5 and later, and {$this->version} is before it; give MariaDbDialect the version instead.");
+        }
     }
 }

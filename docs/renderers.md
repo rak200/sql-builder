@@ -129,12 +129,12 @@ Each extends the default renderer of the same name and changes only what its eng
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `IS NOT DISTINCT FROM` as `a <=> b`, and `IS DISTINCT FROM` as `NOT (a <=> b)` |
 | `ColumnRenderer` | stores `DataType::Uuid` as `BINARY(16)` |
-| `DeleteRenderer` | refuses `USING` and `RETURNING` |
+| `DeleteRenderer` | refuses `USING`, and refuses an alias before 11.6 and `RETURNING` before 10.0.5 |
 | `ForeignKeyRenderer` | refuses `SET DEFAULT`, which MariaDB takes without an error and runs as `RESTRICT` |
 | `GroupingExpressionRenderer` | refuses `CUBE`, `GROUPING SETS`, and a `ROLLUP` that `WITH ROLLUP` cannot express |
 | `IndexRenderer` | renders `DROP INDEX name ON table`, and refuses `CASCADE` |
 | `ExcludedExpressionRenderer` | writes the incoming row's column as `VALUES(column)`, as MariaDB has no `EXCLUDED` row |
-| `InsertRenderer` | renders `onConflict()->doUpdate()` as `ON DUPLICATE KEY UPDATE`, and `doNothing()` as one that sets a column to itself; writes `defaultValues()` as `() VALUES ()`; refuses a constraint as the conflict target, a conflict `WHERE` and `RETURNING` |
+| `InsertRenderer` | renders `onConflict()->doUpdate()` as `ON DUPLICATE KEY UPDATE`, and `doNothing()` as one that sets a column to itself; writes `defaultValues()` as `() VALUES ()`; refuses a constraint as the conflict target and a conflict `WHERE`, and refuses `RETURNING` before 10.5 |
 | `JoinRenderer` | refuses a `LATERAL` join and a `FULL` join |
 | `MergeRenderer` | refuses MERGE, which neither MariaDB nor MySQL implements |
 | `OrderRenderer` | emulates `NULLS FIRST` / `NULLS LAST` with `expr IS NULL DESC` / `ASC` |
@@ -144,15 +144,16 @@ Each extends the default renderer of the same name and changes only what its eng
 | `SetRenderer` | reads an operand with a `WITH` of its own from a named derived table, as MariaDB parses no `WITH` inside an operand in parentheses |
 | `TableRenderer` | refuses TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
-| `UpdateRenderer` | refuses `FROM` and `RETURNING` |
+| `UpdateRenderer` | refuses `FROM`, and refuses `RETURNING` before 13.0 |
 | `UuidInputExpressionRenderer` | converts the text UUID to bytes with `UNHEX(REPLACE(…, '-', ''))` |
 | `UuidOutputExpressionRenderer` | decodes the bytes with `HEX()` and restores the hyphens, keeping the alias, or the column's own name, after the call |
 | `ViewRenderer` | refuses `CREATE TEMPORARY VIEW` |
 
-`MariaDb105Dialect` swaps three of them for 10.5 and later. `DeleteRenderer105` and
-`InsertRenderer105` accept `RETURNING`, which MariaDB has taken on those statements since 10.5.
-`UpdateRenderer105` still refuses it, because MariaDB rejects `RETURNING` on UPDATE through 11.8.
-Each refuses everything else its parent does. Both dialects also override `unboundedLimit()`.
+Where a version brings a feature, the renderer asks the dialect, which answers for the version it is
+given, so one renderer serves every version. `DeleteRenderer105`, `InsertRenderer105` and
+`UpdateRenderer105`, which rendered `RETURNING` for `MariaDb105Dialect` before the dialects took a
+version, are deprecated: each is its parent, and nothing wires it in. `MariaDbDialect` also
+overrides `unboundedLimit()`.
 
 ### PostgreSQL
 
@@ -165,17 +166,17 @@ Each refuses everything else its parent does. Both dialects also override `unbou
 | `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
 | `IndexRenderer` | writes the table's schema before the index's name on DROP, which names no table |
 | `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form, and `DO UPDATE` without a conflict target, its columns or a constraint |
-| `MergeRenderer` | refuses MERGE, which PostgreSQL implements from version 15 |
+| `MergeRenderer` | refuses MERGE before 15 and its `RETURNING` before 17 |
 | `NextValueExpressionRenderer` | writes `nextval('name')`, as PostgreSQL has no `NEXT VALUE FOR` |
 | `SequenceRenderer` | writes `noCache()` as `CACHE 1`, as PostgreSQL has no `NO CACHE` |
 | `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for, and a rename beside another operation; translates `MODIFY COLUMN` into `ALTER COLUMN` |
-| `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT`, also new in 15 |
+| `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` before 15 |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
 | `ViewRenderer` | refuses `CREATE VIEW IF NOT EXISTS`, where `orReplace()` is the PostgreSQL form |
 
 `PostgresDialect` also overrides `quoteIdentifier()`, `quoteSingleIdentifier()`, `quoteValue()`,
-`dateTimeLiteral()`, `unboundedLimit()` and `columnType()`. `Postgres15Dialect` puts the default `MergeRenderer` and `UniqueKeyRenderer` back.
+`dateTimeLiteral()`, `unboundedLimit()` and `columnType()`.
 
 ### SQLite
 
@@ -214,7 +215,9 @@ step it changes in a protected method of its own: `SetRenderer::renderOperand()`
 1. Extend the default renderer for the component, under `src/Dialect/<Vendor>/Renderer/`.
 2. Override only what differs. Where a default renderer splits its work into protected methods —
    `InsertRenderer` has one per clause — an override is usually one method. To refuse a feature,
-   throw `UnsupportedFeatureException` from it.
+   throw `UnsupportedFeatureException` from it. Where a version brings it, ask
+   `$this->dialect->supports()`, and throw `UnsupportedFeatureException::forVersion()`, whose
+   message names the version that brings the feature and the dialect's own.
 3. Override the accessor on your dialect to return the new renderer, keeping the cache the default
    uses:
 

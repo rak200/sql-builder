@@ -16,7 +16,7 @@
     "rak200/utils": "^4.4.0"
   },
   "suggest": {
-    "ext-pdo": "To bind a prepared statement's values with their types, through PreparedStatement::bindTo()"
+    "ext-pdo": "To bind a prepared statement's values with their types, through PreparedStatement::bindTo(), and to pick the dialect and version from a connection, through Dialect::fromPdo()"
   },
   "repositories": [
     {

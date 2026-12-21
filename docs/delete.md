@@ -7,6 +7,7 @@ use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dml\Delete;
 ```
 
@@ -42,6 +43,14 @@ Delete::create()
     ->from('users', 'u')
     ->where(Expr::binary('u.id', Binary::Eq, 1));
 // DELETE FROM `users` AS `u` WHERE (`u`.`id` = 1)
+```
+
+MariaDB takes an alias on DELETE from 11.6, and a MariaDB dialect renders it from that version, and
+refuses it before, or with no version. Before 11.6, a column is qualified with the table's own name:
+
+```php
+Delete::create()->from('users', 'u')->toSql(new MariaDbDialect('11.6')); // DELETE FROM `users` AS `u`
+Delete::create()->from('users', 'u')->toSql(new MariaDbDialect('11.4')); // UnsupportedFeatureException: MariaDB supports an alias on DELETE from 11.6, and this dialect renders for 11.4.
 ```
 
 [↑ Back to top](#)
@@ -99,7 +108,9 @@ Delete::create()
 // ... RETURNING `id`, `email`
 ```
 
-Supported on PostgreSQL, MariaDB ≥ 10.5, SQLite ≥ 3.35. On base `MariaDbDialect` it throws.
+Supported on PostgreSQL, on SQLite from 3.35, and on MariaDB from 10.0.5, through a dialect given
+that version or a later one, as `Dialect::fromPdo()` gives; a MariaDB dialect with no version
+refuses it.
 
 [↑ Back to top](#)
 

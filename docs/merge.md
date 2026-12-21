@@ -9,7 +9,7 @@ use Rak200\SqlBuilder\Dml\Merge;
 use Rak200\SqlBuilder\Dml\Select;
 ```
 
-SQL:2003 `MERGE` statement — combines INSERT / UPDATE / DELETE in one atomic write keyed on a join predicate. Accepted on the default dialect and on `Postgres15Dialect`; rejected on older Postgres, on every MariaDB dialect and on SQLite.
+SQL:2003 `MERGE` statement — combines INSERT / UPDATE / DELETE in one atomic write keyed on a join predicate. Accepted on the default dialect and on PostgreSQL from 15, through a dialect given that version or a later one; rejected by a PostgreSQL dialect for an earlier version or for none, on MariaDB and on SQLite.
 
 ## Contents
 
@@ -151,11 +151,11 @@ Render-time checks fire from the renderer; calling `__toString()` / `toSql()` wi
 | Dialect | Behaviour |
 |---------|-----------|
 | `DefaultDialect` | Renders the standard SQL:2003 form |
-| `Postgres15Dialect` | Renders the standard form (PG 15+ supports MERGE) |
-| `PostgresDialect` (base, < 15) | `UnsupportedFeatureException` — use `Insert::onConflict()` |
-| `MariaDbDialect`, `MariaDb105Dialect` | `UnsupportedFeatureException` — neither engine implements MERGE |
+| `PostgresDialect`, from 15 | Renders the standard form; `RETURNING` from 17 |
+| `PostgresDialect`, before 15 or with no version | `UnsupportedFeatureException` — use `Insert::onConflict()` |
+| `MariaDbDialect` | `UnsupportedFeatureException` — neither MariaDB nor MySQL implements MERGE |
 | `SqliteDialect` | `UnsupportedFeatureException` — SQLite does not implement MERGE |
 
-For MariaDB / MySQL / Postgres < 15 / SQLite, use [`Insert::onConflict()`](insert.md#portable-upsert--onconflict) for upsert behaviour.
+For MariaDB / MySQL / PostgreSQL before 15 / SQLite, use [`Insert::onConflict()`](insert.md#portable-upsert--onconflict) for upsert behaviour.
 
 [↑ Back to top](#)

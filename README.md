@@ -233,7 +233,7 @@ $archive = Insert::create()
     ->columns('id', 'name')
     ->select($selectQuery);
 
-// MariaDB upsert with RETURNING, on MariaDb105Dialect: PostgreSQL has no ON DUPLICATE KEY UPDATE
+// MariaDB upsert with RETURNING, on MariaDB 10.5 or later: PostgreSQL has no ON DUPLICATE KEY UPDATE
 $upsert = Insert::create()
     ->into('users')
     ->columns('id', 'email')
@@ -379,7 +379,7 @@ UniqueKey::create('uq_users_email')->columns(['email'])->nullsNotDistinct();
 // CONSTRAINT `uq_users_email` UNIQUE NULLS NOT DISTINCT (`email`) — PostgreSQL 15+
 ```
 
-`NULLS [NOT] DISTINCT` is accepted on the default dialect and on `Postgres15Dialect`; older Postgres, MariaDB / MySQL and SQLite throw `UnsupportedFeatureException` since none of them has an equivalent.
+`NULLS [NOT] DISTINCT` is accepted on the default dialect and on PostgreSQL from 15, through a dialect given that version or a later one. A PostgreSQL dialect for an earlier version or for none throws `UnsupportedFeatureException`, and so do MariaDB / MySQL and SQLite, since none of them has an equivalent.
 
 ### Foreign key
 
@@ -495,7 +495,7 @@ Early development, **unstable**. The API may still break between `0.x` releases,
 - **SELECT extensions:** Common Table Expressions (`WITH name [(cols)] AS (...)`) with `Select::with()` / `withRecursive()`, including multi-CTE and recursive bodies via `Set` unions.
 - **Parameter binding:** opt-in `prepare(Dialect): PreparedStatement` on every DML builder. `Expr::param(int|string, mixed)` declares a value under a key, and existing `Expression\Value` instances auto-convert in bind mode. Every placeholder is `?` on every dialect, a key used twice is two placeholders carrying its first value, and `PreparedStatement::bind($key, $value)` rebinds all of them, so a statement runs again with new values on any engine and in either prepare mode.
 - **UUID columns:** `DataType::Uuid` for DDL plus `Expr::uuid(value)` / `Expr::uuidColumn(name)` for DML. PostgreSQL gets the native `UUID` type with `::uuid` casts on literals/parameters where the type can't be inferred; MariaDB stores as `BINARY(16)` with transparent `UNHEX(...)` / `HEX(...)` conversion at value and projection boundaries — same pattern as the schema simulation; SQLite keeps the text, in a `TEXT` column.
-- **Dialects:** abstract `Dialect` base with a permissive `DefaultDialect`, vendor dialects (`MariaDbDialect` / `MariaDb105Dialect`, `PostgresDialect` / `Postgres15Dialect`, `SqliteDialect`), one renderer class per component, runtime selection via `Dialect::fromDsn()`, opt-in per-call rendering via `toSql(Dialect)`. Vendor-specific feature gates (e.g. PostgreSQL rejects `ON DUPLICATE KEY UPDATE`, MariaDB <10.5 rejects `RETURNING`) raise `UnsupportedFeatureException`.
+- **Dialects:** abstract `Dialect` base with a permissive `DefaultDialect`, vendor dialects (`MariaDbDialect`, `PostgresDialect`, `SqliteDialect`) that render for the version of their engine they are given, with `MariaDb105Dialect` and `Postgres15Dialect` as presets, one renderer class per component, runtime selection via `Dialect::fromPdo()` from a connection or `Dialect::fromDsn()`, opt-in per-call rendering via `toSql(Dialect)`. Vendor-specific feature gates (e.g. PostgreSQL rejects `ON DUPLICATE KEY UPDATE`, MariaDB before 10.5 rejects `RETURNING` on INSERT) raise `UnsupportedFeatureException`, and `supports(Feature)` answers before anything renders.
 - **Tests:** PHPUnit 13, with every test class naming what it covers. `composer test` runs the suite, and `composer coverage` and `composer mutation` hold its two floors. The integration suite executes statements on SQLite in memory through `SqliteDialect`, and its `database` group runs in CI against MariaDB and PostgreSQL, and skips on a machine without them.
 
 [↑ Back to top](#)

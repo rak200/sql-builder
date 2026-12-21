@@ -245,12 +245,12 @@ PrimaryKey::create()->columns(['tenant_id', 'id']);
 UniqueKey::create('uq_users_email')->columns(['email']);
 // CONSTRAINT `uq_users_email` UNIQUE (`email`)
 
-// Postgres 15+: NULLS [NOT] DISTINCT
+// PostgreSQL 15 and later: NULLS [NOT] DISTINCT
 UniqueKey::create('uq_users_email')->columns(['email'])->nullsNotDistinct();
 // CONSTRAINT `uq_users_email` UNIQUE NULLS NOT DISTINCT (`email`)
 ```
 
-`nullsDistinct()` / `nullsNotDistinct()` are accepted on the default dialect and on `Postgres15Dialect`; rejected on base Postgres (<15), on every MariaDB dialect and on SQLite.
+`nullsDistinct()` / `nullsNotDistinct()` are accepted on the default dialect and on PostgreSQL from 15, through a dialect given that version or a later one; rejected by a PostgreSQL dialect for an earlier version or for none, on MariaDB and on SQLite.
 
 ### ForeignKey
 

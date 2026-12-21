@@ -8,6 +8,7 @@ use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
@@ -15,6 +16,7 @@ use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Update;
 ```
 
 A **dialect** owns how every builder turns into SQL. Builders are thin data carriers; calling `__toString()` is just `Dialect::default()->renderXxx($this)`. To target a specific vendor or version, pass a dialect to `toSql()`:
@@ -27,9 +29,13 @@ $query->toSql(new PostgresDialect());           // SELECT * FROM "users"
 $query->toSql(Dialect::fromDsn('pgsql://h/db')); // SELECT * FROM "users"
 ```
 
+A dialect renders for one version of its engine, and `Dialect::fromPdo()` gives the one for the server
+a connection is open to, at that server's version: [Versions](#versions).
+
 ## Contents
 
 - [Available dialects](#available-dialects)
+- [Versions](#versions)
 - [Selecting a dialect by DSN](#selecting-a-dialect-by-dsn)
 - [Vendor-specific feature gates](#vendor-specific-feature-gates)
 - [Null-safe comparison](#null-safe-comparison)
@@ -46,10 +52,10 @@ $query->toSql(Dialect::fromDsn('pgsql://h/db')); // SELECT * FROM "users"
 | Dialect | Identifier quoting | Behaviour |
 |---------|-------------------|-----------|
 | `DefaultDialect` | backticks (`` ` ``) | Permissive baseline; accepts every feature the builders expose |
-| `PostgresDialect` | double quotes (`"`) | Postgres < 15; rejects `ON DUPLICATE KEY UPDATE`, `NULLS NOT DISTINCT`, `MERGE`, a targetless `ON CONFLICT DO UPDATE`, `CREATE VIEW IF NOT EXISTS`, a rename beside another `ALTER TABLE` operation, and `ORDER BY` / `LIMIT` on UPDATE and DELETE; renders DDL with PostgreSQL's type names, identity columns and `ALTER COLUMN`; writes a date and time with its UTC offset, inline and bound |
-| `Postgres15Dialect` | double quotes (`"`) | Postgres 15+; re-enables `NULLS [NOT] DISTINCT` and `MERGE` |
-| `MariaDbDialect` | backticks (`` ` ``) | MariaDB / MySQL base; rejects `UPDATE ... FROM`, `DELETE ... USING`, `RETURNING`, `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`, temporary views, and `SET DEFAULT` on a foreign key; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`, `doNothing()` included, `Expr::excluded()` → `VALUES()` and `defaultValues()` → `() VALUES ()`; rejects a constraint as the conflict target; rewrites null-safe operators to `<=>`; reads a set operand with a `WITH` of its own from a derived table; simulates schemas via name-prefix flattening |
-| `MariaDb105Dialect` | backticks (`` ` ``) | MariaDB 10.5+; re-enables `RETURNING` on INSERT and DELETE, and keeps refusing it on UPDATE, which MariaDB rejects through 11.8; otherwise inherits MariaDB behaviour |
+| `PostgresDialect` | double quotes (`"`) | PostgreSQL, at the version it is given: `MERGE` and `NULLS [NOT] DISTINCT` from 15 and `RETURNING` on MERGE from 17, none of them without a version; rejects `ON DUPLICATE KEY UPDATE`, a targetless `ON CONFLICT DO UPDATE`, `CREATE VIEW IF NOT EXISTS`, a rename beside another `ALTER TABLE` operation, and `ORDER BY` / `LIMIT` on UPDATE and DELETE; renders DDL with PostgreSQL's type names, identity columns and `ALTER COLUMN`; writes a date and time with its UTC offset, inline and bound |
+| `Postgres15Dialect` | double quotes (`"`) | A preset: `PostgresDialect` for 15, or for the later version it is given |
+| `MariaDbDialect` | backticks (`` ` ``) | MariaDB, at the version it is given: `RETURNING` on DELETE from 10.0.5, on INSERT from 10.5 and on UPDATE from 13.0, and an alias on DELETE from 11.6, none of them without a version; rejects `UPDATE ... FROM`, `DELETE ... USING`, `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`, temporary views, and `SET DEFAULT` on a foreign key; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`, `doNothing()` included, `Expr::excluded()` → `VALUES()` and `defaultValues()` → `() VALUES ()`; rejects a constraint as the conflict target; rewrites null-safe operators to `<=>`; reads a set operand with a `WITH` of its own from a derived table; simulates schemas via name-prefix flattening |
+| `MariaDb105Dialect` | backticks (`` ` ``) | A preset: `MariaDbDialect` for 10.5, or for the later version it is given |
 | `SqliteDialect` | backticks (`` ` ``) | SQLite 3.39+; doubles only the single quote and writes a boolean as `1` / `0`; renders set operands bare, null-safe operators as `IS` / `IS NOT`, and DDL in SQLite's forms: `INTEGER PRIMARY KEY AUTOINCREMENT`, `NOT NULL` on a primary key, a non-literal `DEFAULT` in parentheses, TRUNCATE as `DELETE FROM`; rejects `ON DUPLICATE KEY UPDATE`, a constraint as the conflict target, an upsert after `DEFAULT VALUES`, `DELETE ... USING`, `ORDER BY` / `LIMIT` on UPDATE and DELETE, `MERGE`, `LATERAL`, `ROLLUP`, `CUBE`, `GROUPING SETS`, `ANY` / `SOME` / `ALL`, sequences, schema DDL, an index inside `CREATE TABLE`, and every `ALTER TABLE` but one added, dropped or renamed column or a renamed table |
 
 Every dialect quotes each part of a qualified name on its own and doubles its quote character inside
@@ -60,9 +66,59 @@ is: `quoteSingleIdentifier('rep.ix')` is `` `rep.ix` ``.
 
 **`SqliteDialect` keeps the backticks**, although SQLite reads the standard double quotes too: it
 takes a double-quoted name that matches no column for a string, so a misspelled column would
-compare as a constant instead of failing. **It reads no version.** It renders for SQLite 3.39 and
-later, where `RIGHT` and `FULL` joins arrived, and an older SQLite rejects what it lacks with an
-error of its own: those joins before 3.39, `RETURNING` before 3.35, `UPDATE ... FROM` before 3.33.
+compare as a constant instead of failing. **It gates nothing on its version.** It renders for SQLite
+3.39 and later, where `RIGHT` and `FULL` joins arrived, and an older SQLite rejects what it lacks with
+an error of its own: those joins before 3.39, `RETURNING` before 3.35, `UPDATE ... FROM` before 3.33.
+
+[↑ Back to top](#)
+
+## Versions
+
+A dialect renders for one version of its engine, given to its constructor, and refuses what that
+version does not run:
+
+```php
+$update = Update::create()->table('users')->set('name', 'x')->returning('id');
+
+$update->toSql(new MariaDbDialect('13.0')); // UPDATE `users` SET `name` = 'x' RETURNING `id`
+$update->toSql(new MariaDbDialect('11.8')); // UnsupportedFeatureException: MariaDB supports RETURNING on UPDATE from 13.0, and this dialect renders for 11.8.
+```
+
+The version keeps its leading digits and dots and drops the rest, so a server's own report of its
+version is taken as it is, and one that does not start with a digit is refused:
+
+```php
+new MariaDbDialect('11.8.9-MariaDB-ubu2404')->version; // 11.8.9
+new MariaDbDialect('latest');                          // InvalidArgumentException: A dialect's version starts with its digits, such as 11.8; got 'latest'.
+```
+
+**A dialect with no version renders for none in particular.** It refuses every feature its engine
+gained in a version the dialect records, `RETURNING` on MariaDB and `MERGE` on PostgreSQL among them,
+so that nothing it renders fails on an older server. `MariaDb105Dialect` and `Postgres15Dialect` are
+presets, the parent dialect at 10.5 and at 15 or at the later version they are given, and refuse an
+earlier one. `versionAtLeast()` compares the version a dialect renders for:
+
+```php
+new MariaDbDialect('11.8')->versionAtLeast('10.6'); // true
+new MariaDbDialect()->versionAtLeast('10.6');       // false — no version is at least any
+new MariaDb105Dialect()->version;                   // 10.5
+```
+
+**`Dialect::fromPdo()` gives the dialect for the server a connection is open to, at that server's
+version**, which is the dialect to prepare the connection's statements for:
+
+```php
+$pdo = new PDO('sqlite::memory:');
+
+Dialect::fromPdo($pdo);          // SqliteDialect
+Dialect::fromPdo($pdo)->version; // 3... — the SQLite library PHP was built with
+```
+
+PDO's `mysql` driver connects to MariaDB and to MySQL alike. MariaDB names itself in its version and
+gets the MariaDB dialect for that version, `MariaDb105Dialect` from 10.5 on. MySQL gets
+`MariaDbDialect` with no version, as a MySQL version says nothing about MariaDB's features; there is
+no MySQL dialect here, and nothing in this library is measured against MySQL. PostgreSQL gets
+`Postgres15Dialect` from 15 on, and a driver other than those three gets `DefaultDialect`.
 
 [↑ Back to top](#)
 
@@ -72,7 +128,7 @@ error of its own: those joins before 3.39, `RETURNING` before 3.35, `UPDATE ... 
 
 ```php
 Dialect::fromDsn('mariadb://localhost/app');                  // MariaDbDialect
-Dialect::fromDsn('mariadb://localhost/app?version=10.5');     // MariaDb105Dialect
+Dialect::fromDsn('mariadb://localhost/app?version=11.8');     // MariaDb105Dialect
 Dialect::fromDsn('mysql://localhost/app');                    // MariaDbDialect
 Dialect::fromDsn('postgres://localhost/app');                 // PostgresDialect
 Dialect::fromDsn('pgsql://localhost/app');                    // PostgresDialect
@@ -82,13 +138,23 @@ Dialect::fromDsn('sqlite:/var/lib/app.db');                   // SqliteDialect
 Dialect::fromDsn('sqlsrv:Server=localhost;Database=app');     // DefaultDialect — an unknown scheme
 ```
 
-Recognised version hints:
-- `mariadb`/`mysql` `?version=10.5` (or ≥ 10.5) → `MariaDb105Dialect`
-- `postgres`/`pgsql`/`postgresql` `?version=15` (or ≥ 15) → `Postgres15Dialect`
+The `version` parameter becomes the dialect's version, and from the version a preset names, the
+preset carries it:
 
-`sqlite` and `sqlite3` give `SqliteDialect` whatever follows them, a version included.
+```php
+Dialect::fromDsn('mariadb://localhost/app?version=11.8')->version;  // 11.8
+Dialect::fromDsn('mariadb://localhost/app?version=10.4');           // MariaDbDialect
+Dialect::fromDsn('postgresql://localhost/app?version=14')->version; // 14
+```
 
-Older versions or unknown schemes fall back to the closest base dialect rather than throwing.
+- `mariadb`/`mysql` `?version=10.5` or later → `MariaDb105Dialect`, earlier → `MariaDbDialect`
+- `postgres`/`pgsql`/`postgresql` `?version=15` or later → `Postgres15Dialect`, earlier → `PostgresDialect`
+
+A version that does not start with a digit counts as none. `sqlite` and `sqlite3` give
+`SqliteDialect` whatever follows them, the version included, which it gates nothing on. A PDO DSN
+carries no version, so a dialect resolved from one has none; `Dialect::fromPdo()` asks the server.
+
+An unknown scheme falls back to `DefaultDialect` rather than throwing.
 
 [↑ Back to top](#)
 
@@ -96,46 +162,76 @@ Older versions or unknown schemes fall back to the closest base dialect rather t
 
 When a builder asks a dialect to render a feature it does not support, the dialect throws `Rak200\SqlBuilder\Dialect\UnsupportedFeatureException` at render time. The gate fires the moment you call `__toString()` / `toSql()` / `prepare()` — not when you call the builder method.
 
-Selected gates:
+**`supports()` answers before anything renders**, for each `Rak200\SqlBuilder\Dialect\Feature`, at
+the dialect's version, and `supportedSince()` gives the version that brings a feature:
 
-| Feature | Default | Postgres < 15 | Postgres 15+ | MariaDB | MariaDB 10.5+ | SQLite |
-|---------|:-------:|:-------------:|:------------:|:-------:|:-------------:|:------:|
-| `INSERT ... ON DUPLICATE KEY UPDATE` | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ |
-| `INSERT ... ON CONFLICT (...) DO UPDATE` | ✅ | ✅ | ✅ | ✅ *(translated)* | ✅ *(translated)* | ✅ |
-| `INSERT ... ON CONFLICT (...) DO NOTHING` | ✅ | ✅ | ✅ | ✅ *(translated)* | ✅ *(translated)* | ✅ |
-| `ON CONFLICT ON CONSTRAINT` (`onConflictConstraint()`) | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
-| `Expr::excluded()` | ✅ *(as `EXCLUDED.col`)* | ✅ *(as `EXCLUDED.col`)* | ✅ *(as `EXCLUDED.col`)* | ✅ *(as `VALUES(col)`)* | ✅ *(as `VALUES(col)`)* | ✅ *(as `EXCLUDED.col`)* |
-| `DEFAULT VALUES` (`defaultValues()`) | ✅ | ✅ | ✅ | ✅ *(as `() VALUES ()`)* | ✅ *(as `() VALUES ()`)* | ✅ *(without an upsert)* |
-| `onConflictWhere()` | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
-| `ON CONFLICT DO UPDATE` without a target | ✅ | ❌ | ❌ | ✅ *(translated)* | ✅ *(translated)* | ✅ |
-| `RETURNING` on INSERT / DELETE | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
-| `RETURNING` on UPDATE | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
-| Index inside `CREATE TABLE` / `ALTER TABLE` | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ |
-| `autoIncrement()` | ✅ | ✅ *(as an identity column)* | ✅ *(as an identity column)* | ✅ | ✅ | ✅ *(on the whole primary key)* |
-| `modifyColumn()` | ✅ | ✅ *(as `ALTER COLUMN`)* | ✅ *(as `ALTER COLUMN`)* | ✅ | ✅ | ❌ |
-| A rename beside another `ALTER TABLE` operation | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ |
-| `SET DEFAULT` on a foreign key | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
-| `UPDATE ... FROM` (multi-table) | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
-| `DELETE ... USING` (multi-table) | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
-| `ORDER BY` / `LIMIT` on UPDATE and DELETE | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ |
-| `CREATE VIEW IF NOT EXISTS` | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ |
-| `CREATE TEMPORARY VIEW` | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
-| `MERGE` (SQL:2003) | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
-| `NULLS [NOT] DISTINCT` on UNIQUE | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
-| `SCHEMA` DDL (CREATE/DROP/ALTER) | ✅ | ✅ | ✅ | ❌ *(table-prefix sim)* | ❌ | ❌ *(an attached database)* |
-| `Sequence::nextVal()` | ✅ *(`NEXT VALUE FOR`)* | ✅ *(`nextval()`)* | ✅ *(`nextval()`)* | ✅ *(`NEXT VALUE FOR`)* | ✅ *(`NEXT VALUE FOR`)* | ❌ |
-| `Sequence::noCache()` | ✅ *(`NO CACHE`)* | ✅ *(`CACHE 1`)* | ✅ *(`CACHE 1`)* | ✅ *(`NOCACHE`)* | ✅ *(`NOCACHE`)* | ❌ |
-| `Sequence::noCycle()` | ✅ *(`NO CYCLE`)* | ✅ *(`NO CYCLE`)* | ✅ *(`NO CYCLE`)* | ✅ *(`NOCYCLE`)* | ✅ *(`NOCYCLE`)* | ❌ |
-| `CASCADE` / `RESTRICT` on `DROP SEQUENCE` | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
-| `LATERAL` joins | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
-| `FULL JOIN` | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
-| `ROLLUP` | ✅ | ✅ | ✅ | ✅ *(as `WITH ROLLUP`)* | ✅ *(as `WITH ROLLUP`)* | ❌ |
-| `CUBE` / `GROUPING SETS` | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
-| `NULLS FIRST` / `NULLS LAST` in `ORDER BY` | ✅ | ✅ | ✅ | ✅ *(emulated)* | ✅ *(emulated)* | ✅ |
-| `OFFSET` without `LIMIT` | ✅ *(after `LIMIT -1`)* | ✅ | ✅ | ✅ *(after the largest `LIMIT`)* | ✅ *(after the largest `LIMIT`)* | ✅ *(after `LIMIT -1`)* |
-| `Binary::Regexp` | ✅ *(as `REGEXP`)* | ✅ *(as `~`)* | ✅ *(as `~`)* | ✅ *(as `REGEXP`)* | ✅ *(as `REGEXP`)* | ✅ *(as `REGEXP`)* |
+```php
+$dialect = new MariaDbDialect('11.8');
 
-**MariaDB's `WITH ROLLUP` covers the whole `GROUP BY`**, so a `ROLLUP` renders that way only when it is the entire clause and its items are plain expressions, and never beside `ORDER BY`, which MariaDB refuses (*Incorrect usage of CUBE/ROLLUP and ORDER BY*). **`NULLS FIRST` and `NULLS LAST` are emulated** by sorting on `expr IS NULL` first, `DESC` or `ASC`, so under `prepare()` a value in the expression binds twice. **A `FULL JOIN` is refused rather than rendered**: MariaDB has no full outer join and reads `FULL` as an alias for the table before it, so `a FULL JOIN b USING (id)` runs as an inner join and returns its rows without an error ([MDEV-13648](https://jira.mariadb.org/browse/MDEV-13648) tracks the join). **`SET DEFAULT` on a foreign key is refused for the same reason**: MariaDB creates the constraint with no error and no warning, and records `RESTRICT`. The MariaDB columns were measured by executing each feature against MariaDB 11.8 and 13.1. 13.1 also accepts `RETURNING` on UPDATE, which no dialect here renders yet. **The PostgreSQL dialects refuse what PostgreSQL 17 rejects**: `DO UPDATE` without a conflict target, `IF NOT EXISTS` on a view, where `orReplace()` is its form, a rename that is not the one operation of its `ALTER TABLE`, and `ORDER BY` or `LIMIT` on UPDATE and DELETE. A targetless `DO NOTHING` stays, as PostgreSQL accepts it.
+$dialect->supports(Feature::DeleteAlias);           // true
+$dialect->supports(Feature::UpdateReturning);       // false
+$dialect->supportedSince(Feature::UpdateReturning); // 13.0
+$dialect->supportedSince(Feature::LateralJoin);     // false — in no version
+```
+
+A `Feature` is a capability that some dialect refuses. The table gives each dialect's answer, with
+the version where one brought the feature; a row with no `Feature` is one every dialect renders,
+and says how each writes it.
+
+| Feature | `DefaultDialect` | `PostgresDialect` | `MariaDbDialect` | `SqliteDialect` |
+|---------|:-------:|:----------:|:-------:|:------:|
+| `INSERT ... ON DUPLICATE KEY UPDATE` — `Feature::OnDuplicateKeyUpdate` | ✅ | ❌ | ✅ | ❌ |
+| `INSERT ... ON CONFLICT (...) DO UPDATE` | ✅ | ✅ | ✅ *(translated)* | ✅ |
+| `INSERT ... ON CONFLICT (...) DO NOTHING` | ✅ | ✅ | ✅ *(translated)* | ✅ |
+| `ON CONFLICT ON CONSTRAINT` (`onConflictConstraint()`) — `Feature::OnConflictConstraint` | ✅ | ✅ | ❌ | ❌ |
+| `Expr::excluded()` | ✅ *(as `EXCLUDED.col`)* | ✅ *(as `EXCLUDED.col`)* | ✅ *(as `VALUES(col)`)* | ✅ *(as `EXCLUDED.col`)* |
+| `DEFAULT VALUES` (`defaultValues()`) | ✅ | ✅ | ✅ *(as `() VALUES ()`)* | ✅ *(without an upsert)* |
+| `onConflictWhere()` — `Feature::OnConflictWhere` | ✅ | ✅ | ❌ | ✅ |
+| `ON CONFLICT DO UPDATE` without a target — `Feature::OnConflictUpdateWithoutTarget` | ✅ | ❌ | ✅ *(translated)* | ✅ |
+| `RETURNING` on INSERT — `Feature::InsertReturning` | ✅ | ✅ | ✅ *(from 10.5)* | ✅ |
+| `RETURNING` on UPDATE — `Feature::UpdateReturning` | ✅ | ✅ | ✅ *(from 13.0)* | ✅ |
+| `RETURNING` on DELETE — `Feature::DeleteReturning` | ✅ | ✅ | ✅ *(from 10.0.5)* | ✅ |
+| An alias on DELETE — `Feature::DeleteAlias` | ✅ | ✅ | ✅ *(from 11.6)* | ✅ |
+| `UPDATE ... FROM` (multi-table) — `Feature::UpdateFrom` | ✅ | ✅ | ❌ | ✅ |
+| `DELETE ... USING` (multi-table) — `Feature::DeleteUsing` | ✅ | ✅ | ❌ | ❌ |
+| `ORDER BY` / `LIMIT` on UPDATE — `Feature::UpdateOrderByLimit` | ✅ | ❌ | ✅ | ❌ |
+| `ORDER BY` / `LIMIT` on DELETE — `Feature::DeleteOrderByLimit` | ✅ | ❌ | ✅ | ❌ |
+| `MERGE` (SQL:2003) — `Feature::Merge` | ✅ | ✅ *(from 15)* | ❌ | ❌ |
+| `RETURNING` on MERGE — `Feature::MergeReturning` | ✅ | ✅ *(from 17)* | ❌ | ❌ |
+| `LATERAL` joins — `Feature::LateralJoin` | ✅ | ✅ | ❌ | ❌ |
+| `FULL JOIN` — `Feature::FullJoin` | ✅ | ✅ | ❌ | ✅ |
+| `ROLLUP` — `Feature::Rollup` | ✅ | ✅ | ✅ *(as `WITH ROLLUP`)* | ❌ |
+| `CUBE` — `Feature::Cube` | ✅ | ✅ | ❌ | ❌ |
+| `GROUPING SETS` — `Feature::GroupingSets` | ✅ | ✅ | ❌ | ❌ |
+| `NULLS FIRST` / `NULLS LAST` in `ORDER BY` | ✅ | ✅ | ✅ *(emulated)* | ✅ |
+| `OFFSET` without `LIMIT` | ✅ *(after `LIMIT -1`)* | ✅ | ✅ *(after the largest `LIMIT`)* | ✅ *(after `LIMIT -1`)* |
+| `Binary::Regexp` | ✅ *(as `REGEXP`)* | ✅ *(as `~`)* | ✅ *(as `REGEXP`)* | ✅ *(as `REGEXP`)* |
+| Index inside `CREATE TABLE` / `ALTER TABLE` — `Feature::IndexInTable` | ✅ | ❌ | ✅ | ❌ |
+| `autoIncrement()` | ✅ | ✅ *(as an identity column)* | ✅ | ✅ *(on the whole primary key)* |
+| `modifyColumn()` — `Feature::ModifyColumn` | ✅ | ✅ *(as `ALTER COLUMN`)* | ✅ | ❌ |
+| A rename beside another `ALTER TABLE` operation — `Feature::RenameWithOtherChanges` | ✅ | ❌ | ✅ | ❌ |
+| `SET DEFAULT` on a foreign key — `Feature::ForeignKeySetDefault` | ✅ | ✅ | ❌ | ✅ |
+| `NULLS [NOT] DISTINCT` on UNIQUE — `Feature::NullsDistinct` | ✅ | ✅ *(from 15)* | ❌ | ❌ |
+| `CREATE VIEW IF NOT EXISTS` — `Feature::ViewIfNotExists` | ✅ | ❌ | ✅ | ✅ |
+| `CREATE TEMPORARY VIEW` — `Feature::TemporaryView` | ✅ | ✅ | ❌ | ✅ |
+| `SCHEMA` DDL (CREATE/DROP/ALTER) — `Feature::Schemas` | ✅ | ✅ | ❌ *(table-prefix sim)* | ❌ *(an attached database)* |
+| `Sequence::nextVal()` — `Feature::Sequences` | ✅ *(`NEXT VALUE FOR`)* | ✅ *(`nextval()`)* | ✅ *(`NEXT VALUE FOR`)* | ❌ |
+| `Sequence::noCache()` — `Feature::Sequences` | ✅ *(`NO CACHE`)* | ✅ *(`CACHE 1`)* | ✅ *(`NOCACHE`)* | ❌ |
+| `Sequence::noCycle()` — `Feature::Sequences` | ✅ *(`NO CYCLE`)* | ✅ *(`NO CYCLE`)* | ✅ *(`NOCYCLE`)* | ❌ |
+| `CASCADE` / `RESTRICT` on `DROP SEQUENCE` — `Feature::DropSequenceCascade` | ✅ | ✅ | ❌ | ❌ |
+
+**Each version is the first release measured to run the feature**, from MariaDB 10.4, 10.5, 10.6,
+10.11, 11.4, 11.5, 11.6, 11.8, 12.3, 13.0 and 13.1 and PostgreSQL 14, 15, 16 and 17, except
+`RETURNING` on DELETE: MariaDB documents it from 10.0.5, and 10.4, the oldest measured, runs it.
+**An alias on DELETE is refused before 11.6 rather than rewritten.** MariaDB's multi-table form,
+``DELETE `u` FROM `users` AS `u` ``, runs on every version measured, but through 10.11 it fails
+with error 1093 once a subquery reads the same table, which is the one statement that needs the
+alias; without one, a column is qualified with the table's own name. The pipeline runs every
+version gate against the servers of its database job, MariaDB 11.8 and PostgreSQL 17, rendered by
+the dialect `fromPdo()` gives each, and the test suite renders a statement for each `Feature` on
+every dialect, so that the table, the dialects' answers and the renderers cannot disagree.
+
+**MariaDB's `WITH ROLLUP` covers the whole `GROUP BY`**, so a `ROLLUP` renders that way only when it is the entire clause and its items are plain expressions, and never beside `ORDER BY`, which MariaDB refuses (*Incorrect usage of CUBE/ROLLUP and ORDER BY*). **`NULLS FIRST` and `NULLS LAST` are emulated** by sorting on `expr IS NULL` first, `DESC` or `ASC`, so under `prepare()` a value in the expression binds twice. **A `FULL JOIN` is refused rather than rendered**: MariaDB has no full outer join and reads `FULL` as an alias for the table before it, so `a FULL JOIN b USING (id)` runs as an inner join and returns its rows without an error ([MDEV-13648](https://jira.mariadb.org/browse/MDEV-13648) tracks the join). **`SET DEFAULT` on a foreign key is refused for the same reason**: MariaDB creates the constraint with no error and no warning, and records `RESTRICT`. The rest of the MariaDB column was measured by executing each feature against MariaDB 11.8 and 13.1. **The PostgreSQL dialects refuse what PostgreSQL 17 rejects**: `DO UPDATE` without a conflict target, `IF NOT EXISTS` on a view, where `orReplace()` is its form, a rename that is not the one operation of its `ALTER TABLE`, and `ORDER BY` or `LIMIT` on UPDATE and DELETE. A targetless `DO NOTHING` stays, as PostgreSQL accepts it.
 
 **The SQLite column was measured on SQLite 3.40, 3.46 and 3.54**, and the SQLite dialect refuses
 what the oldest of them rejects. `ORDER BY` and `LIMIT` on UPDATE and DELETE are refused although
@@ -247,11 +343,11 @@ Schema DDL is refused, as attaching a database is not a statement any builder re
 
 Adding support for a new vendor is additive — no need to touch any builder.
 
-1. Create `src/Dialect/<Vendor>/<Vendor>Dialect.php` extending `DefaultDialect` (or another existing dialect).
+1. Create `src/Dialect/<Vendor>/<Vendor>Dialect.php` extending `DefaultDialect` (or another existing dialect). Override `supportedSince()` with the dialect's answer for each `Feature` it refuses, `false`, or gains in a version, that version.
 2. If the vendor uses different identifier quoting or string escaping, override `quoteIdentifier()`, `quoteSingleIdentifier()` and `quoteValue()` on the dialect itself, `columnType()` if it names column types differently, and `dateTimeLiteral()` if it writes a date and time differently, as `PostgresDialect` does.
-3. For each component whose rendering deviates, create a renderer in `src/Dialect/<Vendor>/Renderer/` extending the matching default renderer, then override the protected `xxxRenderer()` accessor on the dialect to wire it in.
-4. Add unit tests under `tests/Unit/Dialect/` — both vendor-specific assertions and a dialect-propagation case to make sure nested expressions inherit the dialect.
-5. Register the scheme in `src/Dialect/Dsn/DsnParser.php` if you want DSN-based selection.
+3. For each component whose rendering deviates, create a renderer in `src/Dialect/<Vendor>/Renderer/` extending the matching default renderer, then override the protected `xxxRenderer()` accessor on the dialect to wire it in. A renderer that gates on a version asks `$this->dialect->supports()`, and refuses with `UnsupportedFeatureException::forVersion()`, whose message names the version that brings the feature and the dialect's own.
+4. Add unit tests under `tests/Unit/Dialect/` — both vendor-specific assertions and a dialect-propagation case to make sure nested expressions inherit the dialect — and the dialect to `FeatureTest`, which fails where its answers and its renderers disagree.
+5. Register the scheme in `DsnParser::resolve()` for `Dialect::fromDsn()`, and the PDO driver's name in `Dialect::fromPdo()`.
 
 [Renderers](renderers.md) has the composition model: every renderer, the accessor that wires it in, and what each engine overrides.
 
