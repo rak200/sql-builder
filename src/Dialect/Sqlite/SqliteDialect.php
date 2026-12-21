@@ -65,7 +65,8 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ViewRenderer;
  *   {@see ColumnRenderer} and {@see TableRenderer}).
  * - **What SQLite has no form of** is refused: MERGE, sequences, schemas, `LATERAL`, `ROLLUP` and
  *   its kin, `ANY` and `ALL`, `ON DUPLICATE KEY UPDATE`, `DELETE … USING`, row locks (see
- *   {@see SelectRenderer}), and most of ALTER TABLE.
+ *   {@see SelectRenderer}), `EXCEPT ALL` and `INTERSECT ALL` (see {@see SetRenderer}), and most of
+ *   ALTER TABLE.
  *
  * Identifiers keep the default dialect's backticks. SQLite reads the standard double quotes too, but
  * it takes a double-quoted name that matches no column for a string, so a misspelled column would
@@ -98,7 +99,7 @@ class SqliteDialect extends DefaultDialect
             Feature::LateralJoin, Feature::Rollup, Feature::Cube, Feature::GroupingSets, Feature::CaseInsensitiveRegexp, Feature::IndexInTable,
             Feature::ModifyColumn, Feature::RenameWithOtherChanges, Feature::NullsDistinct, Feature::Schemas,
             Feature::Sequences, Feature::DropSequenceCascade, Feature::RowLocking, Feature::LockSkipLocked, Feature::LockOf,
-            Feature::LockWithGrouping, Feature::LockInSetOperation => false,
+            Feature::LockWithGrouping, Feature::LockInSetOperation, Feature::ExceptAll, Feature::IntersectAll => false,
             default => parent::supportedSince($feature),
         };
     }

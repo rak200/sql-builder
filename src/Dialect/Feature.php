@@ -89,6 +89,12 @@ enum Feature
     /** A locked SELECT as an operand of UNION, INTERSECT or EXCEPT. */
     case LockInSetOperation;
 
+    /** `EXCEPT ALL`, from `Set::except()` with `$all`. */
+    case ExceptAll;
+
+    /** `INTERSECT ALL`, from `Set::intersect()` with `$all`. */
+    case IntersectAll;
+
     /** A regular-expression match that ignores case, from `Expr::regexp()` with `caseInsensitive`. */
     case CaseInsensitiveRegexp;
 

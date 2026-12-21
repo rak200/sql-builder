@@ -153,7 +153,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is a database |
 | `SelectRenderer` | renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and refuses it beside `ORDER BY`; writes a share lock as `LOCK IN SHARE MODE`, and refuses a lock that names its tables, and `SKIP LOCKED` before 10.6 |
 | `SequenceRenderer` | writes `NOCACHE` and `NOCYCLE`, and refuses DROP SEQUENCE's `CASCADE` and `RESTRICT` |
-| `SetRenderer` | reads an operand with a `WITH` of its own from a named derived table, as MariaDB parses no `WITH` inside an operand in parentheses |
+| `SetRenderer` | reads an operand with a `WITH` of its own from a named derived table, as MariaDB parses no `WITH` inside an operand in parentheses; refuses `EXCEPT ALL` and `INTERSECT ALL` before 10.5 |
 | `TableRenderer` | refuses TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | refuses `FROM`, and refuses `RETURNING` before 13.0 |
@@ -214,7 +214,7 @@ overrides `unboundedLimit()`.
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is an attached database |
 | `SelectRenderer` | refuses every lock, as SQLite has no row locks |
 | `SequenceRenderer` | refuses every sequence statement |
-| `SetRenderer` | renders each operand bare, and one with a `WITH`, `ORDER BY`, `LIMIT` or `OFFSET` as `SELECT * FROM (…)`; leaves the running result without parentheses before an `INTERSECT`, as SQLite already evaluates a chain left to right |
+| `SetRenderer` | renders each operand bare, and one with a `WITH`, `ORDER BY`, `LIMIT` or `OFFSET` as `SELECT * FROM (…)`; leaves the running result without parentheses before an `INTERSECT`, as SQLite already evaluates a chain left to right; refuses `EXCEPT ALL` and `INTERSECT ALL` |
 | `TableRenderer` | makes the columns of a primary key `NOT NULL` and moves a one-column key onto its auto-increment column; renders TRUNCATE as `DELETE FROM`; refuses an index inside CREATE or ALTER TABLE, more than one ALTER operation, `MODIFY COLUMN`, `ADD` and `DROP CONSTRAINT`, an added primary key, a new name with a schema, TRUNCATE's `RESTART IDENTITY`, and `CASCADE` and `RESTRICT` on DROP and TRUNCATE |
 | `UnaryExpressionRenderer` | refuses `ANY`, `SOME` and `ALL` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
@@ -224,7 +224,8 @@ overrides `unboundedLimit()`.
 `SqliteDialect` also overrides `quoteValue()` and `columnType()`. Five default renderers keep each
 step it changes in a protected method of its own: `SelectRenderer::renderLock()`, which MariaDB's
 and PostgreSQL's override too, beside `renderLockStrength()`, `SetRenderer::renderOperand()`,
-`renderSetOperand()` and `renderRunningResult()`, `InsertRenderer::renderSource()`, `ColumnRenderer::renderDefault()`, and
+`renderSetOperand()`, `renderRunningResult()` and `renderOperator()`, which MariaDB's overrides too,
+`InsertRenderer::renderSource()`, `ColumnRenderer::renderDefault()`, and
 `IndexRenderer::renderName()` and `renderTable()`.
 
 [↑ Back to top](#)

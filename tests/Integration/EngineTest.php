@@ -735,6 +735,40 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * `EXCEPT ALL` removes one copy of a row for each copy in the operand, and `INTERSECT ALL` keeps as
+     * many as the side with fewer holds (#88). A chain still runs left to right: the engines give an
+     * `INTERSECT ALL` precedence, as an `INTERSECT`, so it applies to the whole running result only
+     * because the running result is in parentheses.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testExceptAllAndIntersectAllKeepTheCopiesOfARow(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+
+        if (!$this->dialect->supports(Feature::ExceptAll) || !$this->dialect->supports(Feature::IntersectAll)) {
+            $this->markTestSkipped('The server runs no EXCEPT ALL or INTERSECT ALL.');
+        }
+
+        foreach (['sqlb_x' => '1), (1), (1), (2), (3', 'sqlb_y' => '1), (2), (2', 'sqlb_z' => '1), (1), (2'] as $table => $values) {
+            $this->pdo->exec("CREATE TEMPORARY TABLE {$table} (v INT)");
+            $this->pdo->exec("INSERT INTO {$table} (v) VALUES ({$values})");
+        }
+
+        $from = static fn (string $table): Select => Select::create()->select('v')->from("sqlb_{$table}");
+        $values = fn (Set $set): array => $this->rows($set->orderBy('v')->prepare($this->dialect));
+
+        $this->assertSame([1, 1, 3], $values(Set::create($from('x'))->except($from('y'), all: true)));
+        $this->assertSame([1, 1, 2], $values(Set::create($from('x'))->intersect($from('z'), all: true)));
+        $this->assertSame([3], $values(Set::create($from('x'))->except($from('y'))));
+        $this->assertSame([3], $values(Set::create($from('x'))->except(Set::create($from('y'))->union($from('z'), all: true), all: true)));
+        // Left to right; with the INTERSECT ALL first, the engines return [1, 1, 1, 2, 2, 2] and [1, 1, 3].
+        $this->assertSame([1, 1, 2], $values(Set::create($from('y'))->union($from('x'), all: true)->intersect($from('z'), all: true)));
+        $this->assertSame([1, 1], $values(Set::create($from('x'))->except($from('y'), all: true)->intersect($from('z'), all: true)));
+    }
+
+    /**
      * A lock holds the rows it reads against another session until the transaction ends (#69):
      * `SKIP LOCKED` leaves them out, `NOWAIT` fails before the lock timeout rather than at it, and a
      * share lock lets another share lock in and keeps an update lock out.
@@ -928,6 +962,8 @@ final class EngineTest extends TestCase
             ['mariadb', Feature::DeleteReturning, static fn (Dialect $d): string => Delete::create()->from('users')->where(Expr::eq('id', 3))->returning('id')->toSql($d)],
             ['mariadb', Feature::DeleteAlias, static fn (Dialect $d): string => Delete::create()->from('users', 'u')->where(Expr::eq('u.id', 3))->toSql($d)],
             ['mariadb', Feature::LockSkipLocked, static fn (Dialect $d): string => Select::create()->select('id')->from('users')->forUpdate()->skipLocked()->toSql($d)],
+            ['mariadb', Feature::ExceptAll, static fn (Dialect $d): string => Set::create(Select::create()->select('id')->from('users'))->except(Select::create()->select('id')->from('users')->where(Expr::eq('id', 1)), all: true)->toSql($d)],
+            ['mariadb', Feature::IntersectAll, static fn (Dialect $d): string => Set::create(Select::create()->select('id')->from('users'))->intersect(Select::create()->select('id')->from('users')->where(Expr::eq('id', 1)), all: true)->toSql($d)],
             ['postgres', Feature::Merge, static fn (Dialect $d): string => $merge()->toSql($d)],
             ['postgres', Feature::MergeReturning, static fn (Dialect $d): string => $merge()->returning('t.id')->toSql($d)],
             ['postgres', Feature::NullsDistinct, static fn (Dialect $d): string => Table::alter('users')->constraint(UniqueKey::create('users_email_uq')->columns(['email'])->nullsNotDistinct())->toSql($d)],

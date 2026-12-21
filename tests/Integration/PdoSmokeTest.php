@@ -17,6 +17,7 @@ use Rak200\SqlBuilder\Common\Enum\Operator\Math;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Index;
@@ -421,6 +422,41 @@ final class PdoSmokeTest extends TestCase
         ;
 
         $this->assertSame(['e', 'n'], $this->column($query));
+    }
+
+    /**
+     * SQLite has no `EXCEPT ALL` or `INTERSECT ALL`, and rejects both as a syntax error (#88). Numbering
+     * the copies of each row in both operands gives the plain operator their answers, as the refusal
+     * says, NULL copies included.
+     */
+    public function testSqliteKeepsTheCopiesOfARowOnlyWhenTheyAreNumbered(): void
+    {
+        foreach (['x' => '1), (1), (1), (2), (3), (NULL), (NULL', 'y' => '1), (2), (2), (NULL', 'z' => '1), (1), (2), (NULL), (NULL'] as $table => $values) {
+            $this->pdo->exec("CREATE TABLE `{$table}` (`v` INTEGER)");
+            $this->pdo->exec("INSERT INTO `{$table}` (`v`) VALUES ({$values})");
+        }
+
+        $from = static fn (string $table): Select => Select::create()->select('v')->from($table);
+        $numbered = static fn (string $table): Select => Select::create()
+            ->select('v', Expr::over(Expr::func('ROW_NUMBER'), Window::create()->partitionBy('v'))->as('n'))
+            ->from($table)
+        ;
+        $values = fn (Set $set): array => $this->query(Select::create()->select('v')->from($set, 'd')->orderBy('v')->toSql($this->dialect))->fetchAll(PDO::FETCH_COLUMN);
+
+        $this->assertSame([null, 1, 1, 3], $values(Set::create($numbered('x'))->except($numbered('y'))));
+        $this->assertSame([null, null, 1, 1, 2], $values(Set::create($numbered('x'))->intersect($numbered('z'))));
+
+        foreach ([Set::create($from('x'))->except($from('y'), all: true), Set::create($from('x'))->intersect($from('z'), all: true)] as $set) {
+            try {
+                $set->toSql($this->dialect);
+                $this->fail('The dialect rendered an ALL that SQLite has no form of.');
+            } catch (UnsupportedFeatureException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $this->expectException(PDOException::class);
+        $this->query('SELECT `v` FROM `x` EXCEPT ALL SELECT `v` FROM `y`');
     }
 
     /**

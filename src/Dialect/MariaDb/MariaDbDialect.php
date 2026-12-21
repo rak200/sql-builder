@@ -73,8 +73,9 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   `CONTINUE IDENTITY` and `CASCADE` / `RESTRICT`.
  * - **What arrived in a version**: `RETURNING` on DELETE renders from 10.0.5,
  *   on INSERT from 10.5 and on UPDATE from 13.0, an alias on DELETE from
- *   11.6, and `SKIP LOCKED` from 10.6 (see {@see supportedSince()}). Without
- *   a version, none of them does; {@see MariaDb105Dialect} renders for 10.5.
+ *   11.6, `SKIP LOCKED` from 10.6, and `EXCEPT ALL` and `INTERSECT ALL` from
+ *   10.5 (see {@see supportedSince()}). Without a version, none of them does;
+ *   {@see MariaDb105Dialect} renders for 10.5.
  * - **Feature gates**: PostgreSQL-only multi-table forms (`UPDATE ... FROM`,
  *   `DELETE ... USING`) are rejected in every version.
  * - **What MariaDB has no form of**: `LATERAL` joins, `CUBE`,
@@ -112,6 +113,7 @@ class MariaDbDialect extends DefaultDialect
             Feature::DeleteAlias => '11.6',
             Feature::UpdateReturning => '13.0',
             Feature::LockSkipLocked => '10.6',
+            Feature::ExceptAll, Feature::IntersectAll => '10.5',
             Feature::LockOf, Feature::OnConflictConstraint, Feature::OnConflictWhere, Feature::UpdateFrom, Feature::DeleteUsing,
             Feature::Merge, Feature::MergeReturning, Feature::LateralJoin, Feature::FullJoin, Feature::Cube,
             Feature::GroupingSets, Feature::ForeignKeySetDefault, Feature::NullsDistinct, Feature::TemporaryView,

@@ -13,7 +13,7 @@ For a package overview, see the [top-level README](../README.md).
 5. [DML — UPDATE](update.md) — `Update` builder: SET and `setAll()`, multi-table FROM (Postgres), WHERE, ORDER BY / LIMIT (MySQL), RETURNING
 6. [DML — DELETE](delete.md) — `Delete` builder: multi-table USING (Postgres), WHERE, ORDER BY / LIMIT (MySQL), RETURNING
 7. [DML — MERGE](merge.md) — SQL:2003 `Merge` builder with WHEN MATCHED / NOT MATCHED branches
-8. [DML — Set operations](set-operations.md) — `Set` builder: UNION / UNION ALL / EXCEPT / INTERSECT, and a set wherever a SELECT goes
+8. [DML — Set operations](set-operations.md) — `Set` builder: UNION, EXCEPT and INTERSECT, each with or without ALL, and a set wherever a SELECT goes
 9. [DDL](ddl.md) — `Table`, `Column`, `View`, `Sequence`, `Index`, `Schema`, and constraints (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`); CREATE / ALTER / DROP / TRUNCATE
 10. [Dialects](dialects.md) — `Dialect` abstraction, `DefaultDialect`, MariaDB / PostgreSQL and their versions, `SqliteDialect`, `Dialect::fromPdo()`, `Dialect::fromDsn()`, vendor-specific feature gates and `Feature`, writing your own dialect
 11. [Renderers](renderers.md) — the extension API: the `Dialect` contract, every renderer and the accessor that wires it in, the MariaDB, PostgreSQL and SQLite overrides, writing a renderer

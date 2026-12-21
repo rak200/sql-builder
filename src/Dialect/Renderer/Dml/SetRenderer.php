@@ -14,9 +14,10 @@ use Rak200\SqlBuilder\Dml\Set;
  * Renders a {@see Set} (UNION/EXCEPT/INTERSECT) statement with optional
  * ORDER BY, LIMIT and OFFSET on the combined result.
  *
- * A chain is evaluated left to right. The standard, PostgreSQL and MariaDB give `INTERSECT` precedence
- * over `UNION` and `EXCEPT`, and the parentheses around each operand do not change that, so the running
- * result goes in parentheses of its own before an `INTERSECT` that follows either of them.
+ * A chain is evaluated left to right. The standard, PostgreSQL and MariaDB give `INTERSECT` and
+ * `INTERSECT ALL` precedence over `UNION` and `EXCEPT`, with or without `ALL`, and the parentheses
+ * around each operand do not change that, so the running result goes in parentheses of its own before
+ * an `INTERSECT` that follows either of them.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -45,28 +46,35 @@ class SetRenderer implements ComponentRenderer
         $sql = '';
         $loose = false; // whether the running result has a UNION or an EXCEPT outside parentheses
 
-        foreach ($component->operations as $index => $operation) {
+        foreach ($component->operations as $operation) {
             $query = $operation['query'] instanceof Set
                 ? $this->renderSetOperand($operation['query'])
                 : $this->renderOperand($operation['query']);
+            $type = $operation['type'];
 
-            if ($index === 0) {
+            if ($type === null) { // the first operand, which no operator precedes
                 $sql = $query;
 
                 continue;
             }
 
-            if ($operation['type'] !== Set::INTERSECT) {
+            if ($type !== Set::INTERSECT && $type !== Set::INTERSECT_ALL) {
                 $loose = true;
             } elseif ($loose) {
                 $sql = $this->renderRunningResult($sql);
                 $loose = false;
             }
 
-            $sql .= ' ' . $operation['type'] . ' ' . $query;
+            $sql .= ' ' . $this->renderOperator($type) . ' ' . $query;
         }
 
         return $sql;
+    }
+
+    /** The keywords of one operator: `UNION`, `EXCEPT` or `INTERSECT`, each with or without `ALL`. */
+    protected function renderOperator(string $type): string
+    {
+        return $type;
     }
 
     /** The running result in parentheses, so the INTERSECT that follows applies to all of it. */

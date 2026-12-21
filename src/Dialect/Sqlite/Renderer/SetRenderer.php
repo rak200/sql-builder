@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Dialect\Sqlite\Renderer;
 
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer as BaseSetRenderer;
+use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 
@@ -21,6 +22,10 @@ use Rak200\SqlBuilder\Dml\Set;
  *
  * SQLite gives the three operators one precedence and evaluates a chain left to right, so the running
  * result needs no parentheses before an `INTERSECT`, and SQLite would reject them.
+ *
+ * SQLite has no `EXCEPT ALL` or `INTERSECT ALL`. Numbering the copies of each row in both operands
+ * with `ROW_NUMBER() OVER (PARTITION BY` every column`)` makes each copy distinct, so the plain
+ * operator keeps or removes each copy as the `ALL` form would.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -45,5 +50,17 @@ class SetRenderer extends BaseSetRenderer
     protected function renderRunningResult(string $sql): string
     {
         return $sql;
+    }
+
+    /** The operator, refusing `EXCEPT ALL` and `INTERSECT ALL`. */
+    protected function renderOperator(string $type): string
+    {
+        if ($type === Set::EXCEPT_ALL || $type === Set::INTERSECT_ALL) {
+            $plain = $type === Set::EXCEPT_ALL ? Set::EXCEPT : Set::INTERSECT;
+
+            throw new UnsupportedFeatureException("SQLite does not support {$type}; number the copies of each row in both operands with ROW_NUMBER() OVER (PARTITION BY every column), and use {$plain}.");
+        }
+
+        return parent::renderOperator($type);
     }
 }

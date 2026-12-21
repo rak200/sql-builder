@@ -152,6 +152,14 @@ final class FeatureTest extends TestCase
                 static fn (Dialect $d): string => Set::create($query()->forUpdate())->union($query())->toSql($d),
                 static fn (Dialect $d): string => Set::create($query())->except($query()->forShare())->toSql($d),
             ],
+            Feature::ExceptAll => [
+                static fn (Dialect $d): string => Set::create($query())->except($query(), all: true)->toSql($d),
+                static fn (Dialect $d): string => Set::create($query())->union($query())->except(Set::create($query())->except($query(), all: true))->toSql($d),
+            ],
+            Feature::IntersectAll => [
+                static fn (Dialect $d): string => Set::create($query())->intersect($query(), all: true)->toSql($d),
+                static fn (Dialect $d): string => Set::create($query())->union($query(), all: true)->intersect($query(), all: true)->toSql($d),
+            ],
             Feature::CaseInsensitiveRegexp => [static fn (Dialect $d): string => $query()->where(Expr::regexp('a', '^b', caseInsensitive: true))->toSql($d)],
             Feature::IndexInTable => [
                 static fn (Dialect $d): string => Table::create('t')->column($column('a'))->index(Index::create('t_a')->columns(['a']))->toSql($d),

@@ -18,14 +18,12 @@ dialects' answers.
 
 ### Engine coverage
 
-1. **EXCEPT ALL and INTERSECT ALL** (#88). MariaDB 10.5 runs both, so no version gate is needed;
-   SQLite rejects both, and its dialect refuses them.
-2. **DISTINCT ON** (#89). The first row per group on PostgreSQL; the other dialects refuse it.
+1. **DISTINCT ON** (#89). The first row per group on PostgreSQL; the other dialects refuse it.
    PostgreSQL rejects a lock beside it, as beside DISTINCT, so its dialect refuses the pair too.
-3. **Portable functions** (#79). Each of them needs a per-engine `Expr::raw()` today.
-4. **Multi-table UPDATE and DELETE on MariaDB** (#80). The MariaDB dialects refuse `from()` and
+2. **Portable functions** (#79). Each of them needs a per-engine `Expr::raw()` today.
+3. **Multi-table UPDATE and DELETE on MariaDB** (#80). The MariaDB dialects refuse `from()` and
    `using()`, and point at a JOIN form that no builder can express.
-5. **JSON access** (#81). Last of the stage, as its largest.
+4. **JSON access** (#81). Last of the stage, as its largest.
 
 ### DDL
 
