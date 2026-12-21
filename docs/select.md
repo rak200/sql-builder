@@ -8,6 +8,7 @@ use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Enum\Sort\Nulls;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
@@ -20,6 +21,7 @@ use Rak200\SqlBuilder\Dml\Set;
 ## Contents
 
 - [Projection](#projection)
+- [DISTINCT ON](#distinct-on)
 - [FROM](#from)
 - [JOIN family](#join-family)
 - [LATERAL joins](#lateral-joins)
@@ -65,6 +67,73 @@ Select::create()->distinct()->select('email')->from('users');
 ```
 
 If you omit `select()` entirely you get `SELECT *`.
+
+[↑ Back to top](#)
+
+## DISTINCT ON
+
+**`distinctOn()` keeps the first row of each group of rows that are equal on its expressions**:
+`DISTINCT ON`, which only PostgreSQL has. The first row is the first in the ORDER BY, so the latest
+order of each customer is:
+
+```php
+$latest = Select::create()
+    ->distinctOn('customer_id')
+    ->select('customer_id', 'id', 'created_at')
+    ->from('orders')
+    ->orderBy('customer_id')
+    ->orderBy('created_at', Direction::DESC)
+    ->orderBy('id');
+// PostgreSQL: SELECT DISTINCT ON ("customer_id") "customer_id", "id", "created_at" FROM "orders" ORDER BY "customer_id" ASC, "created_at" DESC, "id" ASC
+```
+
+- **The ORDER BY starts with the DISTINCT ON expressions**, or PostgreSQL rejects the query with
+  SQLSTATE `42P10`. PostgreSQL makes that check itself: it matches `o.customer_id` with
+  `customer_id`, and a position with the column at it, so no comparison of the text could.
+- **End the ORDER BY with a column that breaks ties**, as `id` does above; without one, a group
+  whose first rows tie keeps any of them.
+- **Each call appends, and a string is a column**; `resetDistinctOn()` drops the list. Beside
+  `distinct()`, it renders alone: the rows it keeps are already distinct, and PostgreSQL rejects
+  the two keywords together.
+
+**MariaDB and SQLite have no `DISTINCT ON`**, and their dialects refuse it. Numbering the rows of
+each group with `ROW_NUMBER()`, in the order the ORDER BY gives, and keeping the rows numbered 1 is
+the form both run:
+
+```php
+$latest->toSql(new MariaDbDialect());
+// UnsupportedFeatureException: MariaDB does not support DISTINCT ON; number the rows of each group with ROW_NUMBER() OVER (PARTITION BY the DISTINCT ON expressions ORDER BY the rest of the ORDER BY) in a derived table, and keep the rows numbered 1.
+
+$numbered = Select::create()
+    ->select('customer_id', 'id', 'created_at', Expr::over(
+        Expr::func('ROW_NUMBER'),
+        Window::create()->partitionBy('customer_id')->orderBy('created_at', Direction::DESC)->orderBy('id')
+    )->as('n'))
+    ->from('orders');
+Select::create()->select('customer_id', 'id', 'created_at')->from($numbered, 'o')->where(Expr::eq('n', 1))->orderBy('customer_id');
+// MariaDB: SELECT `customer_id`, `id`, `created_at` FROM (SELECT `customer_id`, `id`, `created_at`, ROW_NUMBER() OVER (PARTITION BY `customer_id` ORDER BY `created_at` DESC, `id` ASC) AS `n` FROM `orders`) AS `o` WHERE (`n` = 1) ORDER BY `customer_id` ASC
+```
+
+**PostgreSQL rejects a lock beside `DISTINCT ON`**, and its dialect refuses the pair. Selecting the
+key of each row in a subquery, and locking the rows with those keys, holds only the rows kept:
+
+```php
+Select::create()->from('orders')->where(Expr::in('id', (clone $latest)->resetSelect()->select('id')))->forUpdate();
+// PostgreSQL: SELECT * FROM "orders" WHERE ("id" IN (SELECT DISTINCT ON ("customer_id") "id" FROM "orders" ORDER BY "customer_id" ASC, "created_at" DESC, "id" ASC)) FOR UPDATE
+```
+
+**`seekAfter()` refuses a query with `DISTINCT ON`, and `distinctOn()` a query that seeks**, with
+`LogicException`. The cursor filters the rows before `DISTINCT ON` keeps one of each group, so the
+group a page ended on would come back on the next page with another of its rows. Seek in an outer
+query instead, over the `DISTINCT ON` query as a derived table:
+
+```php
+Select::create()->from($latest, 'l')->orderBy('customer_id')->limit(20)->seekAfter(['customer_id' => 10]);
+// PostgreSQL: SELECT * FROM (SELECT DISTINCT ON ("customer_id") "customer_id", "id", "created_at" FROM "orders" ORDER BY "customer_id" ASC, "created_at" DESC, "id" ASC) AS "l" WHERE ("customer_id" > 10) ORDER BY "customer_id" ASC LIMIT 20
+```
+
+`toCount()` counts the groups: its copy keeps the `DISTINCT ON` and drops the ORDER BY, which only
+chooses the row each group keeps.
 
 [↑ Back to top](#)
 
@@ -534,10 +603,10 @@ Select::create()->from('users')->where(Expr::and(...$filters));
 
 ## Resetting clauses
 
-Each clause a method fills has a reset that empties it again: `resetSelect()`, `resetWhere()`,
-`resetGroupBy()`, `resetHaving()`, `resetOrderBy()`, `resetLimit()`, `resetOffset()` and
-`resetLock()`. With
-`clone`, one definition gives a page of rows and another projection of all of them:
+Each clause a method fills has a reset that empties it again: `resetSelect()`,
+`resetDistinctOn()`, `resetWhere()`, `resetGroupBy()`, `resetHaving()`, `resetOrderBy()`,
+`resetLimit()`, `resetOffset()` and `resetLock()`. With `clone`, one definition gives a page of rows
+and another projection of all of them:
 
 ```php
 $base = Select::create()

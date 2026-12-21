@@ -425,6 +425,33 @@ final class PdoSmokeTest extends TestCase
     }
 
     /**
+     * SQLite has no DISTINCT ON, and rejects it as a syntax error; the `ROW_NUMBER()` form the
+     * refusal names keeps the first row of each group (#89).
+     */
+    public function testSqliteKeepsTheFirstRowOfEachGroupByNumberingIt(): void
+    {
+        $this->pdo->exec('CREATE TABLE `sqlb_orders` (`id` INTEGER PRIMARY KEY, `customer_id` INTEGER NOT NULL, `created_at` INTEGER NOT NULL)');
+        $this->pdo->exec('INSERT INTO `sqlb_orders` VALUES (1, 10, 100), (2, 10, 300), (3, 10, 200), (4, 20, 150), (5, 20, 150), (6, 30, 50)');
+
+        $numbered = Select::create()
+            ->select('customer_id', 'id', Expr::over(Expr::func('ROW_NUMBER'), Window::create()->partitionBy('customer_id')->orderBy('created_at', Direction::DESC)->orderBy('id'))->as('n'))
+            ->from('sqlb_orders')
+        ;
+        $kept = Select::create()->select('id')->from($numbered, 'o')->where(Expr::eq('n', 1))->orderBy('customer_id');
+        $this->assertSame([2, 4, 6], $this->query($kept->toSql($this->dialect))->fetchAll(PDO::FETCH_COLUMN));
+
+        try {
+            Select::create()->distinctOn('customer_id')->select('id')->from('sqlb_orders')->toSql($this->dialect);
+            $this->fail('The dialect rendered DISTINCT ON.');
+        } catch (UnsupportedFeatureException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->expectException(PDOException::class);
+        $this->query('SELECT DISTINCT ON (`customer_id`) `id` FROM `sqlb_orders`');
+    }
+
+    /**
      * SQLite has no `EXCEPT ALL` or `INTERSECT ALL`, and rejects both as a syntax error (#88). Numbering
      * the copies of each row in both operands gives the plain operator their answers, as the refusal
      * says, NULL copies included.

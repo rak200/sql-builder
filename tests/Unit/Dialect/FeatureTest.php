@@ -156,6 +156,10 @@ final class FeatureTest extends TestCase
                 static fn (Dialect $d): string => Set::create($query())->except($query(), all: true)->toSql($d),
                 static fn (Dialect $d): string => Set::create($query())->union($query())->except(Set::create($query())->except($query(), all: true))->toSql($d),
             ],
+            Feature::DistinctOn => [
+                static fn (Dialect $d): string => $query()->distinctOn('a')->orderBy('a')->toSql($d),
+                static fn (Dialect $d): string => $query()->distinct()->distinctOn('a', Expr::raw('1'))->toSql($d),
+            ],
             Feature::IntersectAll => [
                 static fn (Dialect $d): string => Set::create($query())->intersect($query(), all: true)->toSql($d),
                 static fn (Dialect $d): string => Set::create($query())->union($query(), all: true)->intersect($query(), all: true)->toSql($d),

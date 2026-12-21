@@ -114,7 +114,7 @@ class MariaDbDialect extends DefaultDialect
             Feature::UpdateReturning => '13.0',
             Feature::LockSkipLocked => '10.6',
             Feature::ExceptAll, Feature::IntersectAll => '10.5',
-            Feature::LockOf, Feature::OnConflictConstraint, Feature::OnConflictWhere, Feature::UpdateFrom, Feature::DeleteUsing,
+            Feature::LockOf, Feature::DistinctOn, Feature::OnConflictConstraint, Feature::OnConflictWhere, Feature::UpdateFrom, Feature::DeleteUsing,
             Feature::Merge, Feature::MergeReturning, Feature::LateralJoin, Feature::FullJoin, Feature::Cube,
             Feature::GroupingSets, Feature::ForeignKeySetDefault, Feature::NullsDistinct, Feature::TemporaryView,
             Feature::Schemas, Feature::DropSequenceCascade => false,

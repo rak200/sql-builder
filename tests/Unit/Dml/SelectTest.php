@@ -625,6 +625,101 @@ final class SelectTest extends TestCase
         Select::create()->from('public.jobs')->forShare('public.jobs');
     }
 
+    /** The first order of each customer: the ORDER BY starts with the DISTINCT ON column and breaks ties (#89). */
+    public function testDistinctOnKeepsTheFirstRowOfEachGroup(): void
+    {
+        $query = Select::create()
+            ->distinctOn('customer_id')
+            ->select('customer_id', 'created_at')
+            ->from('orders')
+            ->orderBy('customer_id')
+            ->orderBy('created_at', Direction::DESC)
+            ->orderBy('id')
+        ;
+
+        $this->assertSame('SELECT DISTINCT ON (`customer_id`) `customer_id`, `created_at` FROM `orders` ORDER BY `customer_id` ASC, `created_at` DESC, `id` ASC', $query->toSql(new DefaultDialect()));
+        $this->assertEquals([Expr::ref('customer_id')], $query->distinctOn->toArray());
+    }
+
+    public function testEachDistinctOnAppendsAndTakesAnExpression(): void
+    {
+        $query = Select::create()->distinctOn('a')->distinctOn(Expr::raw('LOWER(b)'), 'c')->from('t');
+
+        $this->assertSame('SELECT DISTINCT ON (`a`, LOWER(b), `c`) * FROM `t`', $query->toSql(new DefaultDialect()));
+    }
+
+    /** The rows DISTINCT ON keeps are already distinct, and PostgreSQL rejects the two keywords together. */
+    public function testDistinctOnRendersAloneBesideDistinct(): void
+    {
+        $this->assertSame('SELECT DISTINCT ON (`a`) `a`, `b` FROM `t`', Select::create()->distinct()->distinctOn('a')->select('a', 'b')->from('t')->toSql(new DefaultDialect()));
+        $this->assertSame('SELECT DISTINCT ON (`a`) `a`, `b` FROM `t`', Select::create()->distinctOn('a')->distinct()->select('a', 'b')->from('t')->toSql(new DefaultDialect()));
+    }
+
+    public function testResetDistinctOnLeavesDistinctAsItWas(): void
+    {
+        $this->assertSame('SELECT `a` FROM `t`', Select::create()->distinctOn('a')->select('a')->from('t')->resetDistinctOn()->toSql(new DefaultDialect()));
+        $this->assertSame('SELECT DISTINCT `a` FROM `t`', Select::create()->distinct()->distinctOn('a')->select('a')->from('t')->resetDistinctOn()->toSql(new DefaultDialect()));
+    }
+
+    public function testACloneKeepsItsOwnDistinctOn(): void
+    {
+        $query = Select::create()->distinctOn('a')->from('t');
+        $copy = (clone $query)->distinctOn('b');
+
+        $this->assertSame('SELECT DISTINCT ON (`a`) * FROM `t`', $query->toSql(new DefaultDialect()));
+        $this->assertSame('SELECT DISTINCT ON (`a`, `b`) * FROM `t`', $copy->toSql(new DefaultDialect()));
+    }
+
+    /**
+     * The cursor filters the rows before DISTINCT ON keeps one of each group, so the group a page
+     * ended on would come back on the next with another of its rows (#89).
+     *
+     * @param callable(): mixed $build
+     */
+    #[DataProvider('seekingDistinctOn')]
+    public function testSeekAfterAndDistinctOnRefuseEachOther(callable $build): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('seekAfter() puts its cursor in the WHERE, which filters the rows before DISTINCT ON keeps one of each group, so a group from the page before would come back with another of its rows: read the DISTINCT ON query as a derived table, and seek in the outer query.');
+
+        $build();
+    }
+
+    /** @return iterable<string, array{callable(): mixed}> */
+    public static function seekingDistinctOn(): iterable
+    {
+        yield 'seekAfter() on a query with DISTINCT ON' => [static fn (): Select => Select::create()->distinctOn('customer_id')->from('orders')->orderBy('customer_id')->orderBy('id')->seekAfter(['customer_id' => 10, 'id' => 3])];
+
+        yield 'distinctOn() on a query that seeks' => [static fn (): Select => Select::create()->from('orders')->orderBy('customer_id')->seekAfter(['customer_id' => 10])->distinctOn('customer_id')];
+
+        yield 'distinctOn() after a reset of another clause' => [static fn (): Select => Select::create()->from('orders')->orderBy('customer_id')->seekAfter(['customer_id' => 10])->resetOrderBy()->distinctOn('customer_id')];
+    }
+
+    /** resetWhere() drops the cursor with the rest of the WHERE, and a seekAfter() that threw put none there. */
+    public function testDistinctOnFollowsAQueryThatNoLongerSeeks(): void
+    {
+        $reset = Select::create()->from('orders')->orderBy('customer_id')->seekAfter(['customer_id' => 10])->resetWhere()->distinctOn('customer_id');
+        $this->assertSame('SELECT DISTINCT ON (`customer_id`) * FROM `orders` ORDER BY `customer_id` ASC', $reset->toSql(new DefaultDialect()));
+
+        $failed = Select::create()->from('orders')->orderBy('customer_id');
+
+        try {
+            $failed->seekAfter(['id' => 10]);
+            $this->fail('seekAfter() took a cursor keyed by a column the ORDER BY does not sort on.');
+        } catch (InvalidArgumentException) {
+            $this->assertSame('SELECT DISTINCT ON (`customer_id`) * FROM `orders` ORDER BY `customer_id` ASC', $failed->distinctOn('customer_id')->toSql(new DefaultDialect()));
+        }
+    }
+
+    /** The derived-table form the refusal points to: DISTINCT ON inside, the cursor outside (#89). */
+    public function testTheOuterQuerySeeksOverDistinctOn(): void
+    {
+        $firstOrders = Select::create()->distinctOn('customer_id')->select('customer_id', 'id')->from('orders')->orderBy('customer_id')->orderBy('id');
+        $page = Select::create()->from($firstOrders, 'f')->orderBy('customer_id')->limit(2)->seekAfter(['customer_id' => 10]);
+
+        $this->assertSame('SELECT * FROM (SELECT DISTINCT ON (`customer_id`) `customer_id`, `id` FROM `orders` ORDER BY `customer_id` ASC, `id` ASC) AS `f` WHERE (`customer_id` > 10) ORDER BY `customer_id` ASC LIMIT 2', $page->toSql(new DefaultDialect()));
+    }
+
     /** A SELECT with a clause of every kind a reset drops. */
     private static function everyClause(): Select
     {

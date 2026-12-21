@@ -187,6 +187,18 @@ final class PageableTest extends TestCase
         $this->assertSame('SELECT * FROM `jobs` WHERE (`taken_at` IS NULL) FOR UPDATE SKIP LOCKED', (string) $query);
     }
 
+    /**
+     * A count over DISTINCT ON counts its groups: the copy keeps the DISTINCT ON and drops the ORDER BY,
+     * which only chooses the row a group keeps, and selects `1` in place of `*`, as one row of each
+     * group is still kept (#89).
+     */
+    public function testCountingDistinctOnCountsItsGroups(): void
+    {
+        $query = Select::create()->distinctOn('customer_id')->from('orders')->orderBy('customer_id')->orderBy('id');
+
+        $this->assertSame('SELECT COUNT(*) AS `COUNT` FROM (SELECT DISTINCT ON (`customer_id`) 1 FROM `orders`) AS `counted`', (string) $query->toCount());
+    }
+
     /** Two queries combined, ordered by their one column. */
     private static function set(): Set
     {

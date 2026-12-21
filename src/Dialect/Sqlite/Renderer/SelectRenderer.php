@@ -19,6 +19,16 @@ use Rak200\SqlBuilder\Dml\Select;
  */
 class SelectRenderer extends BaseSelectRenderer
 {
+    /** The modifier after `SELECT`, refusing `DISTINCT ON`, which SQLite has no form of. */
+    protected function renderDistinct(Select $component): string
+    {
+        if (!$component->distinctOn->isEmpty()) {
+            throw new UnsupportedFeatureException('SQLite does not support DISTINCT ON; number the rows of each group with ROW_NUMBER() OVER (PARTITION BY the DISTINCT ON expressions ORDER BY the rest of the ORDER BY) in a derived table, and keep the rows numbered 1.');
+        }
+
+        return parent::renderDistinct($component);
+    }
+
     /** Refuse the locking clause. */
     protected function renderLock(Select $component): string
     {
