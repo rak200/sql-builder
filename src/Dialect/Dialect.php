@@ -22,6 +22,7 @@ use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
 use Rak200\SqlBuilder\Common\Expression\Regexp as RegexpExpression;
 use Rak200\SqlBuilder\Common\Expression\Sql as SqlExpression;
 use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
+use Rak200\SqlBuilder\Common\Expression\Truth as TruthExpression;
 use Rak200\SqlBuilder\Common\Expression\Unary as UnaryExpression;
 use Rak200\SqlBuilder\Common\Expression\UuidInput as UuidInputExpression;
 use Rak200\SqlBuilder\Common\Expression\UuidOutput as UuidOutputExpression;
@@ -474,6 +475,9 @@ abstract class Dialect
     /** Render raw SQL that takes values, each where its placeholder stands. */
     abstract public function renderSqlExpression(SqlExpression $component): string;
 
+    /** Render a condition that holds for every row or for none. */
+    abstract public function renderTruthExpression(TruthExpression $component): string;
+
     /** Render a function call. */
     abstract public function renderFunctionExpression(FunctionExpression $component): string;
 
@@ -546,6 +550,7 @@ abstract class Dialect
             $expression instanceof UuidOutputExpression => $this->renderUuidOutputExpression($expression),
             $expression instanceof RawExpression => $this->renderRawExpression($expression),
             $expression instanceof SqlExpression => $this->renderSqlExpression($expression),
+            $expression instanceof TruthExpression => $this->renderTruthExpression($expression),
             $expression instanceof FunctionExpression => $this->renderFunctionExpression($expression),
             $expression instanceof GroupingExpression => $this->renderGroupingExpression($expression),
             $expression instanceof SubqueryExpression => $this->renderSubqueryExpression($expression),

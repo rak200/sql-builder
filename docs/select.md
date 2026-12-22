@@ -30,6 +30,8 @@ use Rak200\SqlBuilder\Dml\Set;
 - [Common Table Expressions (WITH)](#common-table-expressions-with)
 - [Window functions (OVER)](#window-functions-over)
 - [Subqueries](#subqueries)
+- [Conditional building](#conditional-building)
+- [Resetting clauses](#resetting-clauses)
 - [Rendering](#rendering)
 
 [↑ Back to top](#)
@@ -207,7 +209,17 @@ Select::create()
 // ... HAVING (COUNT(*) > 5)
 ```
 
-Successive `having()` calls AND-compose.
+Successive `having()` calls AND-compose, and `orHaving()` OR-composes, as `orWhere()` does:
+
+```php
+Select::create()
+    ->select('region')
+    ->from('sales')
+    ->groupBy('region')
+    ->having(Expr::gt(Expr::count(), 10))
+    ->orHaving(Expr::gt(Expr::sum('amount'), 1000));
+// ... HAVING ((COUNT(*) > 10) OR (SUM(`amount`) > 1000))
+```
 
 [↑ Back to top](#)
 
@@ -321,6 +333,75 @@ Select::create()
     ->from('orders')
     ->where(Expr::binary('user_id', Binary::In, Expr::subquery($activeIds)));
 ```
+
+[↑ Back to top](#)
+
+## Conditional building
+
+`when()` runs a step on the builder where a condition holds, and `unless()` where it does not, and
+each takes a second step for the other case. `tap()` runs a step whatever the case, such as a filter
+the application applies to many statements. None of them breaks the chain:
+
+```php
+// What the user searched for, '' for nothing:
+$term = 'ann';
+$onlyActive = fn (Select $q) => $q->where(Expr::eq('active', true));
+
+Select::create()
+    ->from('users')
+    ->when($term !== '', fn (Select $q) => $q->where(Expr::contains('name', $term)))
+    ->unless($term !== '', fn (Select $q) => $q->orderBy('name'))
+    ->tap($onlyActive);
+// ... WHERE ((`name` LIKE '%ann%' ESCAPE '!') AND (`active` = TRUE))
+```
+
+A step gets the builder and builds on it, and returns that builder, as every builder method does, or
+nothing. A builder changes in place, so a step that returned a copy or a new builder would lose what
+it built, and is refused:
+
+```php
+Select::create()->from('users')->when(true, fn (Select $q) => (clone $q)->limit(1));
+// LogicException: The step given to when() returned Rak200\SqlBuilder\Dml\Select, which is not the builder it was given: ...
+```
+
+The condition is a `bool`, so that what PHP reads as false, such as `'0'`, is not taken for one by
+accident. Every builder takes the three, from the trait `Rak200\SqlBuilder\Common\Composable`:
+`Select`, `Insert`, `Update`, `Delete`, `Merge` and `Set`.
+
+A list of filters may start empty, because an `Expr::and()` of no terms is the condition that holds
+for every row ([Logical composition](expressions.md#logical-composition)):
+
+```php
+// A request with no filter leaves the list empty:
+$filters = [];
+Select::create()->from('users')->where(Expr::and(...$filters));
+// SELECT * FROM `users` WHERE (1 = 1)
+```
+
+[↑ Back to top](#)
+
+## Resetting clauses
+
+Each clause a method fills has a reset that empties it again: `resetSelect()`, `resetWhere()`,
+`resetGroupBy()`, `resetHaving()`, `resetOrderBy()`, `resetLimit()` and `resetOffset()`. With
+`clone`, one definition gives a page of rows and the count of all of them:
+
+```php
+$base = Select::create()
+    ->select('id', 'name')
+    ->from('users')
+    ->where(Expr::eq('active', true))
+    ->orderBy('name')
+    ->limit(20)
+    ->offset(40);
+$count = (clone $base)->resetSelect()->select(Expr::count())->resetOrderBy()->resetLimit()->resetOffset();
+// SELECT COUNT(*) AS `COUNT` FROM `users` WHERE (`active` = TRUE)
+$base;
+// SELECT `id`, `name` FROM `users` WHERE (`active` = TRUE) ORDER BY `name` ASC LIMIT 20 OFFSET 40
+```
+
+With no `select()` after `resetSelect()`, the statement selects `*`. A reset changes the builder in
+place, as every method does, so reset a copy to keep the original.
 
 [↑ Back to top](#)
 

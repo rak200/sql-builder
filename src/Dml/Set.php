@@ -6,6 +6,7 @@ namespace Rak200\SqlBuilder\Dml;
 
 use InvalidArgumentException;
 use Rak200\Collections\Vector;
+use Rak200\SqlBuilder\Common\Composable;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
@@ -20,6 +21,8 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  */
 final class Set implements ExpressionInterface
 {
+    use Composable;
+
     /** UNION set operator. */
     public const string UNION = 'UNION';
 

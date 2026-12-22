@@ -87,6 +87,7 @@ the components under `Rak200\SqlBuilder\`.
 | `renderUuidOutputExpression()` | `Common\Expression\UuidOutput` | `Common\UuidOutputExpressionRenderer` | `uuidOutputExpressionRenderer()` |
 | `renderRawExpression()` | `Common\Expression\Raw` | `Common\RawExpressionRenderer` | `rawExpressionRenderer()` |
 | `renderSqlExpression()` | `Common\Expression\Sql` | `Common\SqlExpressionRenderer` | `sqlExpressionRenderer()` |
+| `renderTruthExpression()` | `Common\Expression\Truth` | `Common\TruthExpressionRenderer` | `truthExpressionRenderer()` |
 | `renderFunctionExpression()` | `Common\Expression\Func` | `Common\FunctionExpressionRenderer` | `functionExpressionRenderer()` |
 | `renderGroupingExpression()` | `Common\Expression\Grouping` | `Common\GroupingExpressionRenderer` | `groupingExpressionRenderer()` |
 | `renderExistsExpression()` | `Common\Expression\Exists` | `Common\ExistsExpressionRenderer` | `existsExpressionRenderer()` |

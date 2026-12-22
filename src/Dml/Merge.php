@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dml;
 
+use InvalidArgumentException;
+use Rak200\SqlBuilder\Common\Composable;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Common\Expression\Truth;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Reference\Table as TableReference;
 use Rak200\SqlBuilder\Dialect\Dialect;
@@ -32,6 +35,8 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  */
 final class Merge implements ExpressionInterface
 {
+    use Composable;
+
     /**
      * Target table.
      */
@@ -83,9 +88,18 @@ final class Merge implements ExpressionInterface
         return $this;
     }
 
-    /** Set the predicate that pairs source rows with target rows: `ON ...`. */
+    /**
+     * Set the predicate that pairs source rows with target rows: `ON ...`.
+     *
+     * @throws InvalidArgumentException when the condition holds for every row, as an
+     *                                  {@see Expression::and()} of no terms does, which would pair every
+     *                                  source row with every target row
+     */
     public function on(ExpressionInterface $condition): static
     {
+        if ($condition instanceof Truth && $condition->holds) {
+            throw new InvalidArgumentException('The condition holds for every row, as an Expr::and() of no terms does, and as the ON of a MERGE would pair every source row with every target row.');
+        }
         $this->on = $condition;
 
         return $this;

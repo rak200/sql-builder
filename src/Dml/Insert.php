@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Dml;
 
 use InvalidArgumentException;
+use Rak200\SqlBuilder\Common\Composable;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Dialect\Dialect;
@@ -25,6 +26,8 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  */
 final class Insert implements ExpressionInterface
 {
+    use Composable;
+
     /** The refusal of a row source or a column list beside DEFAULT VALUES. */
     private const string DEFAULT_VALUES_ALONE = 'INSERT DEFAULT VALUES takes no columns, VALUES or SELECT.';
 

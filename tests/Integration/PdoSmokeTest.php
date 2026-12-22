@@ -382,6 +382,46 @@ final class PdoSmokeTest extends TestCase
         $this->assertSame([7], $statement->fetchAll(PDO::FETCH_COLUMN));
     }
 
+    /** A filter list that starts empty runs: an AND of no terms matches every row, an OR of none no row (#74). */
+    public function testAFilterListThatStartsEmptyRuns(): void
+    {
+        $this->pdo->exec('CREATE TABLE `items` (`id` INTEGER PRIMARY KEY, `kind` TEXT NOT NULL)');
+        $this->pdo->exec("INSERT INTO `items` VALUES (1, 'a'), (2, 'b'), (3, 'a')");
+        $ids = fn (ExpressionInterface $where): array => $this->column(Select::create()->select('id')->from('items')->where($where)->orderBy('id'));
+
+        $this->assertSame([1, 2, 3], $ids(Expr::and()));
+        $this->assertSame([], $ids(Expr::or()));
+        $this->assertSame([1, 3], $ids(Expr::and(Expr::and(), Expr::eq('kind', 'a'))));
+        $this->assertSame([1, 2, 3], $ids(Expr::or(Expr::eq('kind', 'a'), Expr::and())));
+    }
+
+    /** A count and a page come from one definition, and each runs (#74). */
+    public function testACountAndAPageComeFromOneDefinition(): void
+    {
+        $this->pdo->exec('CREATE TABLE `people` (`id` INTEGER PRIMARY KEY, `name` TEXT NOT NULL, `active` INTEGER NOT NULL)');
+        $this->pdo->exec("INSERT INTO `people` VALUES (1, 'd', 1), (2, 'b', 1), (3, 'c', 0), (4, 'a', 1), (5, 'e', 1)");
+        $base = Select::create()->select('id')->from('people')->where(Expr::eq('active', true))->orderBy('name')->limit(2)->offset(1);
+
+        $count = (clone $base)->resetSelect()->select(Expr::count())->resetOrderBy()->resetLimit()->resetOffset();
+
+        $this->assertSame([2, 1], $this->column($base));
+        $this->assertSame([4], $this->column($count));
+    }
+
+    /** `orHaving()` OR-composes the groups it keeps (#74). */
+    public function testOrHavingKeepsEitherGroup(): void
+    {
+        $this->pdo->exec('CREATE TABLE `sales` (`region` TEXT NOT NULL, `amount` INTEGER NOT NULL)');
+        $this->pdo->exec("INSERT INTO `sales` VALUES ('n', 10), ('n', 20), ('s', 1), ('e', 500), ('w', 5), ('w', 5)");
+        $query = Select::create()->select('region')->from('sales')->groupBy('region')
+            ->having(Expr::gt(Expr::count(), 1))->having(Expr::gt(Expr::sum('amount'), 15))
+            ->orHaving(Expr::gt(Expr::sum('amount'), 100))
+            ->orderBy('region')
+        ;
+
+        $this->assertSame(['e', 'n'], $this->column($query));
+    }
+
     public function testNullSafeComparisonsExecute(): void
     {
         $this->pdo->exec('CREATE TABLE `flags` (`id` INTEGER PRIMARY KEY, `value` INTEGER)');

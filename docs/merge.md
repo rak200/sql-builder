@@ -139,7 +139,9 @@ Render-time checks fire from the renderer; calling `__toString()` / `toSql()` wi
 
 - `into()` — target required
 - `using()` — source required
-- `on()` — join condition required
+- `on()` — join condition required. `on()` refuses, at once, a condition that holds for every
+  row, as an [`Expr::and()` of no terms](expressions.md#logical-composition) does, which would pair
+  every source row with every target row; an explicit `Expr::raw('TRUE')` says so on purpose
 - at least one `whenMatchedXxx()` / `whenNotMatchedInsert()` / `whenDoNothing()`
 
 `whenNotMatchedInsert()` also throws if the columns and values arrays have different lengths.

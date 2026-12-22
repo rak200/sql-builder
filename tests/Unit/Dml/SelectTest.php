@@ -313,4 +313,85 @@ final class SelectTest extends TestCase
     {
         $this->assertSame('SELECT 1', (string) Select::create()->select(Expression::raw('1 ')));
     }
+
+    /** Each reset drops its clause and leaves every other (#74). */
+    #[DataProvider('resets')]
+    public function testEachResetDropsItsClauseAndNoOther(callable $reset, string $sql): void
+    {
+        $select = self::everyClause();
+
+        $this->assertSame($select, $reset($select));
+        $this->assertSame($sql, $select->toSql(new DefaultDialect()));
+    }
+
+    /**
+     * Each reset, and the statement {@see everyClause()} renders after it.
+     *
+     * @return iterable<string, array{callable(Select): Select, string}>
+     */
+    public static function resets(): iterable
+    {
+        yield 'resetSelect()' => [static fn (Select $q): Select => $q->resetSelect(), 'SELECT * FROM `t` WHERE (`a` = 1) GROUP BY `g` HAVING (`n` > 1) ORDER BY `id` ASC LIMIT 10 OFFSET 20'];
+
+        yield 'resetWhere()' => [static fn (Select $q): Select => $q->resetWhere(), 'SELECT `id` FROM `t` GROUP BY `g` HAVING (`n` > 1) ORDER BY `id` ASC LIMIT 10 OFFSET 20'];
+
+        yield 'resetGroupBy()' => [static fn (Select $q): Select => $q->resetGroupBy(), 'SELECT `id` FROM `t` WHERE (`a` = 1) HAVING (`n` > 1) ORDER BY `id` ASC LIMIT 10 OFFSET 20'];
+
+        yield 'resetHaving()' => [static fn (Select $q): Select => $q->resetHaving(), 'SELECT `id` FROM `t` WHERE (`a` = 1) GROUP BY `g` ORDER BY `id` ASC LIMIT 10 OFFSET 20'];
+
+        yield 'resetOrderBy()' => [static fn (Select $q): Select => $q->resetOrderBy(), 'SELECT `id` FROM `t` WHERE (`a` = 1) GROUP BY `g` HAVING (`n` > 1) LIMIT 10 OFFSET 20'];
+
+        yield 'resetLimit()' => [static fn (Select $q): Select => $q->resetLimit(), 'SELECT `id` FROM `t` WHERE (`a` = 1) GROUP BY `g` HAVING (`n` > 1) ORDER BY `id` ASC LIMIT -1 OFFSET 20'];
+
+        yield 'resetOffset()' => [static fn (Select $q): Select => $q->resetOffset(), 'SELECT `id` FROM `t` WHERE (`a` = 1) GROUP BY `g` HAVING (`n` > 1) ORDER BY `id` ASC LIMIT 10'];
+    }
+
+    /** After a reset, the clause starts again from what is added next (#74). */
+    public function testAResetClauseStartsAgain(): void
+    {
+        $select = self::everyClause()->resetSelect()->select('name')->resetOrderBy()->orderBy('name', SortDirection::DESC)->resetWhere()->where(Expression::eq('b', 2));
+
+        $this->assertSame('SELECT `name` FROM `t` WHERE (`b` = 2) GROUP BY `g` HAVING (`n` > 1) ORDER BY `name` DESC LIMIT 10 OFFSET 20', $select->toSql(new DefaultDialect()));
+    }
+
+    /** Resetting a copy leaves the original as it was (#74). */
+    public function testResettingACopyLeavesTheOriginal(): void
+    {
+        $original = self::everyClause();
+        $sql = $original->toSql(new DefaultDialect());
+
+        (clone $original)->resetSelect()->resetWhere()->resetGroupBy()->resetHaving()->resetOrderBy()->resetLimit()->resetOffset();
+
+        $this->assertSame($sql, $original->toSql(new DefaultDialect()));
+    }
+
+    /** A count and a page from one definition (#74). */
+    public function testACountAndAPageComeFromOneDefinition(): void
+    {
+        $base = Select::create()->select('id', 'name')->from('users')->where(Expression::eq('active', true))->orderBy('name')->limit(20)->offset(40);
+        $count = (clone $base)->resetSelect()->select(Expression::count())->resetOrderBy()->resetLimit()->resetOffset();
+
+        $this->assertSame('SELECT COUNT(*) AS `COUNT` FROM `users` WHERE (`active` = TRUE)', $count->toSql(new DefaultDialect()));
+        $this->assertSame('SELECT `id`, `name` FROM `users` WHERE (`active` = TRUE) ORDER BY `name` ASC LIMIT 20 OFFSET 40', $base->toSql(new DefaultDialect()));
+    }
+
+    /** `orHaving()` OR-composes with the condition before it, and starts one where there is none (#74). */
+    public function testOrHavingOrComposesWithTheConditionBeforeIt(): void
+    {
+        $select = Select::create()->from('t')->groupBy('g');
+
+        $this->assertSame('SELECT * FROM `t` GROUP BY `g` HAVING (`n` > 1)', (clone $select)->orHaving(Expression::gt('n', 1))->toSql(new DefaultDialect()));
+        $this->assertSame(
+            'SELECT * FROM `t` GROUP BY `g` HAVING (((`n` > 1) AND (`m` > 2)) OR (`n` < 0))',
+            $select->having(Expression::gt('n', 1))->having(Expression::gt('m', 2))->orHaving(Expression::lt('n', 0))->toSql(new DefaultDialect()),
+        );
+    }
+
+    /** A SELECT with a clause of every kind a reset drops. */
+    private static function everyClause(): Select
+    {
+        return Select::create()->select('id')->from('t')->where(Expression::eq('a', 1))->groupBy('g')->having(Expression::gt('n', 1))
+            ->orderBy('id')->limit(10)->offset(20)
+        ;
+    }
 }
