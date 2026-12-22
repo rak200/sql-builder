@@ -95,6 +95,9 @@ enum Feature
     /** `INTERSECT ALL`, from `Set::intersect()` with `$all`. */
     case IntersectAll;
 
+    /** `DISTINCT ON`, the first row of each group, from `Select::distinctOn()`. */
+    case DistinctOn;
+
     /** A regular-expression match that ignores case, from `Expr::regexp()` with `caseInsensitive`. */
     case CaseInsensitiveRegexp;
 

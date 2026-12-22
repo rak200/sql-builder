@@ -19,6 +19,7 @@ use Rak200\SqlBuilder\Common\Enum\Operator\Math;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Index;
@@ -732,6 +733,73 @@ final class EngineTest extends TestCase
         yield 'PostgreSQL, native prepares' => ['postgres', false];
 
         yield 'PostgreSQL, emulated prepares' => ['postgres', true];
+    }
+
+    /**
+     * DISTINCT ON keeps the first row of each group on PostgreSQL, and the `ROW_NUMBER()` form its
+     * refusal names keeps the same rows on MariaDB (#89). On PostgreSQL, the forms the docs give in
+     * place of what is refused run: a page sought in an outer query, and a lock on the rows a
+     * DISTINCT ON subquery keeps. What PostgreSQL rejects itself, an ORDER BY that does not start with
+     * the DISTINCT ON expressions, and what the dialects refuse, the server rejects.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testDistinctOnKeepsTheFirstRowOfEachGroup(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec('CREATE TEMPORARY TABLE sqlb_orders (id INT PRIMARY KEY, customer_id INT NOT NULL, created_at INT NOT NULL)');
+        $this->pdo->exec('INSERT INTO sqlb_orders (id, customer_id, created_at) VALUES (1, 10, 100), (2, 10, 300), (3, 10, 200), (4, 20, 150), (5, 20, 150), (6, 30, 50)');
+
+        $newest = static fn (string ...$columns): Select => Select::create()
+            ->distinctOn('customer_id')
+            ->select(...$columns)
+            ->from('sqlb_orders')
+            ->orderBy('customer_id')
+            ->orderBy('created_at', Direction::DESC)
+            ->orderBy('id')
+        ;
+        $numbered = Select::create()
+            ->select('customer_id', 'id', Expr::over(Expr::func('ROW_NUMBER'), Window::create()->partitionBy('customer_id')->orderBy('created_at', Direction::DESC)->orderBy('id'))->as('n'))
+            ->from('sqlb_orders')
+        ;
+        $this->assertSame([2, 4, 6], $this->rows(Select::create()->select('id')->from($numbered, 'o')->where(Expr::eq('n', 1))->orderBy('customer_id')->prepare($this->dialect)));
+
+        $rejected = ['SELECT DISTINCT ON (customer_id) id FROM sqlb_orders ORDER BY customer_id, id'];
+
+        if ($engine === 'mariadb') {
+            try {
+                $newest('id')->toSql($this->dialect);
+                $this->fail('The MariaDB dialect rendered DISTINCT ON.');
+            } catch (UnsupportedFeatureException) {
+                $this->addToAssertionCount(1);
+            }
+        } else {
+            $this->assertSame([2, 4, 6], $this->rows($newest('id')->prepare($this->dialect)));
+
+            $page = static fn (): Select => Select::create()->select('id')->from($newest('customer_id', 'id'), 'f')->orderBy('customer_id')->limit(2);
+            $this->assertSame([2, 4], $this->rows($page()->prepare($this->dialect)));
+            $this->assertSame([6], $this->rows($page()->seekAfter(['customer_id' => 20])->prepare($this->dialect)));
+
+            $this->pdo->beginTransaction();
+            $this->assertSame([2, 4, 6], $this->rows(Select::create()->select('id')->from('sqlb_orders')->where(Expr::in('id', $newest('id')))->orderBy('id')->forUpdate()->prepare($this->dialect)));
+            $this->pdo->rollBack();
+
+            $rejected = [
+                'SELECT DISTINCT ON (customer_id) id FROM sqlb_orders ORDER BY customer_id, id FOR UPDATE',
+                'SELECT DISTINCT ON (customer_id) id FROM sqlb_orders ORDER BY created_at, id',
+                'SELECT DISTINCT DISTINCT ON (customer_id) id FROM sqlb_orders ORDER BY customer_id, id',
+            ];
+        }
+
+        foreach ($rejected as $sql) {
+            try {
+                $this->execute($sql);
+                $this->fail("The server ran {$sql}.");
+            } catch (PDOException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 
     /**

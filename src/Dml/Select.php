@@ -40,6 +40,13 @@ final class Select implements ExpressionInterface
     use Pageable;
 
     /**
+     * Why {@see seekAfter()} and {@see distinctOn()} refuse each other: the cursor filters the rows
+     * before DISTINCT ON keeps one of each group, so the group a page ended on comes back on the next
+     * page with another of its rows.
+     */
+    private const string SEEKING_DISTINCT_ON = 'seekAfter() puts its cursor in the WHERE, which filters the rows before DISTINCT ON keeps one of each group, so a group from the page before would come back with another of its rows: read the DISTINCT ON query as a derived table, and seek in the outer query.';
+
+    /**
      * Common Table Expressions declared via with()/withRecursive().
      *
      * @var Vector<Cte>
@@ -55,6 +62,13 @@ final class Select implements ExpressionInterface
      * Whether to apply the DISTINCT modifier.
      */
     public private(set) bool $distinct = false;
+
+    /**
+     * The expressions of `DISTINCT ON`, whose groups each keep one row.
+     *
+     * @var Vector<ExpressionInterface>
+     */
+    public readonly Vector $distinctOn;
 
     /**
      * Selected columns or expressions.
@@ -112,11 +126,15 @@ final class Select implements ExpressionInterface
     /** The locking clause, from {@see forUpdate()} or {@see forShare()}; null while the rows are not locked. */
     public private(set) ?Lock $lock = null;
 
+    /** Whether {@see seekAfter()} put its cursor in the `WHERE`, which {@see distinctOn()} then refuses. */
+    private bool $seeking = false;
+
     /** Start an empty SELECT; {@see create()} is the fluent way in. */
     public function __construct()
     {
         $this->ctes = Vector::of(Cte::class);
         $this->columns = Vector::of(ExpressionInterface::class);
+        $this->distinctOn = Vector::of(ExpressionInterface::class);
         $this->joins = Vector::of(Join::class);
         $this->groupBy = Vector::of(ExpressionInterface::class);
         $this->orderBy = Vector::of(Order::class);
@@ -167,6 +185,30 @@ final class Select implements ExpressionInterface
     public function distinct(): static
     {
         $this->distinct = true;
+
+        return $this;
+    }
+
+    /**
+     * Keep the first row of each group of rows that are equal on the given expressions:
+     * `DISTINCT ON (...)`, which only PostgreSQL has.
+     *
+     * The first row is the first in the `ORDER BY`, which PostgreSQL requires to start with the same
+     * expressions; end it with a column that breaks ties, or a group keeps any of the rows that sort
+     * first. Each call appends, and a string is a column. Beside {@see distinct()}, it renders alone:
+     * the rows it keeps are already distinct, and PostgreSQL rejects the two together.
+     *
+     * @throws LogicException when the query already seeks with {@see seekAfter()}
+     */
+    public function distinctOn(ExpressionInterface|string ...$expressions): static
+    {
+        if ($this->seeking) {
+            throw new LogicException(self::SEEKING_DISTINCT_ON);
+        }
+
+        foreach ($expressions as $expression) {
+            $this->distinctOn[] = $expression instanceof ExpressionInterface ? $expression : Expression::ref($expression);
+        }
 
         return $this;
     }
@@ -489,13 +531,17 @@ final class Select implements ExpressionInterface
      *
      * @param array<string, mixed> $cursor the last row's value of each `ORDER BY` column, keyed by it
      *
-     * @throws LogicException           when the query has no `ORDER BY`
+     * @throws LogicException           when the query has no `ORDER BY`, or has `DISTINCT ON`
      * @throws InvalidArgumentException when a term sorts on an expression rather than a column or
      *                                  places NULLs, when the cursor's keys are not the `ORDER BY`
      *                                  columns in order, or when a value is null
      */
     public function seekAfter(array $cursor): static
     {
+        if (!$this->distinctOn->isEmpty()) {
+            throw new LogicException(self::SEEKING_DISTINCT_ON);
+        }
+
         if ($this->orderBy->isEmpty()) {
             throw new LogicException('seekAfter() follows the ORDER BY, and the query has none: call orderBy() first.');
         }
@@ -536,6 +582,8 @@ final class Select implements ExpressionInterface
                 default => Expression::val($value),
             };
         }
+
+        $this->seeking = true;
 
         // The columns sort one way when some ascend or some descend, but not both.
         $someDescend = in_array(true, $descending, true);
@@ -640,6 +688,15 @@ final class Select implements ExpressionInterface
     public function resetWhere(): static
     {
         $this->where = null;
+        $this->seeking = false;
+
+        return $this;
+    }
+
+    /** Drop the `DISTINCT ON` expressions, so that {@see distinctOn()} starts the list again. */
+    public function resetDistinctOn(): static
+    {
+        $this->distinctOn->clear();
 
         return $this;
     }
@@ -744,6 +801,7 @@ final class Select implements ExpressionInterface
     {
         $this->ctes = clone $this->ctes;
         $this->columns = clone $this->columns;
+        $this->distinctOn = clone $this->distinctOn;
         $this->joins = clone $this->joins;
         $this->groupBy = clone $this->groupBy;
         $this->orderBy = clone $this->orderBy;

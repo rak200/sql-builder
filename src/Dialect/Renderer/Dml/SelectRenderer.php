@@ -56,10 +56,28 @@ class SelectRenderer implements ComponentRenderer
 
     protected function renderSelectClause(Select $component): string
     {
-        $distinct = $component->distinct ? ' DISTINCT' : '';
         $columns = $this->renderProjections($component->columns->toArray()) ?: '*';
 
-        return sprintf('SELECT%s %s', $distinct, $columns);
+        return sprintf('SELECT%s %s', $this->renderDistinct($component), $columns);
+    }
+
+    /**
+     * The modifier after `SELECT`: ` DISTINCT ON (...)`, ` DISTINCT` or nothing. `DISTINCT ON`
+     * renders alone beside `DISTINCT`, as the rows it keeps are already distinct and PostgreSQL
+     * rejects the two together.
+     */
+    protected function renderDistinct(Select $component): string
+    {
+        if ($component->distinctOn->isEmpty()) {
+            return $component->distinct ? ' DISTINCT' : '';
+        }
+
+        $expressions = [];
+        foreach ($component->distinctOn as $expression) {
+            $expressions[] = $this->dialect->renderExpression($expression);
+        }
+
+        return ' DISTINCT ON (' . implode(', ', $expressions) . ')';
     }
 
     protected function renderFrom(Select $component): string
