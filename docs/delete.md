@@ -66,6 +66,20 @@ Delete::create()
 
 `andWhere()` is an alias for `where()`; both AND-compose. `orWhere()` OR-composes.
 
+`whereEquals()` matches each column of a map with its value, every value bound, as on
+[SELECT](select.md#where). It refuses an empty map, with which the DELETE would remove every row:
+
+```php
+Delete::create()
+    ->from('sessions')
+    ->whereEquals(['id' => 42]);
+// DELETE FROM `sessions` WHERE (`id` = 42)
+Delete::create()
+    ->from('sessions')
+    ->whereEquals([]);
+// InvalidArgumentException: whereEquals() takes at least one column on a DELETE, which would otherwise remove every row.
+```
+
 [↑ Back to top](#)
 
 ## Multi-table DELETE (PostgreSQL USING)

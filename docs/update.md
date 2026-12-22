@@ -62,6 +62,22 @@ Update::create()
 
 `andWhere()` is an alias for `where()`; both AND-compose. `orWhere()` OR-composes.
 
+`whereEquals()` matches each column of a map with its value, every value bound, as on
+[SELECT](select.md#where). It refuses an empty map, with which the UPDATE would change every row:
+
+```php
+Update::create()
+    ->table('users')
+    ->set('active', 0)
+    ->whereEquals(['id' => 42]);
+// UPDATE `users` SET `active` = 0 WHERE (`id` = 42)
+Update::create()
+    ->table('users')
+    ->set('active', 0)
+    ->whereEquals([]);
+// InvalidArgumentException: whereEquals() takes at least one column on an UPDATE, which would otherwise change every row.
+```
+
 [↑ Back to top](#)
 
 ## Multi-table UPDATE (PostgreSQL FROM)

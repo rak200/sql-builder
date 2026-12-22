@@ -379,6 +379,40 @@ abstract class Expr implements ExpressionInterface
         return new Unary($operator, self::normalize($operand));
     }
 
+    /**
+     * Match each column of a map with its value, every value always a value, the predicates joined
+     * with `AND`: `['status' => 'open', 'role' => ['admin', 'editor']]` renders
+     * `(status = ?) AND (role IN (?, ?))` under `prepare()`.
+     *
+     * A list becomes `IN`, an empty one matching no row, and `null` becomes `IS NULL`, as {@see in()}
+     * and {@see eq()} take them; an expression is used as it is. The keys are column names, quoted
+     * as identifiers, so a request may choose the values but not the keys: take the keys from the
+     * columns the application allows a filter on.
+     *
+     * @param array<string, mixed> $criteria each column's name, and the value it must equal
+     *
+     * @throws InvalidArgumentException when the map is empty, which has no predicate to render, or a
+     *                                  key is not a column's name
+     */
+    public static function equals(array $criteria): ExpressionInterface
+    {
+        if ($criteria === []) {
+            throw new InvalidArgumentException('equals() takes at least one column.');
+        }
+
+        $terms = [];
+
+        foreach ($criteria as $column => $value) {
+            if (!is_string($column)) {
+                throw new InvalidArgumentException("equals() takes a map of column to value, and key {$column} is not a column's name.");
+            }
+
+            $terms[] = is_array($value) ? self::in($column, $value) : self::eq($column, $value);
+        }
+
+        return self::and(...$terms);
+    }
+
     /** Create a logical AND expression combining multiple conditions. */
     public static function and(ExpressionInterface ...$terms): ExpressionInterface
     {

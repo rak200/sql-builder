@@ -8,7 +8,7 @@ For a package overview, see the [top-level README](../README.md).
 
 1. [Getting started](getting-started.md) — installation, first query, mental model
 2. [Expressions](expressions.md) — the `Expr` factory: columns, values, operators, value predicates, searching text, functions, aggregates, CASE WHEN, UUID, parameters, grouping extensions
-3. [DML — SELECT](select.md) — `Select` builder: projections, FROM, JOIN family (incl. NATURAL, USING, LATERAL), WHERE / AND / OR, GROUP BY with ROLLUP/CUBE/GROUPING SETS, HAVING, ORDER BY, LIMIT/OFFSET, CTEs, window functions
+3. [DML — SELECT](select.md) — `Select` builder: projections, FROM, JOIN family (incl. NATURAL, USING, LATERAL), WHERE / AND / OR, `whereEquals()`, GROUP BY with ROLLUP/CUBE/GROUPING SETS, HAVING, ORDER BY, LIMIT/OFFSET, CTEs, window functions
 4. [DML — INSERT](insert.md) — `Insert` builder: VALUES, INSERT … SELECT, portable `onConflict()`, MariaDB `onDuplicateKeyUpdate()`, RETURNING
 5. [DML — UPDATE](update.md) — `Update` builder: SET, multi-table FROM (Postgres), WHERE, ORDER BY / LIMIT (MySQL), RETURNING
 6. [DML — DELETE](delete.md) — `Delete` builder: multi-table USING (Postgres), WHERE, ORDER BY / LIMIT (MySQL), RETURNING

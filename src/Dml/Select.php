@@ -352,6 +352,19 @@ final class Select implements ExpressionInterface
         return $this;
     }
 
+    /**
+     * Add a `WHERE` predicate that matches each column of a map with its value, AND-composing with
+     * the existing condition, as {@see Expression::equals()} builds it: every value binds under
+     * `prepare()`, a list becomes `IN` and `null` becomes `IS NULL`. An empty map, as a request with no
+     * filter gives, adds no condition.
+     *
+     * @param array<string, mixed> $criteria each column's name, and the value it must equal
+     */
+    public function whereEquals(array $criteria): static
+    {
+        return $criteria === [] ? $this : $this->where(Expression::equals($criteria));
+    }
+
     /** Alias of {@see where()} for readability when AND-composing multiple predicates. */
     public function andWhere(ExpressionInterface $condition): static
     {

@@ -335,6 +335,28 @@ final class PdoSmokeTest extends TestCase
     }
 
     /**
+     * Every value of a filter map binds: a string that names a column is compared as text, where
+     * `Expr::binary()` compares the column with itself, and a list and `null` match as `IN` and
+     * `IS NULL` do (#83).
+     */
+    public function testAFilterMapBindsEveryValue(): void
+    {
+        $this->pdo->exec('CREATE TABLE `tickets` (`id` INTEGER PRIMARY KEY, `status` TEXT NOT NULL, `closed_at` TEXT)');
+        $this->pdo->exec("INSERT INTO `tickets` VALUES (1, 'open', NULL), (2, 'status', NULL), (3, 'held', NULL), (4, 'open', '2026-12-01')");
+        $ids = function (Select $query): array {
+            $prepared = $query->select('id')->from('tickets')->orderBy('id')->prepare($this->dialect);
+            $statement = $this->pdo->prepare($prepared->sql);
+            $statement->execute($prepared->parameters);
+
+            return $statement->fetchAll(PDO::FETCH_COLUMN);
+        };
+
+        $this->assertSame([2], $ids(Select::create()->whereEquals(['status' => 'status'])));
+        $this->assertSame([1, 3], $ids(Select::create()->whereEquals(['status' => ['open', 'held'], 'closed_at' => null])));
+        $this->assertSame([1, 2, 3, 4], $ids(Select::create()->where(Expr::binary('status', Binary::Eq, 'status'))));
+    }
+
+    /**
      * `REGEXP` calls the `regexp()` function the application registers, with the pattern first,
      * and SQLite implements nothing behind it (#57, #78).
      */

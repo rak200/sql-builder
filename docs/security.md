@@ -68,6 +68,18 @@ Select::create()->from('users')->orderBy($sortable[$request['sort']] ?? 'id');
 // SELECT * FROM `users` ORDER BY `created_at` ASC
 ```
 
+The keys of `whereEquals()` and `Expr::equals()` are names as well. A request that chooses them can
+filter on any column, a password hash included, and learn from the rows that come back what it
+holds, so keep the keys you allow:
+
+```php
+$request = ['status' => 'open', 'password_hash' => '$2y$10$...'];
+$filterable = ['status' => true, 'role' => true];
+
+Select::create()->from('users')->whereEquals(array_intersect_key($request, $filterable));
+// SELECT * FROM `users` WHERE (`status` = 'open')
+```
+
 **A string is a name wherever an expression goes**: in `select()`, `groupBy()` and `orderBy()`, on
 either side of `Expr::binary()`, as an argument of `Expr::func()` or of an aggregate, and in the
 arithmetic helpers. So `Expr::binary('email', Binary::Eq, $input)` compares two columns when
@@ -81,7 +93,8 @@ Expr::eq('email', 'email');                 // sql: (`email` = ?)
 
 **A string is a value where the API asks for one**: in `values()`, `set()`, `doUpdate()` and
 `onDuplicateKeyUpdate()`, in a `MERGE` branch's values, in `Column::default()`, in the list of
-`Expr::in()`, and as the second argument of every value predicate.
+`Expr::in()`, as the second argument of every value predicate, and as each value of a
+`whereEquals()` or `Expr::equals()` map.
 
 [↑ Back to top](#)
 
