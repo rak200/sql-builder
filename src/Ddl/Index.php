@@ -30,7 +30,7 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  *
  * @phpstan-consistent-constructor
  */
-class Index implements ExpressionInterface
+class Index implements Reversible
 {
     /** Builds `CREATE INDEX`. */
     public const string MODE_CREATE = 'CREATE';
@@ -235,6 +235,23 @@ class Index implements ExpressionInterface
     public function toSql(Dialect $dialect): string
     {
         return $dialect->renderIndex($this);
+    }
+
+    /**
+     * The statement that undoes this one, as a new index; this one is left as it was.
+     *
+     * CREATE INDEX reverses to DROP INDEX, on the same table, with `IF EXISTS` where it had
+     * `IF NOT EXISTS`, and `concurrently()` where it was built so.
+     *
+     * @throws IrreversibleException for DROP INDEX, which holds no definition of the index
+     */
+    public function reverse(): static
+    {
+        if ($this->mode === self::MODE_DROP) {
+            throw new IrreversibleException("DROP INDEX holds no definition of {$this->name}, so it cannot be reversed.");
+        }
+
+        return static::drop($this->name)->table($this->table)->ifExists($this->ifNotExists)->concurrently($this->concurrently);
     }
 
     /** Render this index statement in the default dialect. */

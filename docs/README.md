@@ -16,12 +16,13 @@ For a package overview, see the [top-level README](../README.md).
 8. [DML — MERGE](merge.md) — SQL:2003 `Merge` builder with WHEN MATCHED / NOT MATCHED branches
 9. [DML — Set operations](set-operations.md) — `Set` builder: UNION, EXCEPT and INTERSECT, each with or without ALL, and a set wherever a SELECT goes
 10. [DDL](ddl.md) — `Table`, `Column`, `View`, `Sequence`, `Index`, `Schema`, and constraints (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`); CREATE / ALTER / DROP / TRUNCATE, generated columns, comments, and indexes on expressions, partial, and built concurrently
-11. [Dialects](dialects.md) — `Dialect` abstraction, `DefaultDialect`, MariaDB / PostgreSQL and their versions, `SqliteDialect`, `Dialect::fromPdo()`, `Dialect::fromDsn()`, vendor-specific feature gates and `Feature`, writing your own dialect
-12. [Renderers](renderers.md) — the extension API: the `Dialect` contract, every renderer and the accessor that wires it in, the MariaDB, PostgreSQL and SQLite overrides, writing a renderer
-13. [Prepared statements](prepared-statements.md) — `prepare(Dialect)`, `Expr::param()`, one `?` per value on every dialect, rebinding a key with `bind()`, and reading a statement with its values written in, `toDebugSql()`
-14. [PDO cookbook](pdo-cookbook.md) — running what the library renders: one dialect per connection, binding each value with its type, `RETURNING` or `lastInsertId()`, logging
-15. [Security](security.md) — the inputs written as SQL, what is quoted as a name and what is bound as a value, choosing a name from a list with `Expr::pick()`, and why inline values are for reading
-16. [Static analysis](static-analysis.md) — the inputs typed `literal-string`, the PHPStan rule for the value side of `Expr::binary()`, and enabling it
+11. [Migrations](migrations.md) — `reverse()`, the statement that undoes a DDL builder, its `Reversible` interface and its `IrreversibleException`, and a `Migration` whose `down()` is derived from `up()`; what each engine does beside a reverse, and a migration in a transaction
+12. [Dialects](dialects.md) — `Dialect` abstraction, `DefaultDialect`, MariaDB / PostgreSQL and their versions, `SqliteDialect`, `Dialect::fromPdo()`, `Dialect::fromDsn()`, vendor-specific feature gates and `Feature`, writing your own dialect
+13. [Renderers](renderers.md) — the extension API: the `Dialect` contract, every renderer and the accessor that wires it in, the MariaDB, PostgreSQL and SQLite overrides, writing a renderer
+14. [Prepared statements](prepared-statements.md) — `prepare(Dialect)`, `Expr::param()`, one `?` per value on every dialect, rebinding a key with `bind()`, and reading a statement with its values written in, `toDebugSql()`
+15. [PDO cookbook](pdo-cookbook.md) — running what the library renders: one dialect per connection, binding each value with its type, `RETURNING` or `lastInsertId()`, logging
+16. [Security](security.md) — the inputs written as SQL, what is quoted as a name and what is bound as a value, choosing a name from a list with `Expr::pick()`, and why inline values are for reading
+17. [Static analysis](static-analysis.md) — the inputs typed `literal-string`, the PHPStan rule for the value side of `Expr::binary()`, and enabling it
 
 [↑ Back to top](#)
 

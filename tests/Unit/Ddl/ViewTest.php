@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\CheckOption;
+use Rak200\SqlBuilder\Ddl\IrreversibleException;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
@@ -167,6 +168,31 @@ final class ViewTest extends TestCase
         $this->expectExceptionMessage('Unsupported view mode: BOGUS');
 
         (string) $component;
+    }
+
+    public function testACreateReversesToADrop(): void
+    {
+        $view = View::create('v')->temporary()->columns('id')->query($this->someSelect());
+
+        $this->assertSame('DROP VIEW "v"', $view->reverse()->toSql(new PostgresDialect()));
+        $this->assertSame('DROP VIEW IF EXISTS "v"', View::create('v')->ifNotExists()->query($this->someSelect())->reverse()->toSql(new PostgresDialect()));
+        $this->assertSame(View::MODE_CREATE, $view->mode);
+    }
+
+    public function testCreateOrReplaceCannotBeReversed(): void
+    {
+        $this->expectException(IrreversibleException::class);
+        $this->expectExceptionMessage('CREATE OR REPLACE VIEW may replace a view v it holds no definition of, so it cannot be reversed.');
+
+        View::create('v')->orReplace()->query($this->someSelect())->reverse();
+    }
+
+    public function testADropCannotBeReversed(): void
+    {
+        $this->expectException(IrreversibleException::class);
+        $this->expectExceptionMessage('DROP VIEW holds no definition of v, so it cannot be reversed.');
+
+        View::drop('v')->reverse();
     }
 
     private function someSelect(): Select

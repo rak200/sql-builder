@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Ddl;
 
 use InvalidArgumentException;
-use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 
@@ -35,7 +34,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
  *
  * @phpstan-consistent-constructor
  */
-class Schema implements ExpressionInterface
+class Schema implements Reversible
 {
     /** Builds `CREATE SCHEMA`. */
     public const string MODE_CREATE = 'CREATE';
@@ -188,6 +187,25 @@ class Schema implements ExpressionInterface
     public function toSql(Dialect $dialect): string
     {
         return $dialect->renderSchema($this);
+    }
+
+    /**
+     * The statement that undoes this one, as a new schema; this one is left as it was.
+     *
+     * CREATE SCHEMA reverses to DROP SCHEMA, with `IF EXISTS` where it had `IF NOT EXISTS`, and a
+     * rename to the rename back. An ALTER SCHEMA with no rename reverses to one with none, which
+     * renders as it does.
+     *
+     * @throws IrreversibleException for DROP SCHEMA, which holds no definition of the schema
+     */
+    public function reverse(): static
+    {
+        return match (true) {
+            $this->mode === self::MODE_CREATE => static::drop($this->name)->ifExists($this->ifNotExists),
+            $this->mode === self::MODE_DROP => throw new IrreversibleException("DROP SCHEMA holds no definition of {$this->name}, so it cannot be reversed."),
+            $this->renameTo === null => static::alter($this->name),
+            default => static::alter($this->renameTo)->renameTo($this->name),
+        };
     }
 
     /** Render this schema statement in the default dialect. */

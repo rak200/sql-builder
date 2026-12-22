@@ -133,7 +133,7 @@ enum Feature
     /** A regular-expression match that ignores case, from `Expr::regexp()` with `caseInsensitive`. */
     case CaseInsensitiveRegexp;
 
-    /** An index inside `CREATE TABLE` or `ALTER TABLE`, from `Table::index()`. */
+    /** An index inside `CREATE TABLE` or `ALTER TABLE`, from `Table::index()`, or its drop inside `ALTER TABLE`, from `Table::dropIndex()`. */
     case IndexInTable;
 
     /** An expression as an index's key, from `Index::columns()`. */

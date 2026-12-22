@@ -11,6 +11,7 @@ use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
+use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
 /**
  * Renders a {@see Table} as `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`
@@ -34,10 +35,11 @@ class TableRenderer implements ComponentRenderer
      * ALTER TABLE operation beside any other. A dialect whose engine does not says so through
      * {@see indexesApart()}, {@see commentsApart()} and {@see standsAlone()}. An index then becomes a
      * `CREATE INDEX` of its own, after the table it is part of, or in its place among the operations of
-     * an ALTER TABLE, and it carries the table's `IF NOT EXISTS`. A comment becomes a `COMMENT ON` of
-     * its own, after the statement that defines what it describes, and before the indexes of a new
-     * table. An operation that stands alone gets an ALTER TABLE of its own, and the operations keep
-     * their order. A statement after a rename of the table names it as renamed, in the schema it was in.
+     * an ALTER TABLE, and it carries the table's `IF NOT EXISTS`; an index dropped there becomes a
+     * `DROP INDEX` of its own, in its place. A comment becomes a `COMMENT ON` of its own, after the
+     * statement that defines what it describes, and before the indexes of a new table. An operation
+     * that stands alone gets an ALTER TABLE of its own, and the operations keep their order. A
+     * statement after a rename of the table names it as renamed, in the schema it was in.
      *
      * @return list<string>
      *
@@ -108,6 +110,26 @@ class TableRenderer implements ComponentRenderer
         return $this->dialect->renderIndexDefinition($index, $table);
     }
 
+    /**
+     * `DROP INDEX [IF EXISTS] name`, the form MariaDB takes among the operations of ALTER TABLE, with
+     * the guard of the index given to {@see Table::dropIndex()}.
+     *
+     * @throws InvalidArgumentException    if the index belongs to another table
+     * @throws UnsupportedFeatureException for an index that drops with `CASCADE`, which this form has no room for
+     */
+    protected function renderIndexDrop(Table $table, string $name, ?Index $index): string
+    {
+        if ($index !== null) {
+            self::checkOwner($table, $index);
+        }
+
+        if ($index?->cascade === true) {
+            throw new UnsupportedFeatureException("DROP INDEX inside ALTER TABLE takes no CASCADE, so {$name} cannot drop with one.");
+        }
+
+        return 'DROP INDEX' . ($index?->ifExists === true ? ' IF EXISTS' : '') . ' ' . $this->dialect->quoteIdentifier($name);
+    }
+
     /** Whether the engine creates an index only with a `CREATE INDEX` of its own, never inside a table. */
     protected function indexesApart(): bool
     {
@@ -142,9 +164,10 @@ class TableRenderer implements ComponentRenderer
     /**
      * Render ALTER TABLE, its operations in the order they were queued.
      *
-     * A statement that adds an index `concurrently()` ends with `, LOCK=NONE`, the form MariaDB takes
-     * it in, as it takes the index inside the table. It holds for the whole statement: MariaDB makes
-     * every change of it while the table takes writes, or fails rather than lock the table.
+     * A statement that adds or drops an index `concurrently()` ends with `, LOCK=NONE`, the form
+     * MariaDB takes it in, as it takes the index inside the table. It holds for the whole statement:
+     * MariaDB makes every change of it while the table takes writes, or fails rather than lock the
+     * table.
      */
     protected function renderAlter(Table $component): string
     {
@@ -187,6 +210,7 @@ class TableRenderer implements ComponentRenderer
             'ADD CONSTRAINT' => sprintf('ADD %s', $this->dialect->renderExpression($operation['constraint'])),
             'DROP CONSTRAINT' => sprintf('DROP CONSTRAINT %s', $this->dialect->quoteIdentifier($operation['name'])),
             'ADD INDEX' => sprintf('ADD %s', $this->renderIndexDefinition($table, $operation['index'])),
+            'DROP INDEX' => $this->renderIndexDrop($table, $operation['name'], $operation['index'] ?? null),
             'COMMENT' => $this->renderComment($table, $operation['comment']),
             default => throw new InvalidArgumentException('Unsupported ALTER TABLE operation: ' . $operation['type']),
         };
@@ -304,6 +328,9 @@ class TableRenderer implements ComponentRenderer
             if ($operation['type'] === 'ADD INDEX' && $this->indexesApart()) {
                 $pieces[] = $this->indexOn($table, $name, $operation['index']);
                 $group = null;
+            } elseif ($operation['type'] === 'DROP INDEX' && $this->indexesApart()) {
+                $pieces[] = self::indexDropOn($table, $name, $operation['name'], $operation['index'] ?? null);
+                $group = null;
             } elseif ($this->standsAlone($operation)) {
                 $pieces[] = $this->queue(Table::alter($name), $operation);
                 $group = null;
@@ -415,8 +442,9 @@ class TableRenderer implements ComponentRenderer
             'MODIFY COLUMN' => $table->modifyColumn($operation['column']),
             'ADD INDEX' => $table->index($operation['index']),
             'ADD CONSTRAINT' => $table->constraint($operation['constraint']),
-            'DROP COLUMN' => $table->dropColumn($operation['name']),
-            'DROP CONSTRAINT' => $table->dropConstraint($operation['name']),
+            'DROP COLUMN' => $table->dropColumn($operation['column'] ?? $operation['name']),
+            'DROP CONSTRAINT' => $table->dropConstraint($operation['constraint'] ?? $operation['name']),
+            'DROP INDEX' => $table->dropIndex($operation['index'] ?? $operation['name']),
             'RENAME TO' => $table->renameTo($operation['name']),
             'RENAME COLUMN' => $table->renameColumn($operation['old'], $operation['new']),
             'COMMENT' => $table->comment($operation['comment']),
@@ -435,11 +463,33 @@ class TableRenderer implements ComponentRenderer
         return (clone $index)->table($name);
     }
 
-    /** Whether an ALTER TABLE adds an index while the table takes writes. */
+    /**
+     * The drop of an index as a statement of its own, on the table by the name it has at that point,
+     * with the guard, the `CONCURRENTLY` and the `CASCADE` of the index given.
+     *
+     * @throws InvalidArgumentException if the index belongs to another table
+     */
+    private static function indexDropOn(Table $table, string $name, string $index, ?Index $given): Index
+    {
+        if ($given !== null) {
+            self::checkOwner($table, $given);
+        }
+
+        $drop = Index::drop($index)->table($name)->ifExists($given?->ifExists === true)->concurrently($given?->concurrently === true);
+
+        return $given?->cascade === true ? $drop->cascade() : $drop;
+    }
+
+    /** Whether an ALTER TABLE adds or drops an index while the table takes writes. */
     private static function addsConcurrently(Table $table): bool
     {
         foreach ($table->alterOperations as $operation) {
-            if ($operation['type'] === 'ADD INDEX' && $operation['index']->concurrently) {
+            $index = match ($operation['type']) {
+                'ADD INDEX' => $operation['index'],
+                'DROP INDEX' => $operation['index'] ?? null,
+                default => null,
+            };
+            if ($index?->concurrently === true) {
                 return true;
             }
         }
@@ -459,6 +509,17 @@ class TableRenderer implements ComponentRenderer
                 "Index {$index->name} drops an index, which a table definition cannot hold."
             );
         }
+
+        self::checkOwner($table, $index);
+    }
+
+    /**
+     * Refuse an index that names another table.
+     *
+     * @throws InvalidArgumentException if the index belongs to another table
+     */
+    private static function checkOwner(Table $table, Index $index): void
+    {
         if ($index->table !== '' && $index->table !== $table->name) {
             throw new InvalidArgumentException(
                 "Index {$index->name} belongs to table {$index->table}, not to {$table->name}."

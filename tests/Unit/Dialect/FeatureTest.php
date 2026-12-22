@@ -182,6 +182,7 @@ final class FeatureTest extends TestCase
             Feature::IndexInTable => [
                 static fn (Dialect $d): string => Table::create('t')->column($column('a'))->index(Index::create('t_a')->columns(['a']))->toSql($d),
                 static fn (Dialect $d): string => Table::alter('t')->index(Index::create('t_a')->columns(['a']))->toSql($d),
+                static fn (Dialect $d): string => Table::alter('t')->dropIndex('t_a')->toSql($d),
             ],
             Feature::IndexExpression => [static fn (Dialect $d): string => $index()->columns([Expr::func('LOWER', 'a')])->toSql($d)],
             Feature::DescendingIndex => [static fn (Dialect $d): string => $index()->columns([new Order('a', Direction::DESC)])->toSql($d)],
