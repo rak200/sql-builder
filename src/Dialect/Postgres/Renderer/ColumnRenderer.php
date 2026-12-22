@@ -6,6 +6,7 @@ namespace Rak200\SqlBuilder\Dialect\Postgres\Renderer;
 
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as BaseColumnRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
@@ -21,6 +22,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *
  * A virtual generated column renders from 18, where PostgreSQL brought it, and is refused before; it
  * is refused as a primary key too, which PostgreSQL makes a stored generated column alone.
+ *
+ * A comment is refused, which PostgreSQL takes only in a `COMMENT ON COLUMN` of its own; {@see
+ * Table::toStatements()} gives it one after the statement that defines the column.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -48,6 +52,16 @@ class ColumnRenderer extends BaseColumnRenderer
         }
 
         return parent::renderGenerated($component, $expression);
+    }
+
+    /**
+     * Refuses the comment, which PostgreSQL takes in no column definition.
+     *
+     * @throws UnsupportedFeatureException always
+     */
+    protected function renderComment(Column $component, string $comment): never
+    {
+        throw new UnsupportedFeatureException("PostgreSQL takes a comment only in a COMMENT ON of its own, which Table::toStatements() gives the comment of {$component->name}.");
     }
 
     /** An identity column, refusing a DEFAULT beside it. */

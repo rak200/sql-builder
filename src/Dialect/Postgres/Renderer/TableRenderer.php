@@ -25,6 +25,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * Translates `modifyColumn()`, whose MODIFY COLUMN PostgreSQL has no form of, into ALTER COLUMN, and
  * a generated column's into `SET EXPRESSION` from 17, where PostgreSQL brought it.
  *
+ * Refuses a comment inside either statement: PostgreSQL keeps a comment only through a `COMMENT ON` of
+ * its own, `COMMENT ON TABLE` and `COMMENT ON COLUMN`, which {@see Table::toStatements()} gives it.
+ *
  * @author rak200 <rak.ricardo@windowslive.com>
  *
  * @phpstan-import-type AlterOperation from Table
@@ -35,6 +38,22 @@ class TableRenderer extends BaseTableRenderer
     protected function indexesApart(): bool
     {
         return true;
+    }
+
+    /** True: PostgreSQL keeps a comment only through a `COMMENT ON` of its own. */
+    protected function commentsApart(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Refuses the comment, which PostgreSQL takes in neither CREATE TABLE nor ALTER TABLE.
+     *
+     * @throws UnsupportedFeatureException always
+     */
+    protected function renderComment(Table $table, string $comment): never
+    {
+        throw new UnsupportedFeatureException("PostgreSQL takes a comment only in a COMMENT ON of its own, which Table::toStatements() gives the comment of {$table->name}.");
     }
 
     /**
@@ -89,13 +108,21 @@ class TableRenderer extends BaseTableRenderer
      * of a column that is generated already, and keeps it stored or virtual, as it was: PostgreSQL has
      * no form that changes either, nor one that generates a written column.
      *
-     * @throws UnsupportedFeatureException for an identity, a primary key, or a generated column the dialect's version cannot change
+     * A comment is not among the properties redefined. MODIFY COLUMN drops one it does not restate, and
+     * PostgreSQL keeps it, as it keeps a comment apart from the definition: {@see Table::toStatements()}
+     * gives the column's a `COMMENT ON` after the ALTER TABLE, and here it is refused.
+     *
+     * @throws UnsupportedFeatureException for an identity, a primary key, a comment, or a generated column the dialect's version cannot change
      * @throws InvalidArgumentException    for a generated column with a default
      */
     private function renderColumnChange(Column $column): string
     {
         if ($column->autoIncrement || $column->primaryKey) {
             throw new UnsupportedFeatureException("PostgreSQL cannot make {$column->name} an identity or a primary key through ALTER COLUMN.");
+        }
+
+        if ($column->comment !== null) {
+            throw new UnsupportedFeatureException("PostgreSQL takes a comment only in a COMMENT ON of its own, which Table::toStatements() gives the comment of {$column->name}.");
         }
 
         $alter = 'ALTER COLUMN ' . $this->dialect->quoteIdentifier($column->name);

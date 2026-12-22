@@ -300,6 +300,35 @@ final class SqliteDdlTest extends TestCase
         Table::alter('t')->dropColumn('a')->modifyColumn(Column::create('b', DataType::Int))->toStatements(new SqliteDialect());
     }
 
+    /**
+     * A comment is refused in the statements a table takes, as in one: SQLite keeps none, so no
+     * statement of its own could give it one.
+     *
+     * @param Closure(): Table $table
+     */
+    #[DataProvider('commentApartProvider')]
+    public function testACommentIsRefusedApartToo(Closure $table, string $message): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage($message);
+
+        $table()->toStatements(new SqliteDialect());
+    }
+
+    /** @return array<string, array{Closure(): Table, string}> */
+    public static function commentApartProvider(): array
+    {
+        $table = 'SQLite keeps no comment on a table; drop the comment of t.';
+        $column = 'SQLite keeps no comment on a column; drop the comment of a.';
+
+        return [
+            "a table's, beside an index" => [static fn (): Table => Table::create('t')->column(Column::create('a', DataType::Int))->index(Index::create('i')->columns(['a']))->comment('x'), $table],
+            "a column's, beside an index" => [static fn (): Table => Table::create('t')->column(Column::create('a', DataType::Int)->comment('x'))->index(Index::create('i')->columns(['a'])), $column],
+            "a table's, changed after another operation" => [static fn (): Table => Table::alter('t')->dropColumn('b')->comment('x'), $table],
+            "a column's, added" => [static fn (): Table => Table::alter('t')->addColumn(Column::create('a', DataType::Int)->comment('x')), $column],
+        ];
+    }
+
     public function testTruncateIsADelete(): void
     {
         $this->assertSame('DELETE FROM `t`', Table::truncate('t')->toSql(new SqliteDialect()));
@@ -451,6 +480,13 @@ final class SqliteDdlTest extends TestCase
                 static fn (Dialect $d): string => $column()->autoIncrement()->primaryKey()->default(5)->toSql($d),
                 'SQLite ignores the DEFAULT of an auto-increment column; drop autoIncrement() or the default of id.',
             ],
+            'a column comment' => [static fn (Dialect $d): string => $column()->comment('x')->toSql($d), 'SQLite keeps no comment on a column; drop the comment of id.'],
+            'a column comment, in its table' => [
+                static fn (Dialect $d): string => Table::create('t')->column($column()->comment('x'))->toSql($d),
+                'SQLite keeps no comment on a column; drop the comment of id.',
+            ],
+            'a table comment' => [static fn (Dialect $d): string => Table::create('t')->column($column())->comment('x')->toSql($d), 'SQLite keeps no comment on a table; drop the comment of t.'],
+            'a table comment, changed' => [static fn (Dialect $d): string => $alter()->comment('')->toSql($d), 'SQLite keeps no comment on a table; drop the comment of t.'],
             'a sequence as a default' => [static fn (Dialect $d): string => $column()->sequence(Sequence::create('s'))->toSql($d), $noSequence],
             'CREATE SEQUENCE' => [static fn (Dialect $d): string => Sequence::create('s')->toSql($d), $noSequence],
             'DROP SEQUENCE' => [static fn (Dialect $d): string => Sequence::drop('s')->toSql($d), $noSequence],

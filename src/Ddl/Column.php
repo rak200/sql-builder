@@ -37,6 +37,7 @@ class Column implements ExpressionInterface
      * @param null|int                 $scale         digits after the decimal point, of a `Decimal` with a precision
      * @param null|ExpressionInterface $generatedAs   the expression a generated column holds, or null for a written column
      * @param bool                     $stored        whether a generated column keeps its value rather than computing it when read
+     * @param null|string              $comment       the column's comment, or null for none
      */
     public function __construct(
         /** The column name. */
@@ -64,7 +65,9 @@ class Column implements ExpressionInterface
         /** The expression a generated column holds, of the other columns of its row, or null for a column that is written. */
         public private(set) ?ExpressionInterface $generatedAs = null,
         /** Whether a generated column keeps its value, `STORED`, rather than computing it when read, `VIRTUAL`. */
-        public private(set) bool $stored = false
+        public private(set) bool $stored = false,
+        /** The column's comment, or null for none. */
+        public private(set) ?string $comment = null
     ) {}
 
     /** Create a column definition with the given name and data type. */
@@ -180,6 +183,22 @@ class Column implements ExpressionInterface
     {
         $this->generatedAs = $expression;
         $this->stored = $stored;
+
+        return $this;
+    }
+
+    /**
+     * Describe the column with a comment, which the engine keeps with its definition. Null gives it
+     * none, and an empty comment, `''`, removes the one the column has when `Table::modifyColumn()`
+     * redefines it.
+     *
+     * MariaDB takes it inside the definition, `COMMENT 'text'`, up to 1024 characters and none beyond
+     * U+FFFF. PostgreSQL takes it in a `COMMENT ON COLUMN` of its own, which {@see Table::toStatements()}
+     * gives it after the statement that defines the column. SQLite keeps no comment.
+     */
+    public function comment(?string $comment): static
+    {
+        $this->comment = $comment;
 
         return $this;
     }

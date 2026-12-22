@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Dialect\Renderer\Ddl;
 
 use InvalidArgumentException;
+use Rak200\Collections\Vector;
+use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Dialect;
@@ -28,13 +30,14 @@ class TableRenderer implements ComponentRenderer
     /**
      * Render the statements the table takes, in the order they run.
      *
-     * One, here and on any dialect whose engine takes an index inside the table and an ALTER TABLE
-     * operation beside any other. A dialect whose engine does not says so through
-     * {@see indexesApart()} and {@see standsAlone()}. An index then becomes a `CREATE INDEX` of its
-     * own, after the table it is part of, or in its place among the operations of an ALTER TABLE, and
-     * it carries the table's `IF NOT EXISTS`. An operation that stands alone gets an ALTER TABLE of its
-     * own, and the operations keep their order. A statement after a rename of the table names it as
-     * renamed, in the schema it was in.
+     * One, here and on any dialect whose engine takes an index and a comment inside the table and an
+     * ALTER TABLE operation beside any other. A dialect whose engine does not says so through
+     * {@see indexesApart()}, {@see commentsApart()} and {@see standsAlone()}. An index then becomes a
+     * `CREATE INDEX` of its own, after the table it is part of, or in its place among the operations of
+     * an ALTER TABLE, and it carries the table's `IF NOT EXISTS`. A comment becomes a `COMMENT ON` of
+     * its own, after the statement that defines what it describes, and before the indexes of a new
+     * table. An operation that stands alone gets an ALTER TABLE of its own, and the operations keep
+     * their order. A statement after a rename of the table names it as renamed, in the schema it was in.
      *
      * @return list<string>
      *
@@ -80,10 +83,11 @@ class TableRenderer implements ComponentRenderer
         }
 
         return sprintf(
-            'CREATE TABLE%s %s (%s)',
+            'CREATE TABLE%s %s (%s)%s',
             $component->ifNotExists ? ' IF NOT EXISTS' : '',
             $this->dialect->quoteIdentifier($this->dialect->resolveTableName($component->name)),
-            implode(', ', $parts)
+            implode(', ', $parts),
+            $component->comment === null ? '' : ' ' . $this->renderComment($component, $component->comment)
         );
     }
 
@@ -108,6 +112,21 @@ class TableRenderer implements ComponentRenderer
     protected function indexesApart(): bool
     {
         return false;
+    }
+
+    /** Whether the engine keeps a comment only through a `COMMENT ON` of its own, never inside a table. */
+    protected function commentsApart(): bool
+    {
+        return false;
+    }
+
+    /**
+     * The table option that gives the table its comment, `COMMENT 'text'`, which MariaDB takes after
+     * the definitions of CREATE TABLE and among the operations of ALTER TABLE.
+     */
+    protected function renderComment(Table $table, string $comment): string
+    {
+        return 'COMMENT ' . $this->dialect->quoteValue($comment);
     }
 
     /**
@@ -168,6 +187,7 @@ class TableRenderer implements ComponentRenderer
             'ADD CONSTRAINT' => sprintf('ADD %s', $this->dialect->renderExpression($operation['constraint'])),
             'DROP CONSTRAINT' => sprintf('DROP CONSTRAINT %s', $this->dialect->quoteIdentifier($operation['name'])),
             'ADD INDEX' => sprintf('ADD %s', $this->renderIndexDefinition($table, $operation['index'])),
+            'COMMENT' => $this->renderComment($table, $operation['comment']),
             default => throw new InvalidArgumentException('Unsupported ALTER TABLE operation: ' . $operation['type']),
         };
     }
@@ -213,7 +233,8 @@ class TableRenderer implements ComponentRenderer
     }
 
     /**
-     * CREATE TABLE, followed by a CREATE INDEX for each index where the engine takes none inside it.
+     * CREATE TABLE, followed by a COMMENT ON for each comment and a CREATE INDEX for each index where
+     * the engine takes none inside it.
      *
      * Each index is as new as its table, so it is built as it would be inside it: without
      * `CONCURRENTLY`, which PostgreSQL refuses inside a transaction, where the statements may run.
@@ -222,12 +243,23 @@ class TableRenderer implements ComponentRenderer
      */
     private function createStatements(Table $table): array
     {
-        if (!$this->indexesApart()) {
+        if (!$this->indexesApart() && !$this->commentsApart()) {
             return [$this->render($table)];
         }
 
-        $statements = [$this->render(new Table($table->name, $table->columns, null, $table->constraints)->ifNotExists($table->ifNotExists))];
-        foreach ($table->indexes as $index) {
+        $statements = [$this->render(new Table(
+            $table->name,
+            $this->commentsApart() ? Vector::of(Column::class, array_map(self::uncommented(...), $table->columns->toArray())) : $table->columns,
+            $this->indexesApart() ? null : $table->indexes,
+            $table->constraints,
+            $this->commentsApart() ? null : $table->comment
+        )->ifNotExists($table->ifNotExists))];
+
+        if ($this->commentsApart()) {
+            array_push($statements, ...$this->commentsOn($table->name, $table->comment, $table->columns->toArray()));
+        }
+
+        foreach ($this->indexesApart() ? $table->indexes : [] as $index) {
             $statements[] = $this->dialect->renderIndex(
                 $this->indexOn($table, $table->name, $index)->ifNotExists($index->ifNotExists || $table->ifNotExists)->concurrently(false)
             );
@@ -237,8 +269,13 @@ class TableRenderer implements ComponentRenderer
     }
 
     /**
-     * ALTER TABLE, split where the engine takes an index or an operation only in a statement of its
-     * own.
+     * ALTER TABLE, split where the engine takes an index, a comment or an operation only in a statement
+     * of its own.
+     *
+     * A comment follows the ALTER TABLE that holds the operation it came with, and that ALTER TABLE goes
+     * on taking the operations after it, so that no comment splits one in two. The comment names the
+     * table and the column as the operation does, which holds as long as a rename stands alone, as it
+     * does on PostgreSQL.
      *
      * @return list<string>
      */
@@ -252,6 +289,18 @@ class TableRenderer implements ComponentRenderer
         $name = $table->name;
         $group = null;
         foreach ($table->alterOperations as $operation) {
+            $comments = [];
+            if ($this->commentsApart()) {
+                $comments = $this->commentsOf($name, $operation);
+                if ($operation['type'] === 'COMMENT') {
+                    array_push($pieces, ...$comments);
+
+                    continue;
+                }
+
+                $operation = self::withoutComment($operation);
+            }
+
             if ($operation['type'] === 'ADD INDEX' && $this->indexesApart()) {
                 $pieces[] = $this->indexOn($table, $name, $operation['index']);
                 $group = null;
@@ -268,12 +317,79 @@ class TableRenderer implements ComponentRenderer
             if ($operation['type'] === 'RENAME TO') {
                 $name = $this->renamed($name, $operation['name']);
             }
+
+            array_push($pieces, ...$comments);
         }
 
         return array_map(
-            fn (Index|Table $piece): string => $piece instanceof Index ? $this->dialect->renderIndex($piece) : $this->render($piece),
+            fn (Index|string|Table $piece): string => match (true) {
+                $piece instanceof Index => $this->dialect->renderIndex($piece),
+                $piece instanceof Table => $this->render($piece),
+                default => $piece,
+            },
             $pieces
         );
+    }
+
+    /**
+     * The `COMMENT ON` statements for the comment of the table and those of the columns given, the
+     * table's first, each naming the table by the name given.
+     *
+     * @param array<Column> $columns
+     *
+     * @return list<string>
+     */
+    private function commentsOn(string $name, ?string $comment, array $columns): array
+    {
+        $table = $this->dialect->quoteIdentifier($this->dialect->resolveTableName($name));
+        $statements = $comment === null ? [] : ["COMMENT ON TABLE {$table} IS " . $this->dialect->quoteValue($comment)];
+        foreach ($columns as $column) {
+            if ($column->comment !== null) {
+                $statements[] = "COMMENT ON COLUMN {$table}." . $this->dialect->quoteIdentifier($column->name) . ' IS ' . $this->dialect->quoteValue($column->comment);
+            }
+        }
+
+        return $statements;
+    }
+
+    /**
+     * The `COMMENT ON` statements an ALTER TABLE operation comes with: the table's, for a change to its
+     * comment, and the column's, for one that adds or redefines a column with a comment.
+     *
+     * @param AlterOperation $operation
+     *
+     * @return list<string>
+     */
+    private function commentsOf(string $name, array $operation): array
+    {
+        return match ($operation['type']) {
+            'COMMENT' => $this->commentsOn($name, $operation['comment'], []),
+            'ADD COLUMN', 'MODIFY COLUMN' => $this->commentsOn($name, null, [$operation['column']]),
+            default => [],
+        };
+    }
+
+    /**
+     * The operation with the comment taken off its column, which a `COMMENT ON` of its own gives it;
+     * an operation on no column, as it is.
+     *
+     * @param AlterOperation $operation
+     *
+     * @return AlterOperation
+     */
+    private static function withoutComment(array $operation): array
+    {
+        return match ($operation['type']) {
+            'ADD COLUMN' => ['type' => 'ADD COLUMN', 'column' => self::uncommented($operation['column'])],
+            'MODIFY COLUMN' => ['type' => 'MODIFY COLUMN', 'column' => self::uncommented($operation['column'])],
+            default => $operation,
+        };
+    }
+
+    /** A copy of the column without its comment. */
+    private static function uncommented(Column $column): Column
+    {
+        return (clone $column)->comment(null);
     }
 
     /**
@@ -303,6 +419,7 @@ class TableRenderer implements ComponentRenderer
             'DROP CONSTRAINT' => $table->dropConstraint($operation['name']),
             'RENAME TO' => $table->renameTo($operation['name']),
             'RENAME COLUMN' => $table->renameColumn($operation['old'], $operation['new']),
+            'COMMENT' => $table->comment($operation['comment']),
         };
     }
 

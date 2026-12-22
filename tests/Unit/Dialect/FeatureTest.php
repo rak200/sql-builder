@@ -207,6 +207,19 @@ final class FeatureTest extends TestCase
                 static fn (Dialect $d): string => Table::alter('t')->modifyColumn($column('b')->generatedAs(Expr::add(Expr::ref('a'), 1), stored: true))->toSql($d),
             ],
             Feature::RenameWithOtherChanges => [static fn (Dialect $d): string => Table::alter('t')->renameColumn('a', 'b')->addColumn($column('c'))->toSql($d)],
+            Feature::Comments => [
+                static fn (Dialect $d): string => implode('; ', Table::create('t')->column($column('a'))->comment('x')->toStatements($d)),
+                static fn (Dialect $d): string => implode('; ', Table::create('t')->column($column('a')->comment('x'))->toStatements($d)),
+                static fn (Dialect $d): string => implode('; ', Table::alter('t')->comment('x')->toStatements($d)),
+                static fn (Dialect $d): string => implode('; ', Table::alter('t')->addColumn($column('a')->comment('x'))->toStatements($d)),
+            ],
+            Feature::CommentInTable => [
+                static fn (Dialect $d): string => Table::create('t')->column($column('a'))->comment('x')->toSql($d),
+                static fn (Dialect $d): string => Table::create('t')->column($column('a')->comment('x'))->toSql($d),
+                static fn (Dialect $d): string => Table::alter('t')->comment('x')->toSql($d),
+                static fn (Dialect $d): string => Table::alter('t')->addColumn($column('a')->comment('x'))->toSql($d),
+                static fn (Dialect $d): string => $column('a')->comment('x')->toSql($d),
+            ],
             Feature::ForeignKeySetDefault => [
                 static fn (Dialect $d): string => ForeignKey::create('t_fk')->columns(['a'])->references('s', ['a'])->onDelete(ForeignKeyAction::SET_DEFAULT)->toSql($d),
                 static fn (Dialect $d): string => ForeignKey::create('t_fk')->columns(['a'])->references('s', ['a'])->onUpdate(ForeignKeyAction::SET_DEFAULT)->toSql($d),

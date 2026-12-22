@@ -156,7 +156,7 @@ Each extends the default renderer of the same name and changes only what its eng
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `IS NOT DISTINCT FROM` as `a <=> b`, and `IS DISTINCT FROM` as `NOT (a <=> b)` |
 | `CastExpressionRenderer` | names the types as MariaDB's `CAST` takes them: `SIGNED`, `DOUBLE`, `CHAR` and `DATETIME` |
-| `ColumnRenderer` | stores `DataType::Uuid` as `BINARY(16)`; writes no `NULL` beside a generated column, and refuses `NOT NULL` and a primary key on one |
+| `ColumnRenderer` | stores `DataType::Uuid` as `BINARY(16)`; writes no `NULL` beside a generated column, and refuses `NOT NULL` and a primary key on one; refuses a comment past 1024 characters or with a character beyond U+FFFF |
 | `ConcatExpressionRenderer` | writes `CONCAT()`, as MariaDB reads the standard operator as a logical OR |
 | `DateAddExpressionRenderer` | writes `DATE_ADD(x, INTERVAL n unit)`, which keeps a `DATE` a `DATE` |
 | `DeleteRenderer` | writes `USING` as a multi-table DELETE, `DELETE x FROM t AS x, s`, taking `ORDER BY` and `LIMIT` there from 11.8 and `RETURNING` never; refuses an alias on a DELETE of one table before 11.6, and `RETURNING` before 10.0.5 |
@@ -180,7 +180,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `SequenceRenderer` | writes `NOCACHE` and `NOCYCLE`, and refuses DROP SEQUENCE's `CASCADE` and `RESTRICT` |
 | `SetRenderer` | reads an operand with a `WITH` of its own from a named derived table, as MariaDB parses no `WITH` inside an operand in parentheses; refuses `EXCEPT ALL` and `INTERSECT ALL` before 10.5 |
 | `StringAggExpressionRenderer` | writes `GROUP_CONCAT(x ORDER BY … SEPARATOR ', ')`, with a filter as a `CASE` in its argument |
-| `TableRenderer` | refuses TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
+| `TableRenderer` | refuses a comment past 2048 characters or with a character beyond U+FFFF, and TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | writes `FROM` as a multi-table UPDATE, `UPDATE t AS x, s SET x.a = …`, each column set qualified by the target, and refuses `ORDER BY` and `RETURNING` there; refuses `RETURNING` on an UPDATE of one table before 13.0 |
 | `UuidInputExpressionRenderer` | converts the text UUID to bytes with `UNHEX(REPLACE(…, '-', ''))` |
@@ -200,7 +200,7 @@ overrides `unboundedLimit()`.
 | Renderer | What it changes |
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `Binary::Regexp` as `~`, PostgreSQL's regular-expression match |
-| `ColumnRenderer` | renders `autoIncrement()` as an identity column, `NOT NULL` and without a `DEFAULT`; refuses a virtual generated column before 18, and as a primary key |
+| `ColumnRenderer` | renders `autoIncrement()` as an identity column, `NOT NULL` and without a `DEFAULT`; refuses a virtual generated column before 18, and as a primary key; refuses a comment, which takes a `COMMENT ON` of its own |
 | `ConcatExpressionRenderer` | casts the first part to `TEXT`, as PostgreSQL concatenates no two operands of which neither is text |
 | `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
 | `ExtractExpressionRenderer` | rounds the second down, `FLOOR(EXTRACT(SECOND FROM x))`, to the whole second the other engines give |
@@ -214,7 +214,7 @@ overrides `unboundedLimit()`.
 | `SequenceRenderer` | writes `noCache()` as `CACHE 1`, as PostgreSQL has no `NO CACHE` |
 | `SetRenderer` | refuses an operand that locks its rows |
 | `StringAggExpressionRenderer` | casts the value to `TEXT`, the one type PostgreSQL's `STRING_AGG()` takes |
-| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index, a statement of its own in `renderStatements()`; translates `MODIFY COLUMN` into `ALTER COLUMN`, and a generated column's into `SET EXPRESSION` from 17 |
+| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index, a statement of its own in `renderStatements()`; refuses a comment, and gives each a `COMMENT ON` there; translates `MODIFY COLUMN` into `ALTER COLUMN`, and a generated column's into `SET EXPRESSION` from 17 |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` before 15 |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
@@ -232,7 +232,7 @@ renderers, which write PostgreSQL's forms on `jsonb`.
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `IS NOT DISTINCT FROM` as `IS`, and `IS DISTINCT FROM` as `IS NOT` |
 | `CastExpressionRenderer` | converts to a date or a time with `DATE()`, `DATETIME()` and `TIME()`, and names the other types `INTEGER`, `REAL` and `TEXT` |
-| `ColumnRenderer` | renders `autoIncrement()` as `AUTOINCREMENT`, and refuses it on a column that is not the whole primary key or that has a default; makes a primary key `NOT NULL`; puts a default that is not a literal in parentheses; refuses a primary key on a generated column |
+| `ColumnRenderer` | renders `autoIncrement()` as `AUTOINCREMENT`, and refuses it on a column that is not the whole primary key or that has a default; makes a primary key `NOT NULL`; puts a default that is not a literal in parentheses; refuses a primary key on a generated column, and a comment |
 | `DateAddExpressionRenderer` | moves the date with `DATETIME()`, and steps a move by months or years back to the last day of the month it would pass |
 | `DeleteRenderer` | writes `USING` as `WHERE EXISTS (SELECT 1 FROM …)` around the WHERE, through its `renderUsing()` and `renderWhere()`; refuses `ORDER BY` and `LIMIT` |
 | `ExtractExpressionRenderer` | reads the part with `STRFTIME()`, cast to an integer |
@@ -254,17 +254,24 @@ renderers, which write PostgreSQL's forms on `jsonb`.
 | `SequenceRenderer` | refuses every sequence statement |
 | `SetRenderer` | renders each operand bare, and one with a `WITH`, `ORDER BY`, `LIMIT` or `OFFSET` as `SELECT * FROM (…)`; leaves the running result without parentheses before an `INTERSECT`, as SQLite already evaluates a chain left to right; refuses `EXCEPT ALL` and `INTERSECT ALL` |
 | `StringAggExpressionRenderer` | writes `GROUP_CONCAT(x, ', ' ORDER BY …)` |
-| `TableRenderer` | makes the columns of a primary key `NOT NULL` and moves a one-column key onto its auto-increment column; renders TRUNCATE as `DELETE FROM`; refuses more than one ALTER operation, and gives each, and each index, a statement of its own in `renderStatements()`; refuses `MODIFY COLUMN`, `ADD` and `DROP CONSTRAINT`, an added primary key, a new name with a schema, TRUNCATE's `RESTART IDENTITY`, and `CASCADE` and `RESTRICT` on DROP and TRUNCATE |
+| `TableRenderer` | makes the columns of a primary key `NOT NULL` and moves a one-column key onto its auto-increment column; renders TRUNCATE as `DELETE FROM`; refuses more than one ALTER operation, and gives each, and each index, a statement of its own in `renderStatements()`; refuses `MODIFY COLUMN`, `ADD` and `DROP CONSTRAINT`, an added primary key, a new name with a schema, a comment, TRUNCATE's `RESTART IDENTITY`, and `CASCADE` and `RESTRICT` on DROP and TRUNCATE |
 | `UnaryExpressionRenderer` | refuses `ANY`, `SOME` and `ALL` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT` |
 | `ViewRenderer` | refuses `orReplace()`, `WITH CHECK OPTION`, and DROP VIEW's `CASCADE` and `RESTRICT` |
 
-**A table splits into statements through two protected steps** of the default `TableRenderer`, which
-PostgreSQL's and SQLite's override: `indexesApart()`, whether an index is a `CREATE INDEX` of its
-own, and `standsAlone()`, whether an ALTER TABLE operation is the only one of its statement.
-`renderStatements()` reads both, and renders each statement through `render()`, so a statement it
-splits off is refused where `toSql()` would refuse it.
+**A table splits into statements through three protected steps** of the default `TableRenderer`,
+which PostgreSQL's and SQLite's override: `indexesApart()`, whether an index is a `CREATE INDEX` of
+its own, `commentsApart()`, whether a comment is a `COMMENT ON` of its own, and `standsAlone()`,
+whether an ALTER TABLE operation is the only one of its statement. `renderStatements()` reads all
+three, and renders each statement through `render()`, so a statement it splits off is refused where
+`toSql()` would refuse it.
+
+**A comment renders through `renderComment()`** of the default `ColumnRenderer` and `TableRenderer`,
+which write MariaDB's `COMMENT 'text'`, last in a column's definition and as a table option.
+MariaDB's override both to refuse a comment it would not keep as written; PostgreSQL's and SQLite's
+override both to refuse one, PostgreSQL's because `renderStatements()` gives it a `COMMENT ON`
+instead.
 
 `SqliteDialect` also overrides `quoteValue()` and `columnType()`. Five default renderers keep each
 step it changes in a protected method of its own: `SelectRenderer::renderLock()`, which MariaDB's

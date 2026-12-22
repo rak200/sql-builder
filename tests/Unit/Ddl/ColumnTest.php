@@ -210,6 +210,42 @@ final class ColumnTest extends TestCase
         );
     }
 
+    public function testAColumnHasNoCommentUntilItIsGivenOne(): void
+    {
+        $this->assertNull(Column::create('a', DataType::Int)->comment);
+    }
+
+    /** The comment is the last clause, and a quote and a backslash in it are escaped as any string is. */
+    public function testACommentGoesLastInTheDefinition(): void
+    {
+        $this->assertSame(
+            "`id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT 'The row''s \\\\ key'",
+            (string) Column::create('id', DataType::Int)->nullable(false)->autoIncrement()->primaryKey()->comment("The row's \\ key")
+        );
+        $this->assertSame(
+            "`b` INT NULL GENERATED ALWAYS AS (`a`) VIRTUAL COMMENT 'x'",
+            (string) Column::create('b', DataType::Int)->generatedAs(Expression::ref('a'))->comment('x')
+        );
+    }
+
+    public function testAnEmptyCommentRendersAsOne(): void
+    {
+        $this->assertSame("`a` INT NULL COMMENT ''", (string) Column::create('a', DataType::Int)->comment(''));
+    }
+
+    public function testNullTakesTheCommentOff(): void
+    {
+        $column = Column::create('a', DataType::Int)->comment('x')->comment(null);
+
+        $this->assertNull($column->comment);
+        $this->assertSame('`a` INT NULL', (string) $column);
+    }
+
+    public function testTheConstructorTakesAComment(): void
+    {
+        $this->assertSame("`a` INT NULL COMMENT 'x'", (string) new Column('a', DataType::Int, comment: 'x'));
+    }
+
     /**
      * MariaDB 10.4 to 13.1, PostgreSQL 14, 16, 17 and 18 and SQLite 3.40, 3.46 and 3.54 reject a
      * default and an auto-increment beside a generated column, so neither renders, in whichever order

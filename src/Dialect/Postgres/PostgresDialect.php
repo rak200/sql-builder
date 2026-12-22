@@ -69,6 +69,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   (see {@see IndexRenderer}).
  * - **A generated column** is refused as a primary key where it is virtual, and its expression
  *   changes through `SET EXPRESSION` (see {@see ColumnRenderer} and {@see TableRenderer}).
+ * - **A comment** is a `COMMENT ON` of its own, which `Table::toStatements()` gives it; `toSql()`
+ *   refuses one (see {@see TableRenderer}).
  * - **A lock** is refused on a query with GROUP BY, HAVING or DISTINCT, and on an operand of a set
  *   operation, as PostgreSQL rejects both (see {@see SelectRenderer} and {@see SetRenderer}).
  * - **Functions** cast the first part of a concatenation and the value of `STRING_AGG()` to `TEXT`,
@@ -100,7 +102,8 @@ class PostgresDialect extends DefaultDialect
             Feature::VirtualGeneratedColumn => '18',
             Feature::OnDuplicateKeyUpdate, Feature::OnConflictUpdateWithoutTarget, Feature::UpdateOrderByLimit,
             Feature::DeleteOrderByLimit, Feature::UpdateFromOrderBy, Feature::DeleteUsingOrderByLimit, Feature::IndexInTable,
-            Feature::RenameWithOtherChanges, Feature::ViewIfNotExists, Feature::LockWithGrouping, Feature::LockInSetOperation => false,
+            Feature::RenameWithOtherChanges, Feature::CommentInTable, Feature::ViewIfNotExists, Feature::LockWithGrouping,
+            Feature::LockInSetOperation => false,
             default => parent::supportedSince($feature),
         };
     }
