@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
+use Closure;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -214,6 +215,79 @@ final class TableTest extends TestCase
         (string) Table::alter('orders')->index(Index::create('idx_user')->table('users')->columns(['user_id']));
     }
 
+    public function testIfNotExistsGuardsCreateTable(): void
+    {
+        $table = static fn (): Table => Table::create('t')->column(Column::create('a', DataType::Int));
+
+        $this->assertSame('CREATE TABLE IF NOT EXISTS `t` (`a` INT NULL)', (string) $table()->ifNotExists());
+        $this->assertSame('CREATE TABLE `t` (`a` INT NULL)', (string) $table()->ifNotExists()->ifNotExists(false));
+    }
+
+    public function testTheOtherStatementsIgnoreIfNotExists(): void
+    {
+        $this->assertSame('ALTER TABLE `t` DROP COLUMN `a`', (string) Table::alter('t')->dropColumn('a')->ifNotExists());
+        $this->assertSame('DROP TABLE `t`', (string) Table::drop('t')->ifNotExists());
+        $this->assertSame('TRUNCATE TABLE `t`', (string) Table::truncate('t')->ifNotExists());
+    }
+
+    /** MariaDB 10.4 to 13.1 reject `INDEX IF NOT EXISTS` inside CREATE TABLE, and take it in ALTER TABLE ... ADD. */
+    public function testAnIndexWritesItsGuardInAlterTableAlone(): void
+    {
+        $index = static fn (string $name): Index => Index::create($name)->columns(['a'])->ifNotExists();
+
+        $this->assertSame(
+            'CREATE TABLE IF NOT EXISTS `t` (`a` INT NULL, INDEX `i` (`a`))',
+            (string) Table::create('t')->column(Column::create('a', DataType::Int))->index($index('i'))->ifNotExists()
+        );
+        $this->assertSame(
+            'ALTER TABLE `t` ADD INDEX IF NOT EXISTS `i` (`a`), ADD UNIQUE INDEX IF NOT EXISTS `u` (`a`), ADD INDEX `j` (`a`)',
+            (string) Table::alter('t')->index($index('i'))->index($index('u')->unique())->index(Index::create('j')->columns(['a']))
+        );
+    }
+
+    /**
+     * The default dialect, as MariaDB's, takes a table's indexes inside it and every ALTER TABLE
+     * operation beside any other, so a table is the one statement it renders as.
+     *
+     * @param Closure(): Table $table
+     */
+    #[DataProvider('wholeTableProvider')]
+    public function testATableIsOneStatementWhereTheDialectTakesItWhole(Closure $table): void
+    {
+        $this->assertSame([$table()->toSql(new DefaultDialect())], $table()->toStatements(new DefaultDialect()));
+    }
+
+    /** @return array<string, array{Closure(): Table}> */
+    public static function wholeTableProvider(): array
+    {
+        return [
+            'CREATE, with indexes' => [static fn (): Table => Table::create('t')
+                ->column(Column::create('a', DataType::Int))
+                ->index(Index::create('i')->columns(['a']))
+                ->index(Index::create('u')->columns(['a'])->unique())
+                ->ifNotExists()],
+            'ALTER, with every operation' => [static fn (): Table => Table::alter('t')
+                ->addColumn(Column::create('b', DataType::Int))
+                ->modifyColumn(Column::create('a', DataType::BigInt))
+                ->index(Index::create('i')->columns(['a']))
+                ->constraint(UniqueKey::create('uq')->columns(['a']))
+                ->dropColumn('c')
+                ->dropConstraint('ck')
+                ->renameColumn('b', 'd')
+                ->renameTo('u')],
+            'DROP' => [static fn (): Table => Table::drop('t')->ifExists()],
+            'TRUNCATE' => [static fn (): Table => Table::truncate('t')],
+        ];
+    }
+
+    public function testStatementsOfAnAlterWithoutOperationsAreRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('No ALTER TABLE operations defined.');
+
+        Table::alter('t')->toStatements(new DefaultDialect());
+    }
+
     public function testNameCanChangeAfterCreation(): void
     {
         $this->assertSame('CREATE TABLE `t2` (`a` INT NULL)', (string) Table::create('t1')->name('t2')->column(Column::create('a', DataType::Int)));
@@ -285,6 +359,52 @@ final class TableTest extends TestCase
             'renderAlterOperation' => ['renderAlterOperation', [$table, ['type' => 'DROP COLUMN', 'name' => 'a']], 'DROP COLUMN `a`'],
             'renderDrop' => ['renderDrop', [Table::drop('t')->ifExists()], 'DROP TABLE IF EXISTS `t`'],
         ];
+    }
+
+    /**
+     * The two steps toStatements() splits a table by are reachable from a subclass, and the
+     * default renderer answers each with the table whole.
+     *
+     * PostgreSQL's and SQLite's renderers override both, so they stay protected.
+     */
+    public function testEachProtectedSplitStepKeepsTheTableWholeByDefault(): void
+    {
+        $renderer = new class(new DefaultDialect()) extends TableRenderer {
+            public function call(string $method, mixed ...$arguments): mixed
+            {
+                return $this->{$method}(...$arguments);
+            }
+        };
+
+        $this->assertFalse($renderer->call('indexesApart'));
+        $this->assertFalse($renderer->call('standsAlone', ['type' => 'RENAME TO', 'name' => 'u']));
+    }
+
+    /**
+     * A renderer that gives every operation a statement of its own names the table, after a rename,
+     * by the new name: in the schema the table was in, unless the new name names one of its own.
+     */
+    public function testAStatementAfterARenameNamesTheTableByItsNewName(): void
+    {
+        $renderer = new class(new DefaultDialect()) extends TableRenderer {
+            protected function standsAlone(array $operation): bool
+            {
+                return true;
+            }
+        };
+
+        $this->assertSame(
+            ['ALTER TABLE `rep`.`t` RENAME TO `u`', 'ALTER TABLE `rep`.`u` DROP COLUMN `a`'],
+            $renderer->renderStatements(Table::alter('rep.t')->renameTo('u')->dropColumn('a'))
+        );
+        $this->assertSame(
+            ['ALTER TABLE `rep`.`t` RENAME TO `arch`.`u`', 'ALTER TABLE `arch`.`u` DROP COLUMN `a`'],
+            $renderer->renderStatements(Table::alter('rep.t')->renameTo('arch.u')->dropColumn('a'))
+        );
+        $this->assertSame(
+            ['ALTER TABLE `t` RENAME TO `u`', 'ALTER TABLE `u` DROP COLUMN `a`'],
+            $renderer->renderStatements(Table::alter('t')->renameTo('u')->dropColumn('a'))
+        );
     }
 
     public function testCascadeClearsAnEarlierRestrict(): void

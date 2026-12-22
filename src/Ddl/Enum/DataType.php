@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Ddl\Enum;
 
 /**
- * Enum DataType
- * Defines common SQL column data types for MySQL/MariaDB.
+ * The types a column is declared with.
+ *
+ * Each case is named as MariaDB names it, but for `Jsonb`, `TimestampTz` and `Uuid`, and each dialect
+ * writes it in its engine's terms.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -79,8 +81,18 @@ enum DataType: string
     /** A date and a time of day: `DATETIME`. */
     case DateTime = 'DATETIME';
 
-    /** A point in time: `TIMESTAMP`. */
+    /**
+     * `TIMESTAMP`, which is a point in time on MariaDB, kept in UTC and read in the session's time
+     * zone, and a date and a time of day on PostgreSQL, as `DateTime` is. `TimestampTz` is a point in
+     * time on both.
+     */
     case Timestamp = 'TIMESTAMP';
+
+    /**
+     * A point in time, read in the session's time zone: `TIMESTAMPTZ` on PostgreSQL and `TIMESTAMP`
+     * on MariaDB.
+     */
+    case TimestampTz = 'TIMESTAMPTZ';
 
     /** A year: `YEAR`. */
     case Year = 'YEAR';
@@ -91,6 +103,12 @@ enum DataType: string
 
     /** A JSON document: `JSON`. */
     case Json = 'JSON';
+
+    /**
+     * A JSON document, stored parsed where the engine can: `JSONB` on PostgreSQL, which keeps the
+     * last of two equal keys and orders the keys, and `Json` elsewhere.
+     */
+    case Jsonb = 'JSONB';
 
     /** A UUID, simulated as `BINARY(16)` where the engine has no native type. */
     case Uuid = 'UUID';

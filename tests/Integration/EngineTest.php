@@ -1385,6 +1385,42 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A table renamed in a schema off the search path stays in it, so the statements after the rename
+     * find it there. Named without the schema, they found no table. PostgreSQL runs DDL inside a
+     * transaction, and the case rolls it back, so the schema leaves nothing behind.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('postgres')]
+    public function testATableRenamedInItsSchemaStaysThere(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->beginTransaction();
+
+        try {
+            $this->pdo->exec('CREATE SCHEMA sqlb_kept');
+            $this->pdo->exec('CREATE TABLE sqlb_kept.t (a INT)');
+
+            $alter = Table::alter('sqlb_kept.t')
+                ->renameTo('u')
+                ->addColumn(Column::create('b', DataType::Int))
+                ->index(Index::create('ix_b')->columns(['b']))
+            ;
+
+            foreach ($alter->toStatements($this->dialect) as $sql) {
+                $this->pdo->exec($sql);
+            }
+
+            $columns = $this->pdo->query("SELECT column_name FROM information_schema.columns WHERE table_schema = 'sqlb_kept' AND table_name = 'u' ORDER BY ordinal_position");
+            $this->assertInstanceOf(PDOStatement::class, $columns);
+            $this->assertSame(['a', 'b'], $columns->fetchAll(PDO::FETCH_COLUMN));
+            $this->assertSame(['sqlb_kept.ix_b'], $this->indexes());
+        } finally {
+            $this->pdo->rollBack();
+        }
+    }
+
+    /**
      * PostgreSQL alone, for a case only its dialect renders. DDL binds nothing, so one prepare mode is
      * enough.
      *
@@ -1392,6 +1428,84 @@ final class EngineTest extends TestCase
      */
     public static function postgres(): iterable
     {
+        yield 'PostgreSQL' => ['postgres', false];
+    }
+
+    /**
+     * A table run as its statements, then run again, which its guard makes create nothing. Its columns
+     * take a precision and a scale, a JSON document stored parsed and a point in time, and it has two
+     * indexes, which MariaDB takes inside the table and PostgreSQL after it. Then an ALTER TABLE, which
+     * PostgreSQL splits at the index and at the table's rename. The builder renders no temporary table,
+     * so the case makes the first statement create one.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testATableRunsAsItsStatementsAndAgainAsNothing(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $table = Table::create('sqlb_t')
+            ->column(Column::create('id', DataType::Int)->nullable(false))
+            ->column(Column::create('price', DataType::Decimal)->precision(15, 2))
+            ->column(Column::create('doc', DataType::Jsonb))
+            ->column(Column::create('at', DataType::TimestampTz)->precision(3))
+            ->index(Index::create('sqlb_t_price')->columns(['price']))
+            ->index(Index::create('sqlb_t_id')->columns(['id'])->unique())
+            ->ifNotExists()
+        ;
+
+        foreach ([1, 2] as $run) {
+            foreach ($table->toStatements($this->dialect) as $sql) {
+                $this->pdo->exec(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $sql));
+            }
+        }
+
+        $this->assertSame(['sqlb_t_id', 'sqlb_t_price'], $this->temporaryIndexes($engine, 'sqlb_t'));
+        $this->assertSame(match ($engine) {
+            'mariadb' => ['id int(11)', 'price decimal(15,2)', 'doc longtext', 'at timestamp(3)'],
+            'postgres' => ['id integer', 'price numeric(15,2)', 'doc jsonb', 'at timestamp(3) with time zone'],
+        }, $this->temporaryColumns($engine, 'sqlb_t'));
+
+        $this->pdo->exec($engine === 'mariadb' ? "SET time_zone = '+00:00'" : "SET TIME ZONE 'UTC'");
+        $this->pdo->exec(Insert::create()->into('sqlb_t')->columns('id', 'price', 'doc', 'at')->values(1, '1.005', '{"a": [1, 2]}', '2024-01-01 10:00:00.1234')->toSql($this->dialect));
+        $this->pdo->exec($engine === 'mariadb' ? "SET time_zone = '+09:00'" : "SET TIME ZONE 'Asia/Tokyo'");
+        $row = $this->pdo->query(Select::create()->select('price', 'at')->select(Expr::json('doc')->path('a', 1)->text()->as('a1'))->from('sqlb_t')->toSql($this->dialect));
+        $this->assertInstanceOf(PDOStatement::class, $row);
+        $read = $row->fetch(PDO::FETCH_NUM);
+        $this->assertIsArray($read);
+        $this->assertSame(['1.01', '2024-01-01 19:00:00.123', '2'], [self::text($read[0]), substr((string) self::text($read[1]), 0, 23), self::text($read[2])]);
+
+        try {
+            $this->pdo->exec(Insert::create()->into('sqlb_t')->columns('id', 'doc')->values(2, '{bad')->toSql($this->dialect));
+            $this->fail('A Jsonb column took text that is no JSON.');
+        } catch (PDOException) {
+        }
+
+        $alter = Table::alter('sqlb_t')
+            ->addColumn(Column::create('qty', DataType::Int))
+            ->index(Index::create('sqlb_t_qty')->columns(['qty'])->ifNotExists())
+            ->renameTo('sqlb_u')
+            ->dropColumn('doc')
+        ;
+        $this->assertCount(['mariadb' => 1, 'postgres' => 4][$engine], $alter->toStatements($this->dialect));
+
+        foreach ($alter->toStatements($this->dialect) as $sql) {
+            $this->pdo->exec($sql);
+        }
+
+        $this->assertSame(['sqlb_t_id', 'sqlb_t_price', 'sqlb_t_qty'], $this->temporaryIndexes($engine, 'sqlb_u'));
+        $this->assertSame(['id', 'price', 'at', 'qty'], array_map(static fn (string $column): string => explode(' ', $column)[0], $this->temporaryColumns($engine, 'sqlb_u')));
+    }
+
+    /**
+     * Both engines, for a case that binds nothing, which one prepare mode is enough for.
+     *
+     * @return iterable<string, array{'mariadb'|'postgres', bool}>
+     */
+    public static function ddl(): iterable
+    {
+        yield 'MariaDB' => ['mariadb', false];
+
         yield 'PostgreSQL' => ['postgres', false];
     }
 
@@ -1522,6 +1636,53 @@ final class EngineTest extends TestCase
         sort($keys);
 
         return $keys;
+    }
+
+    /**
+     * The names of the indexes on a temporary table of this session, in order.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     *
+     * @return list<string>
+     */
+    private function temporaryIndexes(string $engine, string $table): array
+    {
+        $statement = $this->pdo->query(match ($engine) {
+            'mariadb' => "SHOW INDEX FROM {$table}",
+            'postgres' => "SELECT indexname FROM pg_indexes WHERE schemaname = (SELECT nspname FROM pg_namespace WHERE oid = pg_my_temp_schema()) AND tablename = '{$table}'",
+        });
+        $this->assertInstanceOf(PDOStatement::class, $statement);
+        $names = [];
+        foreach ($statement->fetchAll(PDO::FETCH_COLUMN, $engine === 'mariadb' ? 2 : 0) as $name) {
+            $this->assertIsString($name);
+            $names[$name] = $name;
+        }
+        sort($names);
+
+        return $names;
+    }
+
+    /**
+     * Each column of a temporary table of this session, as `name type` in the engine's words, in order.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     *
+     * @return list<string>
+     */
+    private function temporaryColumns(string $engine, string $table): array
+    {
+        $statement = $this->pdo->query(match ($engine) {
+            'mariadb' => "SHOW COLUMNS FROM {$table}",
+            'postgres' => "SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = '{$table}'::regclass AND attnum > 0 AND NOT attisdropped ORDER BY attnum",
+        });
+        $this->assertInstanceOf(PDOStatement::class, $statement);
+        $columns = [];
+        foreach ($statement->fetchAll(PDO::FETCH_NUM) as $row) {
+            $this->assertIsArray($row);
+            $columns[] = self::text($row[0]) . ' ' . self::text($row[1]);
+        }
+
+        return $columns;
     }
 
     /** Skip a case that returns what it inserts, on a server too old to. */

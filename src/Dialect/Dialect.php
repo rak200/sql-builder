@@ -49,6 +49,7 @@ use Rak200\SqlBuilder\Common\Reference\Table as TableReference;
 use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
@@ -333,15 +334,17 @@ abstract class Dialect
     }
 
     /**
-     * The type a column renders with, its length included.
+     * The type a column renders with, its size included.
      *
-     * Default: the `DataType` case's SQL name, with `(length)` when a length is set. A dialect
-     * whose engine names types differently overrides it, as PostgreSQL does; both the column
-     * definition and PostgreSQL's `ALTER COLUMN … TYPE` read it.
+     * Default: the `DataType` case's SQL name, followed by {@see columnSize()}. A dialect whose engine
+     * names types differently overrides it, as PostgreSQL does; both the column definition and
+     * PostgreSQL's `ALTER COLUMN … TYPE` read it.
+     *
+     * @throws InvalidArgumentException where {@see columnSize()} refuses the size
      */
     public function columnType(Column $column): string
     {
-        return $column->length === null ? $column->type->value : $column->type->value . '(' . $column->length . ')';
+        return $column->type->value . $this->columnSize($column);
     }
 
     /**
@@ -424,6 +427,14 @@ abstract class Dialect
 
     /** Render a CREATE, ALTER, DROP or TRUNCATE TABLE statement. */
     abstract public function renderTable(Table $component): string;
+
+    /**
+     * Render the statements a table takes, in the order they run: one, unless the engine takes an
+     * index, or an ALTER TABLE operation, only in a statement of its own.
+     *
+     * @return list<string>
+     */
+    abstract public function renderTableStatements(Table $component): array;
 
     /** Render a column definition. */
     abstract public function renderColumn(Column $component): string;
@@ -687,6 +698,36 @@ abstract class Dialect
             'pgsql', 'sqlite' => DsnParser::resolve($driver, self::serverVersion($pdo)),
             default => new DefaultDialect(),
         };
+    }
+
+    /**
+     * What follows a column's type name: `(255)` for a length or a precision alone, `(15,2)` for a
+     * precision and a scale, and nothing for neither.
+     *
+     * A scale goes on a `Decimal` alone, after its precision. A `Decimal` precision of 0 is refused, as
+     * MariaDB reads `DECIMAL(0)` as `DECIMAL(10)` and PostgreSQL rejects it.
+     *
+     * @throws InvalidArgumentException for a scale on another type or without a precision, or a `Decimal` precision of 0
+     */
+    protected function columnSize(Column $column): string
+    {
+        if ($column->type === DataType::Decimal && $column->length === 0) {
+            throw new InvalidArgumentException("MariaDB reads DECIMAL(0) as DECIMAL(10), and PostgreSQL rejects it; give {$column->name} a precision of 1 or more.");
+        }
+
+        if ($column->scale === null) {
+            return $column->length === null ? '' : '(' . $column->length . ')';
+        }
+
+        if ($column->type !== DataType::Decimal) {
+            throw new InvalidArgumentException("A scale goes on a DECIMAL column alone, and {$column->name} is {$column->type->value}.");
+        }
+
+        if ($column->length === null) {
+            throw new InvalidArgumentException("{$column->name} has a scale and no precision; set both with precision().");
+        }
+
+        return '(' . $column->length . ',' . $column->scale . ')';
     }
 
     /** The version a connection's server reports, or an empty string where it reports none. */

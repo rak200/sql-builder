@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\Sqlite;
 
+use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
@@ -149,18 +150,24 @@ class SqliteDialect extends DefaultDialect
      * The type a column renders with: the `DataType` case's SQL name, but for three kinds of column.
      *
      * SQLite takes any type name, and reads from it how the column converts what it stores. An
-     * auto-increment integer is `INTEGER`, the only name AUTOINCREMENT goes with. JSON and UUID are
-     * `TEXT`, because SQLite reads their own names as numeric: the JSON text `1.10` would come back
-     * as the number 1.1, and a UUID of 32 decimal digits as a float.
+     * auto-increment integer is `INTEGER`, the only name AUTOINCREMENT goes with. JSON, in either
+     * case, and UUID are `TEXT`, because SQLite reads their own names as numeric: the JSON text
+     * `1.10` would come back as the number 1.1, and a UUID of 32 decimal digits as a float.
+     *
+     * Those names take no size, and the size is checked all the same, so that a column is refused
+     * here as on every other dialect.
+     *
+     * @throws InvalidArgumentException where {@see columnSize()} refuses the size
      */
     public function columnType(Column $column): string
     {
+        $type = parent::columnType($column);
         $integers = [DataType::TinyInt, DataType::SmallInt, DataType::MediumInt, DataType::Int, DataType::BigInt];
 
         return match (true) {
             $column->autoIncrement && in_array($column->type, $integers, true) => 'INTEGER',
-            $column->type === DataType::Json, $column->type === DataType::Uuid => 'TEXT',
-            default => parent::columnType($column),
+            $column->type === DataType::Json, $column->type === DataType::Jsonb, $column->type === DataType::Uuid => 'TEXT',
+            default => $type,
         };
     }
 

@@ -18,6 +18,7 @@ use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Ddl\View;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dml\Select;
@@ -27,7 +28,7 @@ Each DDL builder has factory methods for the statement variant it can emit:
 
 | Builder | Factories | Notes |
 |---------|-----------|-------|
-| `Table` | `create()`, `alter()`, `drop()`, `truncate()` | CREATE / ALTER queue operations; DROP / TRUNCATE carry modifiers |
+| `Table` | `create()`, `alter()`, `drop()`, `truncate()` | CREATE / ALTER queue operations; DROP / TRUNCATE carry modifiers; `toStatements()` renders what an engine takes in more than one statement |
 | `View` | `create()`, `drop()` | |
 | `Index` | `create()`, `drop()` | The name is one identifier, dots included; the schema goes on `->table()`, which DROP on MariaDB requires |
 | `Sequence` | `create()`, `alter()`, `drop()` | `alter()` enables `restart()` |
@@ -58,12 +59,35 @@ Char, VarChar, TinyText, Text, MediumText, LongText
 TinyInt, SmallInt, MediumInt, Int, BigInt
 Decimal, Float, Double
 Boolean
-Date, Time, DateTime, Timestamp, Year
+Date, Time, DateTime, Timestamp, TimestampTz, Year
 TinyBlob, Blob, MediumBlob, LongBlob
-Json, Uuid
+Json, Jsonb, Uuid
 ```
 
-`->length(n)` renders `TYPE(n)` on any type: `VarChar` and `Char` need it, and on `Decimal` it sets the precision alone, as no method sets a scale yet. `Uuid` is rendered as native `UUID` on Postgres / default, as `BINARY(16)` on MariaDB and as `TEXT` on SQLite — see [Dialects — UUID](dialects.md#uuid-simulation).
+`->length(n)` renders `TYPE(n)` on any type, and `VarChar` and `Char` need it. **`->precision(p, s)`** sets the same number as a precision, and beside it a `Decimal`'s scale: `DECIMAL(15,2)` holds 15 digits, 2 of them after the point. A scale goes on a `Decimal` alone, and a `Decimal` takes a precision of 1 or more, as MariaDB reads `DECIMAL(0)` as `DECIMAL(10)` and PostgreSQL rejects it:
+
+```php
+Column::create('price', DataType::Decimal)->precision(15, 2);    // `price` DECIMAL(15,2) NULL
+Column::create('at', DataType::Timestamp)->precision(3);         // `at` TIMESTAMP(3) NULL — milliseconds
+Column::create('name', DataType::VarChar)->precision(20, 2);     // InvalidArgumentException: A scale goes on a DECIMAL column alone, and name is VARCHAR.
+```
+
+MariaDB and PostgreSQL round a value to the scale, half away from zero, so `1.005` is stored as `1.01`, and both reject a value too large for the precision. SQLite stores the value it is given, as [below](#on-sqlite).
+
+`Uuid` is rendered as native `UUID` on Postgres / default, as `BINARY(16)` on MariaDB and as `TEXT` on SQLite — see [Dialects — UUID](dialects.md#uuid-simulation). `Jsonb` and `TimestampTz` are PostgreSQL's names, and the other engines take the type of their own that is closest:
+
+| `DataType` | PostgreSQL | MariaDB | SQLite |
+|------------|------------|---------|--------|
+| `Jsonb` | `JSONB`, stored parsed: it keeps the last of two equal keys, and orders the keys | `JSON`, text that MariaDB checks with `JSON_VALID()` | `TEXT`, as `Json` is |
+| `TimestampTz` | `TIMESTAMPTZ` | `TIMESTAMP` | `TIMESTAMPTZ`, a name SQLite reads as numeric, as it reads `TIMESTAMP` |
+
+**A `TimestampTz` is a point in time on PostgreSQL and MariaDB**: each keeps it in UTC, and reads it in the session's time zone. MariaDB differs in three ways, measured from 10.4 to 13.1:
+
+- **It takes no offset.** MariaDB rejects `'2024-01-01 10:00:00+05:00'`, which PostgreSQL reads, so write a value in the session's time zone.
+- **It ends in 2038 on 11.4 and earlier**, which reject `'2040-01-01 00:00:00'`. MariaDB 11.8 and 13.1 store it.
+- **On 10.4, 10.5 and 10.6, the first one declared `NOT NULL` without a default sets itself.** MariaDB gives it `DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`, unless the server's `explicit_defaults_for_timestamp` is on, as it is by default from 10.11. A `Timestamp` does the same.
+
+PostgreSQL's `TIMESTAMP`, which a `Timestamp` renders, is a date and a time of day without a time zone, as a `DateTime` is.
 
 [↑ Back to top](#)
 
@@ -85,7 +109,7 @@ echo $table;
 
 Use `columns(...)`, `constraints(...)` and `indexes(...)` to pass several at once.
 
-An index added with `index()` or `indexes()` renders inside the definition, as `[UNIQUE] INDEX name (columns)`, so the table stays one statement and the index needs no `table()` of its own. One that names another table, or that drops, is refused. PostgreSQL and SQLite have no index inside `CREATE TABLE`, and their dialects refuse one: create it with [`Index::create()`](#index) after the table instead.
+An index added with `index()` or `indexes()` renders inside the definition, as `[UNIQUE] INDEX name (columns)`, so the table stays one statement and the index needs no `table()` of its own. One that names another table, or that drops, is refused. PostgreSQL and SQLite have no index inside `CREATE TABLE`, so `toSql()` refuses one on their dialects.
 
 ```php
 Table::create('orders')
@@ -93,6 +117,26 @@ Table::create('orders')
     ->index(Index::create('idx_user')->columns(['user_id']));
 // CREATE TABLE `orders` (`user_id` INT NULL, INDEX `idx_user` (`user_id`))
 ```
+
+### Statements
+
+**`toStatements()` renders what a table takes on a dialect, as a list of statements to run in order.** It is one statement on MariaDB. PostgreSQL and SQLite take the table and then a `CREATE INDEX` for each index, in its table's schema. A loop over the list runs a table on any of the three:
+
+```php
+$orders = Table::create('orders')
+    ->column(Column::create('user_id', DataType::Int))
+    ->index(Index::create('idx_user')->columns(['user_id']))
+    ->ifNotExists();
+
+$orders->toStatements(new MariaDbDialect());
+// ['CREATE TABLE IF NOT EXISTS `orders` (`user_id` INT NULL, INDEX `idx_user` (`user_id`))']
+
+$orders->toStatements(new PostgresDialect());
+// ['CREATE TABLE IF NOT EXISTS "orders" ("user_id" INT NULL)',
+//   'CREATE INDEX IF NOT EXISTS "idx_user" ON "orders" ("user_id")']
+```
+
+**`ifNotExists()` writes `CREATE TABLE IF NOT EXISTS`**, and goes on each index that is a statement of its own, so the statements run again create nothing. Where the table exists, MariaDB, which takes the indexes inside the table, creates none of them. PostgreSQL and SQLite create any index that is missing. An index's own `ifNotExists()` writes nothing inside `CREATE TABLE`, which MariaDB rejects it in and where an index is as new as its table. The other statements ignore it.
 
 ### Column options
 
@@ -129,7 +173,7 @@ The PostgreSQL dialects render columns in PostgreSQL's own terms, since PostgreS
 | `TinyBlob`, `Blob`, `MediumBlob`, `LongBlob` | `BYTEA` |
 | `DateTime` | `TIMESTAMP` |
 
-Every other type keeps its name. `->length(n)` renders only on `Char`, `VarChar`, `Decimal`, `Time`, `Timestamp` and `DateTime`, where PostgreSQL takes a modifier, and is refused on any other type: PostgreSQL rejects `INT(11)` and `TEXT(10)`. `autoIncrement()` renders an identity column, `GENERATED BY DEFAULT AS IDENTITY`, which is `NOT NULL` whatever the column declares and takes no `DEFAULT`.
+Every other type keeps its name. `->length(n)` and `->precision()` render only on `Char`, `VarChar`, `Decimal`, `Time`, `Timestamp`, `TimestampTz` and `DateTime`, where PostgreSQL takes a modifier, and are refused on any other type: PostgreSQL rejects `INT(11)` and `TEXT(10)`. `autoIncrement()` renders an identity column, `GENERATED BY DEFAULT AS IDENTITY`, which is `NOT NULL` whatever the column declares and takes no `DEFAULT`.
 
 ```php
 Column::create('id', DataType::Int)->autoIncrement()->primaryKey()->toSql(new PostgresDialect());
@@ -143,10 +187,10 @@ SQLite takes any type name, and reads from it how the column converts what it st
 | Column | SQLite |
 |--------|--------|
 | an integer type with `autoIncrement()` | `INTEGER`, the one name `AUTOINCREMENT` goes with |
-| `Json` | `TEXT`, as SQLite reads `JSON` as numeric and would return the text `1.10` as the number 1.1 |
+| `Json`, `Jsonb` | `TEXT`, as SQLite reads `JSON` and `JSONB` as numeric and would return the text `1.10` as the number 1.1 |
 | `Uuid` | `TEXT`, for the same reason: a UUID of 32 decimal digits would come back as a float |
 
-A length is part of the name and nothing more: `VARCHAR(255)` stores a longer string, and `DECIMAL(10)` stores a float rather than an exact number.
+A length is part of the name and nothing more: `VARCHAR(255)` stores a longer string, and `DECIMAL(15,2)` stores `1.005` as the float it is rather than as an exact number.
 
 **`autoIncrement()` needs the column to be the whole primary key**, as SQLite auto-increments only an `INTEGER PRIMARY KEY`. A one-column `PrimaryKey` constraint on the column becomes its `PRIMARY KEY`. Any other `autoIncrement()` is refused, and so is one beside a default, which SQLite would ignore:
 
@@ -184,7 +228,7 @@ Table::alter('users')
 //   RENAME TO `app_users`
 ```
 
-In ALTER mode, `column()` and `constraint()` are aliases for the `addColumn()` / `addConstraint()` variants, and `index()` adds `ADD INDEX name (columns)`, which PostgreSQL refuses for the same reason as in CREATE. Calling ALTER-only methods (`dropColumn`, `renameColumn`, `renameTo`, `modifyColumn`, `dropConstraint`) on a `Table::create()` builder throws.
+In ALTER mode, `column()` and `constraint()` are aliases for the `addColumn()` / `addConstraint()` variants, and `index()` adds `ADD INDEX name (columns)`, which PostgreSQL and SQLite refuse for the same reason as in CREATE. An index's `ifNotExists()` writes `ADD INDEX IF NOT EXISTS`, which MariaDB takes. Calling ALTER-only methods (`dropColumn`, `renameColumn`, `renameTo`, `modifyColumn`, `dropConstraint`) on a `Table::create()` builder throws.
 
 PostgreSQL has no `MODIFY COLUMN`, so on its dialects `modifyColumn()` becomes the three changes that redefine the same properties: the type, `NOT NULL` set or dropped, and the default set or dropped, as `MODIFY COLUMN` drops a default it does not restate.
 
@@ -195,9 +239,25 @@ Table::alter('users')->modifyColumn(Column::create('email', DataType::VarChar)->
 
 A change PostgreSQL cannot cast automatically, such as `TEXT` to `INT`, needs a `USING` clause, which the builder does not render. Making a column an identity or a primary key through `modifyColumn()` is refused there, as each is an operation of its own.
 
-PostgreSQL also takes a rename only as the one operation of its `ALTER TABLE`, so its dialects refuse `renameColumn()` or `renameTo()` beside any other operation. Give each rename a `Table::alter()` of its own.
+PostgreSQL also takes a rename only as the one operation of its `ALTER TABLE`, so its dialects refuse `renameColumn()` or `renameTo()` beside any other operation in `toSql()`.
 
-SQLite takes one operation per `ALTER TABLE`, of four kinds: `addColumn()`, `dropColumn()`, `renameColumn()` and `renameTo()`. Its dialect refuses a second operation, `modifyColumn()`, `addConstraint()`, `dropConstraint()` and `index()`, for which SQLite's way is to build a new table and copy the rows, and an added column that is a primary key. SQLite 3.54 adds and drops a `CHECK` constraint, which the dialect still refuses, as the versions before it reject one. `renameTo()` takes a name without a schema, as SQLite renames a table inside its own database.
+SQLite takes one operation per `ALTER TABLE`, of four kinds: `addColumn()`, `dropColumn()`, `renameColumn()` and `renameTo()`. Its dialect refuses `modifyColumn()`, `addConstraint()` and `dropConstraint()`, for which SQLite's way is to build a new table and copy the rows, and an added column that is a primary key. In `toSql()` it refuses a second operation and `index()` too. SQLite 3.54 adds and drops a `CHECK` constraint, which the dialect still refuses, as the versions before it reject one. `renameTo()` takes a name without a schema, as SQLite renames a table inside its own database.
+
+**`toStatements()` splits an `ALTER TABLE` where the engine takes an operation only in a statement of its own**: an index on PostgreSQL and SQLite, which becomes a `CREATE INDEX`, a rename on PostgreSQL, and every operation on SQLite. The operations keep their order, and a statement after `renameTo()` names the table as renamed, in the schema it was in, where PostgreSQL keeps a renamed table and SQLite its database:
+
+```php
+$users = Table::alter('users')
+    ->addColumn(Column::create('nick', DataType::VarChar)->length(20))
+    ->renameColumn('login', 'handle')
+    ->index(Index::create('ix_nick')->columns(['nick']))
+    ->renameTo('members');
+
+$users->toStatements(new PostgresDialect());
+// ['ALTER TABLE "users" ADD COLUMN "nick" VARCHAR(20) NULL', 'ALTER TABLE "users" RENAME COLUMN "login" TO "handle"',
+//   'CREATE INDEX "ix_nick" ON "users" ("nick")', 'ALTER TABLE "users" RENAME TO "members"']
+```
+
+**One `ALTER TABLE` reads the table as it was before it**, on MariaDB as on PostgreSQL, but for MariaDB's indexes, which see the columns the statement adds and renames. The statements that PostgreSQL and SQLite run in turn each read the table as the one before left it. So an operation that names a column another one adds or renames, such as `addColumn()` of `b` followed by `renameColumn('b', 'c')`, fails on MariaDB, which reports *Unknown column 'b'*, and runs on the other two. MariaDB 10.4 has no `RENAME COLUMN` at all, and 10.5 is the first release that runs one.
 
 [↑ Back to top](#)
 
@@ -365,9 +425,17 @@ Index::create('idx_users_email')
     ->unique();
 // CREATE UNIQUE INDEX `idx_users_email` ON `users` (`email`)
 
+Index::create('idx_users_email')
+    ->table('users')
+    ->columns(['email'])
+    ->ifNotExists();
+// CREATE INDEX IF NOT EXISTS `idx_users_email` ON `users` (`email`)
+
 Index::drop('idx_users_email')->ifExists()->cascade();
 // DROP INDEX IF EXISTS `idx_users_email` CASCADE
 ```
+
+**`IF NOT EXISTS` looks at the name alone**, so an index of the name on other columns stays as it is. On PostgreSQL and SQLite an index's name is unique in its schema, so an index of the name on another table is reason enough to create none. MariaDB looks only at the index's own table.
 
 **An index's name is one identifier**, quoted whole, a dot in it included. An index lives in its table's schema, so the schema goes on `table()`, and each dialect writes it where its engine takes it:
 

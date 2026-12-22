@@ -73,6 +73,7 @@ the components under `Rak200\SqlBuilder\`.
 | `renderCte()` | `Dml\Cte` | `Dml\CteRenderer` | `cteRenderer()` |
 | `renderMerge()` | `Dml\Merge` | `Dml\MergeRenderer` | `mergeRenderer()` |
 | `renderTable()` | `Ddl\Table` | `Ddl\TableRenderer` | `tableRenderer()` |
+| `renderTableStatements()` | `Ddl\Table` | `Ddl\TableRenderer::renderStatements()` | `tableRenderer()` |
 | `renderColumn()` | `Ddl\Column` | `Ddl\ColumnRenderer` | `columnRenderer()` |
 | `renderView()` | `Ddl\View` | `Ddl\ViewRenderer` | `viewRenderer()` |
 | `renderSequence()` | `Ddl\Sequence` | `Ddl\SequenceRenderer` | `sequenceRenderer()` |
@@ -128,8 +129,11 @@ them: `quoteIdentifier()`, which quotes each part of a qualified name on its own
 `resolveColumnReference()`, are overrides of the same kind, described in
 [Dialects](dialects.md#schema-simulation-mariadb). So are two more: `unboundedLimit()`, the LIMIT an
 OFFSET given alone renders after, which is `-1` by default and on SQLite, the largest unsigned
-BIGINT on MariaDB, and none on PostgreSQL; and `columnType()`, the type name and length a column
-renders with, which PostgreSQL and SQLite override.
+BIGINT on MariaDB, and none on PostgreSQL; and `columnType()`, the type name and size a column
+renders with, which MariaDB, PostgreSQL and SQLite override. Each checks the size through the
+protected `columnSize()`, even where its name for the type takes none, as SQLite's `TEXT` and
+MariaDB's `BINARY(16)` do: it refuses a scale on any type but `Decimal`, and a `Decimal`'s precision
+of 0.
 
 Two more reach no renderer. `parameterValue()` is the value a placeholder carries for a value a
 statement was given: a backed enum's value, a date and time's text, a `Stringable`'s string, or a
@@ -209,7 +213,7 @@ overrides `unboundedLimit()`.
 | `SequenceRenderer` | writes `noCache()` as `CACHE 1`, as PostgreSQL has no `NO CACHE` |
 | `SetRenderer` | refuses an operand that locks its rows |
 | `StringAggExpressionRenderer` | casts the value to `TEXT`, the one type PostgreSQL's `STRING_AGG()` takes |
-| `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for, and a rename beside another operation; translates `MODIFY COLUMN` into `ALTER COLUMN` |
+| `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for, and a rename beside another operation, and gives each a statement of its own in `renderStatements()`; translates `MODIFY COLUMN` into `ALTER COLUMN` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` before 15 |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
@@ -249,11 +253,17 @@ renderers, which write PostgreSQL's forms on `jsonb`.
 | `SequenceRenderer` | refuses every sequence statement |
 | `SetRenderer` | renders each operand bare, and one with a `WITH`, `ORDER BY`, `LIMIT` or `OFFSET` as `SELECT * FROM (…)`; leaves the running result without parentheses before an `INTERSECT`, as SQLite already evaluates a chain left to right; refuses `EXCEPT ALL` and `INTERSECT ALL` |
 | `StringAggExpressionRenderer` | writes `GROUP_CONCAT(x, ', ' ORDER BY …)` |
-| `TableRenderer` | makes the columns of a primary key `NOT NULL` and moves a one-column key onto its auto-increment column; renders TRUNCATE as `DELETE FROM`; refuses an index inside CREATE or ALTER TABLE, more than one ALTER operation, `MODIFY COLUMN`, `ADD` and `DROP CONSTRAINT`, an added primary key, a new name with a schema, TRUNCATE's `RESTART IDENTITY`, and `CASCADE` and `RESTRICT` on DROP and TRUNCATE |
+| `TableRenderer` | makes the columns of a primary key `NOT NULL` and moves a one-column key onto its auto-increment column; renders TRUNCATE as `DELETE FROM`; refuses an index inside CREATE or ALTER TABLE and more than one ALTER operation, and gives each a statement of its own in `renderStatements()`; refuses `MODIFY COLUMN`, `ADD` and `DROP CONSTRAINT`, an added primary key, a new name with a schema, TRUNCATE's `RESTART IDENTITY`, and `CASCADE` and `RESTRICT` on DROP and TRUNCATE |
 | `UnaryExpressionRenderer` | refuses `ANY`, `SOME` and `ALL` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT` |
 | `ViewRenderer` | refuses `orReplace()`, `WITH CHECK OPTION`, and DROP VIEW's `CASCADE` and `RESTRICT` |
+
+**A table splits into statements through two protected steps** of the default `TableRenderer`, which
+PostgreSQL's and SQLite's override: `indexesApart()`, whether an index is a `CREATE INDEX` of its
+own, and `standsAlone()`, whether an ALTER TABLE operation is the only one of its statement.
+`renderStatements()` reads both, and renders each statement through `render()`, so a statement it
+splits off is refused where `toSql()` would refuse it.
 
 `SqliteDialect` also overrides `quoteValue()` and `columnType()`. Five default renderers keep each
 step it changes in a protected method of its own: `SelectRenderer::renderLock()`, which MariaDB's

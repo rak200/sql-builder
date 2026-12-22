@@ -42,6 +42,16 @@ final class IndexTest extends TestCase
         $this->assertStringContainsString('(`a`, `b`)', $sql);
     }
 
+    public function testIfNotExistsGuardsCreateIndex(): void
+    {
+        $index = static fn (): Index => Index::create('i')->table('t')->columns(['a']);
+
+        $this->assertSame('CREATE INDEX IF NOT EXISTS `i` ON `t` (`a`)', (string) $index()->ifNotExists());
+        $this->assertSame('CREATE UNIQUE INDEX IF NOT EXISTS `i` ON `t` (`a`)', (string) $index()->unique()->ifNotExists());
+        $this->assertSame('CREATE INDEX `i` ON `t` (`a`)', (string) $index()->ifNotExists()->ifNotExists(false));
+        $this->assertSame('DROP INDEX `i`', (string) Index::drop('i')->ifNotExists());
+    }
+
     public function testNameCanChangeAfterCreation(): void
     {
         $this->assertSame('CREATE INDEX `i2` ON `t` (`a`)', (string) Index::create('i1')->name('i2')->table('t')->columns(['a']));

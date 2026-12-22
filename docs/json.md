@@ -225,8 +225,8 @@ only a read finds wrong.
 
 ## Indexes on PostgreSQL
 
-**An index serves a read where it indexes the same expression.** On a `jsonb` column the cast
-vanishes, so an index on `(doc ->> 'name')` serves `text()` at that key, and a GIN index on
+**An index serves a read where it indexes the same expression.** On a `jsonb` column, which
+[`DataType::Jsonb`](ddl.md#data-types) declares, the cast vanishes, so an index on `(doc ->> 'name')` serves `text()` at that key, and a GIN index on
 `(doc -> 'tags')` serves `Expr::jsonContains()` at that path, a bound scalar included. On a `json`
 column the index takes the cast as the read writes it, `((CAST(doc AS JSONB) ->> 'name'))`, which
 PostgreSQL accepts, the cast being immutable. Both were measured with PostgreSQL's planner choosing

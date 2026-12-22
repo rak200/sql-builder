@@ -18,6 +18,9 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * operations; DROP and TRUNCATE carry the relevant SQL modifiers
  * (`IF EXISTS`, `CASCADE`/`RESTRICT`, `RESTART IDENTITY`).
  *
+ * {@see toSql()} renders one statement, and {@see toStatements()} the statements the table takes on a
+ * dialect whose engine creates an index, or runs an ALTER TABLE operation, only in one of its own.
+ *
  * @author rak200 <rak.ricardo@windowslive.com>
  *
  * @phpstan-consistent-constructor
@@ -81,9 +84,14 @@ class Table implements ExpressionInterface
     public readonly Vector $constraints;
 
     /**
-     * `IF EXISTS` modifier (DROP) / `IF NOT EXISTS` (reserved for CREATE).
+     * `IF EXISTS` modifier (DROP).
      */
     public private(set) bool $ifExists = false;
+
+    /**
+     * `IF NOT EXISTS` modifier (CREATE).
+     */
+    public private(set) bool $ifNotExists = false;
 
     /**
      * `CASCADE` modifier (DROP / TRUNCATE).
@@ -303,6 +311,21 @@ class Table implements ExpressionInterface
     }
 
     /**
+     * `IF NOT EXISTS` guard for `CREATE TABLE`, which the other statements ignore.
+     *
+     * An index of the table carries the guard too where it is a statement of its own, so that running
+     * the statements of {@see toStatements()} again creates nothing twice. Where the table exists, an
+     * engine that takes the index inside the table creates none of them, and one that takes it apart
+     * creates any that is missing.
+     */
+    public function ifNotExists(bool $ifNotExists = true): static
+    {
+        $this->ifNotExists = $ifNotExists;
+
+        return $this;
+    }
+
+    /**
      * `CASCADE` modifier (DROP / TRUNCATE). Clears any prior `RESTRICT`.
      */
     public function cascade(): static
@@ -352,6 +375,22 @@ class Table implements ExpressionInterface
     public function toSql(Dialect $dialect): string
     {
         return $dialect->renderTable($this);
+    }
+
+    /**
+     * Render the statements the table takes on a dialect, in the order they run.
+     *
+     * They are one where the engine takes the whole table in one statement, as MariaDB does. The
+     * PostgreSQL and SQLite dialects create each index after the table, with a `CREATE INDEX` of its
+     * own, and give an ALTER TABLE operation a statement of its own where the engine takes it in no
+     * other: a rename on PostgreSQL, every operation on SQLite. An operation after a table's rename
+     * names the table as renamed, in the schema it was in.
+     *
+     * @return list<string>
+     */
+    public function toStatements(Dialect $dialect): array
+    {
+        return $dialect->renderTableStatements($this);
     }
 
     private function ensureMode(string $mode, string $factoryHint): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
 use Closure;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -23,6 +24,7 @@ use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as BaseColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as BaseTableRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\IndexRenderer;
@@ -56,10 +58,11 @@ use Rak200\SqlBuilder\Dml\Select;
 #[CoversClass(UniqueKeyRenderer::class)]
 #[CoversClass(ViewRenderer::class)]
 #[CoversClass(BaseColumnRenderer::class)]
+#[CoversClass(BaseTableRenderer::class)]
 final class SqliteDdlTest extends TestCase
 {
     #[DataProvider('typeProvider')]
-    public function testEachTypeKeepsItsNameButJsonAndUuid(DataType $type, string $sqlite): void
+    public function testEachTypeKeepsItsNameButJsonJsonbAndUuid(DataType $type, string $sqlite): void
     {
         $this->assertSame("`c` {$sqlite} NULL", Column::create('c', $type)->toSql(new SqliteDialect()));
     }
@@ -71,7 +74,7 @@ final class SqliteDdlTest extends TestCase
 
         foreach (DataType::cases() as $type) {
             $types[$type->value] = [$type, match ($type) {
-                DataType::Json, DataType::Uuid => 'TEXT',
+                DataType::Json, DataType::Jsonb, DataType::Uuid => 'TEXT',
                 default => $type->value,
             }];
         }
@@ -85,6 +88,34 @@ final class SqliteDdlTest extends TestCase
 
         $this->assertSame('`c` VARCHAR(255) NULL', Column::create('c', DataType::VarChar)->length(255)->toSql($dialect));
         $this->assertSame('`c` TEXT NULL', Column::create('c', DataType::Uuid)->length(36)->toSql($dialect));
+    }
+
+    /**
+     * A size is checked where SQLite's name for the type drops it, so that a column is refused here as
+     * on every other dialect.
+     *
+     * @param Closure(): string $render
+     */
+    #[DataProvider('renamedTypeProvider')]
+    public function testASizeIsCheckedWhereTheNameDropsIt(Closure $render, string $message): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        $render();
+    }
+
+    /** @return array<string, array{Closure(): string, string}> */
+    public static function renamedTypeProvider(): array
+    {
+        $scaled = static fn (string $name, DataType $type): Column => Column::create($name, $type)->precision(5, 2);
+
+        return [
+            'JSON' => [static fn (): string => $scaled('c', DataType::Json)->toSql(new SqliteDialect()), 'A scale goes on a DECIMAL column alone, and c is JSON.'],
+            'JSONB' => [static fn (): string => $scaled('c', DataType::Jsonb)->toSql(new SqliteDialect()), 'A scale goes on a DECIMAL column alone, and c is JSONB.'],
+            'UUID' => [static fn (): string => $scaled('c', DataType::Uuid)->toSql(new SqliteDialect()), 'A scale goes on a DECIMAL column alone, and c is UUID.'],
+            'an auto-increment integer' => [static fn (): string => $scaled('id', DataType::Int)->autoIncrement()->toSql(new SqliteDialect()), 'A scale goes on a DECIMAL column alone, and id is INT.'],
+        ];
     }
 
     #[DataProvider('integerProvider')]
@@ -203,6 +234,69 @@ final class SqliteDdlTest extends TestCase
         ];
     }
 
+    /**
+     * The guard stays on a table whose primary key SQLite declares on its column, and goes on each
+     * index, which follows the table in a statement of its own, in the database of its table.
+     */
+    public function testATableIsFollowedByItsIndexesWithItsGuard(): void
+    {
+        $table = static fn (): Table => Table::create('rep.t')
+            ->column(Column::create('id', DataType::Int)->autoIncrement())
+            ->column(Column::create('a', DataType::Int))
+            ->constraint(PrimaryKey::create()->columns(['id']))
+            ->ifNotExists()
+        ;
+        $created = 'CREATE TABLE IF NOT EXISTS `rep`.`t` (`id` INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, `a` INT NULL)';
+
+        $this->assertSame($created, $table()->toSql(new SqliteDialect()));
+        $this->assertSame(
+            [$created, 'CREATE INDEX IF NOT EXISTS `rep`.`ix` ON `t` (`a`)'],
+            $table()->index(Index::create('ix')->columns(['a']))->toStatements(new SqliteDialect())
+        );
+    }
+
+    /**
+     * Each operation of an ALTER TABLE is a statement of its own, SQLite taking one per ALTER TABLE,
+     * and each index a CREATE INDEX, in their order. After the table's rename, a statement names it as
+     * renamed.
+     */
+    public function testEachOperationIsAStatementOfItsOwn(): void
+    {
+        $table = Table::alter('t')
+            ->addColumn(Column::create('b', DataType::Int))
+            ->renameColumn('b', 'c')
+            ->index(Index::create('ix')->columns(['c'])->unique())
+            ->renameTo('u')
+            ->dropColumn('a')
+        ;
+
+        $this->assertSame([
+            'ALTER TABLE `t` ADD COLUMN `b` INT NULL',
+            'ALTER TABLE `t` RENAME COLUMN `b` TO `c`',
+            'CREATE UNIQUE INDEX `ix` ON `t` (`c`)',
+            'ALTER TABLE `t` RENAME TO `u`',
+            'ALTER TABLE `u` DROP COLUMN `a`',
+        ], $table->toStatements(new SqliteDialect()));
+    }
+
+    /** An operation SQLite has no form of is refused as a statement of its own, as beside others. */
+    /** A table renamed stays in its database, so the statements after the rename name it there. */
+    public function testAStatementAfterARenameNamesTheTableInItsDatabase(): void
+    {
+        $this->assertSame(
+            ['ALTER TABLE `rep`.`t` RENAME TO `u`', 'ALTER TABLE `rep`.`u` ADD COLUMN `b` INT NULL', 'CREATE INDEX `rep`.`ix_b` ON `u` (`b`)'],
+            Table::alter('rep.t')->renameTo('u')->addColumn(Column::create('b', DataType::Int))->index(Index::create('ix_b')->columns(['b']))->toStatements(new SqliteDialect())
+        );
+    }
+
+    public function testWhatSqliteHasNoFormOfIsRefusedApartToo(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('SQLite has no ALTER TABLE ... MODIFY COLUMN; build a new table and copy the rows instead.');
+
+        Table::alter('t')->dropColumn('a')->modifyColumn(Column::create('b', DataType::Int))->toStatements(new SqliteDialect());
+    }
+
     public function testTruncateIsADelete(): void
     {
         $this->assertSame('DELETE FROM `t`', Table::truncate('t')->toSql(new SqliteDialect()));
@@ -275,8 +369,8 @@ final class SqliteDdlTest extends TestCase
         $view = static fn (): View => View::create('v')->query(Select::create()->from('t'));
         $noSequence = 'SQLite has no sequences; use autoIncrement() on the primary key instead.';
         $noSchema = 'SQLite has no CREATE, ALTER or DROP SCHEMA; a schema there is a database opened with ATTACH DATABASE.';
-        $noIndex = 'SQLite has no index inside CREATE or ALTER TABLE; create ix with Index::create() instead.';
-        $oneOperation = 'SQLite takes one operation per ALTER TABLE; give each a Table::alter() of its own.';
+        $noIndex = 'SQLite has no index inside CREATE or ALTER TABLE; toStatements() gives ix a CREATE INDEX of its own.';
+        $oneOperation = 'SQLite takes one operation per ALTER TABLE; toStatements() gives each one of its own.';
         $noOperation = 'SQLite has no ALTER TABLE ... %s; build a new table and copy the rows instead.';
         $notTheKey = 'SQLite auto-increments only an integer column that is the whole primary key, which id is not.';
         $noCascade = 'SQLite %s does not support CASCADE / RESTRICT.';

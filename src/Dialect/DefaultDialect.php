@@ -294,6 +294,16 @@ class DefaultDialect extends Dialect
         return $this->tableRenderer()->render($component);
     }
 
+    /**
+     * Render the statements a table takes through {@see tableRenderer()}, which a dialect overrides to change them.
+     *
+     * @return list<string>
+     */
+    public function renderTableStatements(Table $component): array
+    {
+        return $this->tableRenderer()->renderStatements($component);
+    }
+
     /** Render a column definition through {@see columnRenderer()}, which a dialect overrides to change it. */
     public function renderColumn(Column $component): string
     {

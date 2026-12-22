@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
 use Closure;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -14,6 +15,7 @@ use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
+use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
@@ -24,6 +26,7 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as BaseColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as BaseTableRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
 /**
@@ -42,6 +45,7 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 #[CoversClass(SequenceRenderer::class)]
 #[CoversClass(TableRenderer::class)]
 #[CoversClass(BaseColumnRenderer::class)]
+#[CoversClass(BaseTableRenderer::class)]
 #[CoversClass(Dialect::class)]
 final class PostgresDdlTest extends TestCase
 {
@@ -77,9 +81,11 @@ final class PostgresDdlTest extends TestCase
             'TIME' => [DataType::Time, 'TIME'],
             'DATETIME' => [DataType::DateTime, 'TIMESTAMP'],
             'TIMESTAMP' => [DataType::Timestamp, 'TIMESTAMP'],
+            'TIMESTAMPTZ' => [DataType::TimestampTz, 'TIMESTAMPTZ'],
             'YEAR' => [DataType::Year, 'SMALLINT'],
             'BOOLEAN' => [DataType::Boolean, 'BOOLEAN'],
             'JSON' => [DataType::Json, 'JSON'],
+            'JSONB' => [DataType::Jsonb, 'JSONB'],
             'UUID' => [DataType::Uuid, 'UUID'],
         ];
     }
@@ -99,8 +105,28 @@ final class PostgresDdlTest extends TestCase
             'DECIMAL' => [DataType::Decimal, 'DECIMAL(6)'],
             'TIME' => [DataType::Time, 'TIME(6)'],
             'TIMESTAMP' => [DataType::Timestamp, 'TIMESTAMP(6)'],
+            'TIMESTAMPTZ' => [DataType::TimestampTz, 'TIMESTAMPTZ(6)'],
             'DATETIME' => [DataType::DateTime, 'TIMESTAMP(6)'],
         ];
+    }
+
+    /** `NUMERIC(15,2)` to PostgreSQL 17, which rounds 1.005 to 1.01 and rejects 10^13 there. */
+    public function testAPrecisionAndAScaleRenderOnADecimal(): void
+    {
+        $this->assertSame('"p" DECIMAL(15,2) NULL', Column::create('p', DataType::Decimal)->precision(15, 2)->toSql(new PostgresDialect()));
+        $this->assertSame(
+            'ALTER TABLE "t" ALTER COLUMN "p" TYPE DECIMAL(15,2), ALTER COLUMN "p" DROP NOT NULL, ALTER COLUMN "p" DROP DEFAULT',
+            Table::alter('t')->modifyColumn(Column::create('p', DataType::Decimal)->precision(15, 2))->toSql(new PostgresDialect())
+        );
+    }
+
+    /** What the default dialect refuses of a size, PostgreSQL's refuses too, before its own refusal of a size. */
+    public function testASizeIsRefusedHereAsEverywhere(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A scale goes on a DECIMAL column alone, and n is INT.');
+
+        Column::create('n', DataType::Int)->precision(11, 2)->toSql(new PostgresDialect());
     }
 
     public function testALengthIsRefusedWherePostgresTakesNone(): void
@@ -217,7 +243,7 @@ final class PostgresDdlTest extends TestCase
     public function testARenameBesideAnotherOperationIsRefused(Closure $table): void
     {
         $this->expectException(UnsupportedFeatureException::class);
-        $this->expectExceptionMessage('PostgreSQL takes a rename only as the one operation of its ALTER TABLE; give it a Table::alter() of its own.');
+        $this->expectExceptionMessage('PostgreSQL takes a rename only as the one operation of its ALTER TABLE; toStatements() gives it one of its own.');
 
         $table()->toSql(new PostgresDialect());
     }
@@ -293,6 +319,143 @@ final class PostgresDdlTest extends TestCase
 
         $this->assertSame('CREATE INDEX `rep.ix` ON `t` (`a`)', (string) $created);
         $this->assertSame('DROP INDEX `ix`', (string) $dropped);
+    }
+
+    /**
+     * A table is followed by a CREATE INDEX for each of its indexes, which PostgreSQL 17 takes in no
+     * CREATE TABLE, on the table's schema.
+     *
+     * @param Closure(): Dialect $dialect
+     */
+    #[DataProvider('postgresProvider')]
+    public function testEachIndexOfATableIsAStatementAfterIt(Closure $dialect): void
+    {
+        $table = Table::create('rep.orders')
+            ->column(Column::create('user_id', DataType::Int))
+            ->column(Column::create('ref', DataType::VarChar)->length(8))
+            ->index(Index::create('idx_user')->columns(['user_id']))
+            ->index(Index::create('uq_ref')->table('rep.orders')->columns(['ref'])->unique())
+        ;
+
+        $this->assertSame([
+            'CREATE TABLE "rep"."orders" ("user_id" INT NULL, "ref" VARCHAR(8) NULL)',
+            'CREATE INDEX "idx_user" ON "rep"."orders" ("user_id")',
+            'CREATE UNIQUE INDEX "uq_ref" ON "rep"."orders" ("ref")',
+        ], $table->toStatements($dialect()));
+    }
+
+    /**
+     * The table's guard goes on each of its indexes, so the statements run again create nothing
+     * twice, and an index's own guard goes on it alone.
+     */
+    public function testAnIndexCarriesTheGuardOfItsTable(): void
+    {
+        $table = static fn (): Table => Table::create('t')
+            ->column(Column::create('a', DataType::Int))
+            ->index(Index::create('i')->columns(['a'])->ifNotExists())
+            ->index(Index::create('j')->columns(['a']))
+        ;
+
+        $this->assertSame(
+            ['CREATE TABLE IF NOT EXISTS "t" ("a" INT NULL)', 'CREATE INDEX IF NOT EXISTS "i" ON "t" ("a")', 'CREATE INDEX IF NOT EXISTS "j" ON "t" ("a")'],
+            $table()->ifNotExists()->toStatements(new PostgresDialect())
+        );
+        $this->assertSame(
+            ['CREATE TABLE "t" ("a" INT NULL)', 'CREATE INDEX IF NOT EXISTS "i" ON "t" ("a")', 'CREATE INDEX "j" ON "t" ("a")'],
+            $table()->toStatements(new PostgresDialect())
+        );
+    }
+
+    /**
+     * An ALTER TABLE splits where PostgreSQL 17 takes an index or a rename only in a statement of its
+     * own, and its operations keep their order. After the table's rename, a statement names it as
+     * renamed.
+     */
+    public function testAnAlterTableSplitsWherePostgresTakesAnOperationAlone(): void
+    {
+        $table = Table::alter('t')
+            ->addColumn(Column::create('b', DataType::Int))
+            ->modifyColumn(Column::create('a', DataType::BigInt)->nullable(false))
+            ->renameColumn('b', 'd')
+            ->index(Index::create('ix_d')->columns(['d']))
+            ->dropColumn('c')
+            ->renameTo('u')
+            ->constraint(UniqueKey::create('uq_d')->columns(['d']))
+            ->dropConstraint('ck')
+            ->index(Index::create('ix_a')->columns(['a'])->ifNotExists())
+            ->addColumn(Column::create('e', DataType::Int))
+        ;
+
+        $this->assertSame([
+            'ALTER TABLE "t" ADD COLUMN "b" INT NULL, ALTER COLUMN "a" TYPE BIGINT, ALTER COLUMN "a" SET NOT NULL, ALTER COLUMN "a" DROP DEFAULT',
+            'ALTER TABLE "t" RENAME COLUMN "b" TO "d"',
+            'CREATE INDEX "ix_d" ON "t" ("d")',
+            'ALTER TABLE "t" DROP COLUMN "c"',
+            'ALTER TABLE "t" RENAME TO "u"',
+            'ALTER TABLE "u" ADD CONSTRAINT "uq_d" UNIQUE ("d"), DROP CONSTRAINT "ck"',
+            'CREATE INDEX IF NOT EXISTS "ix_a" ON "u" ("a")',
+            'ALTER TABLE "u" ADD COLUMN "e" INT NULL',
+        ], $table->toStatements(new PostgresDialect()));
+    }
+
+    /** A table renamed stays in its schema, so the statements after the rename name it there. */
+    public function testAStatementAfterARenameNamesTheTableInItsSchema(): void
+    {
+        $this->assertSame(
+            ['ALTER TABLE "rep"."t" RENAME TO "u"', 'ALTER TABLE "rep"."u" ADD COLUMN "b" INT NULL', 'CREATE INDEX "ix_b" ON "rep"."u" ("b")'],
+            Table::alter('rep.t')->renameTo('u')->addColumn(Column::create('b', DataType::Int))->index(Index::create('ix_b')->columns(['b']))->toStatements(new PostgresDialect())
+        );
+    }
+
+    public function testAnAlterTableOfIndexesAloneIsTheirStatements(): void
+    {
+        $this->assertSame(
+            ['CREATE INDEX "i" ON "rep"."t" ("a")', 'CREATE UNIQUE INDEX "u" ON "rep"."t" ("b")'],
+            Table::alter('rep.t')->index(Index::create('i')->columns(['a']))->index(Index::create('u')->columns(['b'])->unique())->toStatements(new PostgresDialect())
+        );
+        $this->assertSame(['ALTER TABLE "t" RENAME TO "u"'], Table::alter('t')->renameTo('u')->toStatements(new PostgresDialect()));
+        $this->assertSame(['DROP TABLE IF EXISTS "t" CASCADE'], Table::drop('t')->ifExists()->cascade()->toStatements(new PostgresDialect()));
+    }
+
+    /**
+     * An index that a table cannot hold is refused as a statement of its own, as inside one.
+     *
+     * @param Closure(): Table $table
+     */
+    #[DataProvider('foreignIndexProvider')]
+    public function testAnIndexATableCannotHoldIsRefusedApartToo(Closure $table, string $message): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        $table()->toStatements(new PostgresDialect());
+    }
+
+    /** @return array<string, array{Closure(): Table, string}> */
+    public static function foreignIndexProvider(): array
+    {
+        $other = 'Index i belongs to table users, not to orders.';
+
+        return [
+            'of another table, in CREATE' => [static fn (): Table => Table::create('orders')->index(Index::create('i')->table('users')->columns(['a'])), $other],
+            'of another table, in ALTER' => [static fn (): Table => Table::alter('orders')->index(Index::create('i')->table('users')->columns(['a'])), $other],
+            'that drops, in CREATE' => [static fn (): Table => Table::create('orders')->index(Index::drop('i')), 'Index i drops an index, which a table definition cannot hold.'],
+            'that drops, in ALTER' => [static fn (): Table => Table::alter('orders')->index(Index::drop('i')), 'Index i drops an index, which a table definition cannot hold.'],
+        ];
+    }
+
+    public function testStatementsLeaveTheTableAsItWas(): void
+    {
+        $index = Index::create('i')->columns(['a']);
+        $created = Table::create('t')->column(Column::create('a', DataType::Int))->index($index)->ifNotExists();
+        $altered = Table::alter('t')->renameTo('u')->index($index);
+        $created->toStatements(new PostgresDialect());
+        $altered->toStatements(new PostgresDialect());
+
+        $this->assertSame('', $index->table);
+        $this->assertFalse($index->ifNotExists);
+        $this->assertSame('CREATE TABLE IF NOT EXISTS `t` (`a` INT NULL, INDEX `i` (`a`))', (string) $created);
+        $this->assertSame('ALTER TABLE `t` RENAME TO `u`, ADD INDEX `i` (`a`)', (string) $altered);
     }
 
     public function testTheOtherDialectsKeepTheirDdl(): void

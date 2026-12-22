@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Dialect\Postgres;
 
 use DateTimeInterface;
+use InvalidArgumentException;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
@@ -145,11 +146,12 @@ class PostgresDialect extends DefaultDialect
      * PostgreSQL has no `TINYINT`, `MEDIUMINT`, `YEAR`, `DATETIME`, `DOUBLE`, sized text or blob
      * types, so each maps to the type that holds its values: `SMALLINT`, `INT`, `SMALLINT`,
      * `TIMESTAMP`, `DOUBLE PRECISION`, `TEXT` and `BYTEA`; `FLOAT` becomes `REAL`, as a bare `FLOAT`
-     * there means double precision. A length renders only where PostgreSQL takes a modifier
-     * (`CHAR`, `VARCHAR`, `DECIMAL`, `TIME` and `TIMESTAMP`), and is refused on any other type, as
-     * PostgreSQL 17 rejects `INT(11)` and `TEXT(10)`.
+     * there means double precision. A size renders only where PostgreSQL takes a modifier
+     * (`CHAR`, `VARCHAR`, `DECIMAL`, `TIME`, `TIMESTAMP` and `TIMESTAMPTZ`), and is refused on any
+     * other type, as PostgreSQL 17 rejects `INT(11)` and `TEXT(10)`.
      *
-     * @throws UnsupportedFeatureException when a length is set on a type that takes none here
+     * @throws UnsupportedFeatureException when a size is set on a type that takes none here
+     * @throws InvalidArgumentException    where {@see columnSize()} refuses the size
      */
     public function columnType(Column $column): string
     {
@@ -164,16 +166,17 @@ class PostgresDialect extends DefaultDialect
             default => $column->type->value,
         };
 
-        if ($column->length === null) {
+        $size = $this->columnSize($column);
+        if ($size === '') {
             return $type;
         }
 
-        $sized = [DataType::Char, DataType::VarChar, DataType::Decimal, DataType::Time, DataType::Timestamp, DataType::DateTime];
+        $sized = [DataType::Char, DataType::VarChar, DataType::Decimal, DataType::Time, DataType::Timestamp, DataType::TimestampTz, DataType::DateTime];
         if (!in_array($column->type, $sized, true)) {
             throw new UnsupportedFeatureException("PostgreSQL takes no length on {$type}; drop the length of {$column->name}.");
         }
 
-        return $type . '(' . $column->length . ')';
+        return $type . $size;
     }
 
     protected function insertRenderer(): DefaultInsertRenderer

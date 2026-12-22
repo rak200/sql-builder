@@ -49,8 +49,9 @@ class IndexRenderer implements ComponentRenderer
         ));
 
         return sprintf(
-            'CREATE %sINDEX %s ON %s (%s)',
+            'CREATE %sINDEX%s %s ON %s (%s)',
             $unique,
+            $component->ifNotExists ? ' IF NOT EXISTS' : '',
             $this->renderName($component),
             $this->renderTable($component),
             $columns

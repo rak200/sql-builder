@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Ddl\Column;
@@ -53,6 +54,17 @@ final class UuidColumnTest extends TestCase
             '`id` BINARY(16) NOT NULL PRIMARY KEY',
             $column->toSql(new MariaDbDialect())
         );
+    }
+
+    /** A UUID's size is checked on MariaDB as on every other dialect, then dropped, as `BINARY(16)` takes none. */
+    public function testMariaDbChecksTheSizeOfAUuidAndDropsIt(): void
+    {
+        $this->assertSame('`id` BINARY(16) NULL', Column::create('id', DataType::Uuid)->length(36)->toSql(new MariaDbDialect()));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A scale goes on a DECIMAL column alone, and id is UUID.');
+
+        Column::create('id', DataType::Uuid)->precision(36, 2)->toSql(new MariaDbDialect());
     }
 
     public function testMariaDbDoesNotRemapOtherTypes(): void
