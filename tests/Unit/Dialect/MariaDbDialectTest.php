@@ -111,29 +111,111 @@ final class MariaDbDialectTest extends TestCase
         $this->assertStringContainsString('RETURNING', $sql);
     }
 
-    public function testUpdateFromRejected(): void
+    /** Every table after UPDATE, and each column set qualified, but one already qualified (#80). */
+    public function testAnUpdateThatReadsOtherTablesIsAMultiTableUpdate(): void
     {
         $update = Update::create()
             ->table('users', 'u')
-            ->set('name', 'x')
+            ->set('name', Expression::ref('a.name'))
+            ->set('a.seen', true)
             ->from('audit', 'a')
+            ->from('logs')
+            ->where(Expression::eq('a.user_id', Expression::ref('u.id')))
+            ->limit(10)
         ;
 
-        $this->expectException(UnsupportedFeatureException::class);
-        $update->toSql(new MariaDbDialect());
+        $this->assertSame(
+            'UPDATE `users` AS `u`, `audit` AS `a`, `logs` SET `u`.`name` = `a`.`name`, `a`.`seen` = TRUE WHERE (`a`.`user_id` = `u`.`id`) LIMIT 10',
+            $update->toSql(new MariaDbDialect())
+        );
     }
 
-    /** On a version whose DELETE takes the alias, so that the alias is not what is refused. */
-    public function testDeleteUsingRejected(): void
+    /** A target without an alias qualifies its columns by its name, flattened like every name. */
+    public function testAMultiTableUpdateQualifiesByTheTablesNameWithoutAnAlias(): void
     {
-        $delete = Delete::create()
-            ->from('users', 'u')
-            ->using('audit', 'a')
+        $update = Update::create()->table('app.users')->set('name', Expression::ref('app.audit.name'))->from('app.audit');
+
+        $this->assertSame('UPDATE `app_users`, `app_audit` SET `app_users`.`name` = `app_audit`.`name`', $update->toSql(new MariaDbDialect()));
+    }
+
+    /** The values bind in the order they are written, the tables having none. */
+    public function testAMultiTableUpdateBindsItsValuesInOrder(): void
+    {
+        $prepared = Update::create()->table('users', 'u')->set('score', 99)->from('audit', 'a')
+            ->where(Expression::and(Expression::eq('a.user_id', Expression::ref('u.id')), Expression::gt('a.score', 15)))
+            ->prepare(new MariaDbDialect())
         ;
 
+        $this->assertSame('UPDATE `users` AS `u`, `audit` AS `a` SET `u`.`score` = ? WHERE ((`a`.`user_id` = `u`.`id`) AND (`a`.`score` > ?))', $prepared->sql);
+        $this->assertSame([99, 15], $prepared->parameters);
+    }
+
+    /** The DELETE names its table before FROM, by alias or by name, in every version (#80). */
+    public function testADeleteThatReadsOtherTablesIsAMultiTableDelete(): void
+    {
+        $delete = Delete::create()->from('users', 'u')->using('audit', 'a')->using('logs')->where(Expression::eq('a.user_id', Expression::ref('u.id')));
+
+        $this->assertSame('DELETE `u` FROM `users` AS `u`, `audit` AS `a`, `logs` WHERE (`a`.`user_id` = `u`.`id`)', $delete->toSql(new MariaDbDialect()));
+        $this->assertSame('DELETE `app_users` FROM `app_users`, `audit`', Delete::create()->from('app.users')->using('audit')->toSql(new MariaDbDialect('10.4')));
+    }
+
+    public function testAMultiTableDeleteTakesOrderByAndLimitFrom118(): void
+    {
+        $delete = Delete::create()->from('users', 'u')->using('audit', 'a')->where(Expression::eq('a.user_id', Expression::ref('u.id')))->orderBy('u.id')->limit(1);
+
+        $this->assertSame(
+            'DELETE `u` FROM `users` AS `u`, `audit` AS `a` WHERE (`a`.`user_id` = `u`.`id`) ORDER BY `u`.`id` ASC LIMIT 1',
+            $delete->toSql(new MariaDbDialect('11.8'))
+        );
+    }
+
+    #[DataProvider('multiTableRefusals')]
+    public function testAMultiTableWriteRefusesWhatMariaDbHasNoneOfOrGetsWrong(Delete|Update $statement, string $version, string $message): void
+    {
         $this->expectException(UnsupportedFeatureException::class);
-        $this->expectExceptionMessage('MariaDB does not support DELETE ... USING');
-        $delete->toSql(new MariaDbDialect('11.8'));
+        $this->expectExceptionMessage($message);
+
+        $statement->toSql(new MariaDbDialect($version));
+    }
+
+    /** @return iterable<string, array{Delete|Update, string, string}> */
+    public static function multiTableRefusals(): iterable
+    {
+        $update = static fn (): Update => Update::create()->table('t')->set('a', Expression::ref('s.a'))->from('s');
+        $delete = static fn (): Delete => Delete::create()->from('t')->using('s');
+
+        yield 'ORDER BY on an UPDATE, on the newest MariaDB too' => [
+            $update()->orderBy('s.a'),
+            '13.1',
+            'MariaDB can take the values of a sorted multi-table UPDATE from the wrong rows of the join (MDEV-41585), so ORDER BY is refused beside from(); sort an UPDATE of one table that reads the others in a subquery.',
+        ];
+
+        yield 'RETURNING on an UPDATE, where an UPDATE of one table takes it' => [$update()->returning('a'), '13.0', 'MariaDB does not support RETURNING on a multi-table UPDATE.'];
+
+        yield 'RETURNING on a DELETE' => [$delete()->returning('a'), '13.1', 'MariaDB does not support RETURNING on a multi-table DELETE.'];
+
+        yield 'ORDER BY alone on a DELETE before 11.8' => [$delete()->orderBy('a'), '11.7.2', 'MariaDB supports ORDER BY and LIMIT on a multi-table DELETE from 11.8, and this dialect renders for 11.7.2.'];
+
+        yield 'LIMIT alone on a DELETE before 11.8' => [$delete()->limit(1), '11.7.2', 'MariaDB supports ORDER BY and LIMIT on a multi-table DELETE from 11.8, and this dialect renders for 11.7.2.'];
+    }
+
+    #[DataProvider('incompleteMultiTableWrites')]
+    public function testAMultiTableWriteIsStillAskedForWhatItLacks(Delete|Update $statement, string $message): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        $statement->toSql(new MariaDbDialect('11.8'));
+    }
+
+    /** @return iterable<string, array{Delete|Update, string}> */
+    public static function incompleteMultiTableWrites(): iterable
+    {
+        yield 'an UPDATE without a table' => [Update::create()->set('a', 1)->from('s'), 'UPDATE requires a target table; call table().'];
+
+        yield 'an UPDATE that sets nothing' => [Update::create()->table('t')->from('s'), 'UPDATE requires at least one SET assignment.'];
+
+        yield 'a DELETE without a table' => [Delete::create()->using('s'), 'DELETE requires a target table; call from().'];
     }
 
     public function testInsertOnDuplicateKeyUpdateStillSupported(): void

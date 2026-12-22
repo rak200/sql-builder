@@ -85,11 +85,14 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   `CONTINUE IDENTITY` and `CASCADE` / `RESTRICT`.
  * - **What arrived in a version**: `RETURNING` on DELETE renders from 10.0.5,
  *   on INSERT from 10.5 and on UPDATE from 13.0, an alias on DELETE from
- *   11.6, `SKIP LOCKED` from 10.6, and `EXCEPT ALL` and `INTERSECT ALL` from
- *   10.5 (see {@see supportedSince()}). Without a version, none of them does;
+ *   11.6, `SKIP LOCKED` from 10.6, `EXCEPT ALL` and `INTERSECT ALL` from
+ *   10.5, and `ORDER BY` and `LIMIT` on a multi-table DELETE from 11.8 (see
+ *   {@see supportedSince()}). Without a version, none of them does;
  *   {@see MariaDb105Dialect} renders for 10.5.
- * - **Feature gates**: PostgreSQL-only multi-table forms (`UPDATE ... FROM`,
- *   `DELETE ... USING`) are rejected in every version.
+ * - **Multi-table writes**: `Update::from()` and `Delete::using()` render as
+ *   MariaDB's multi-table UPDATE and DELETE, which list the tables after
+ *   `UPDATE` and before `FROM`; neither takes `RETURNING`, and the UPDATE
+ *   takes no `ORDER BY` (see {@see UpdateRenderer} and {@see DeleteRenderer}).
  * - **What MariaDB has no form of**: `LATERAL` joins, `CUBE`,
  *   `GROUPING SETS`, a lock that names its tables (`OF`) and temporary
  *   views are rejected (see {@see JoinRenderer},
@@ -126,10 +129,12 @@ class MariaDbDialect extends DefaultDialect
             Feature::DeleteReturning => '10.0.5',
             Feature::InsertReturning => '10.5',
             Feature::DeleteAlias => '11.6',
+            Feature::DeleteUsingOrderByLimit => '11.8',
             Feature::UpdateReturning => '13.0',
             Feature::LockSkipLocked => '10.6',
             Feature::ExceptAll, Feature::IntersectAll => '10.5',
-            Feature::LockOf, Feature::DistinctOn, Feature::OnConflictConstraint, Feature::OnConflictWhere, Feature::UpdateFrom, Feature::DeleteUsing,
+            Feature::LockOf, Feature::DistinctOn, Feature::OnConflictConstraint, Feature::OnConflictWhere, Feature::UpdateFromOrderBy,
+            Feature::UpdateFromReturning, Feature::DeleteUsingReturning,
             Feature::Merge, Feature::MergeReturning, Feature::LateralJoin, Feature::FullJoin, Feature::Cube,
             Feature::GroupingSets, Feature::ForeignKeySetDefault, Feature::NullsDistinct, Feature::TemporaryView,
             Feature::Schemas, Feature::DropSequenceCascade => false,

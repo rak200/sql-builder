@@ -149,7 +149,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `ColumnRenderer` | stores `DataType::Uuid` as `BINARY(16)` |
 | `ConcatExpressionRenderer` | writes `CONCAT()`, as MariaDB reads the standard operator as a logical OR |
 | `DateAddExpressionRenderer` | writes `DATE_ADD(x, INTERVAL n unit)`, which keeps a `DATE` a `DATE` |
-| `DeleteRenderer` | refuses `USING`, and refuses an alias before 11.6 and `RETURNING` before 10.0.5 |
+| `DeleteRenderer` | writes `USING` as a multi-table DELETE, `DELETE x FROM t AS x, s`, taking `ORDER BY` and `LIMIT` there from 11.8 and `RETURNING` never; refuses an alias on a DELETE of one table before 11.6, and `RETURNING` before 10.0.5 |
 | `ForeignKeyRenderer` | refuses `SET DEFAULT`, which MariaDB takes without an error and runs as `RESTRICT` |
 | `FunctionExpressionRenderer` | moves an aggregate's filter into its argument, as a `CASE` that gives NULL for a row it leaves out, and refuses it on any function but `COUNT`, `SUM`, `AVG`, `MIN` and `MAX` |
 | `GroupingExpressionRenderer` | refuses `CUBE`, `GROUPING SETS`, and a `ROLLUP` that `WITH ROLLUP` cannot express |
@@ -168,7 +168,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `StringAggExpressionRenderer` | writes `GROUP_CONCAT(x ORDER BY … SEPARATOR ', ')`, with a filter as a `CASE` in its argument |
 | `TableRenderer` | refuses TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
-| `UpdateRenderer` | refuses `FROM`, and refuses `RETURNING` before 13.0 |
+| `UpdateRenderer` | writes `FROM` as a multi-table UPDATE, `UPDATE t AS x, s SET x.a = …`, each column set qualified by the target, and refuses `ORDER BY` and `RETURNING` there; refuses `RETURNING` on an UPDATE of one table before 13.0 |
 | `UuidInputExpressionRenderer` | converts the text UUID to bytes with `UNHEX(REPLACE(…, '-', ''))` |
 | `UuidOutputExpressionRenderer` | decodes the bytes with `HEX()` and restores the hyphens, keeping the alias, or the column's own name, after the call |
 | `ViewRenderer` | refuses `CREATE TEMPORARY VIEW` |
@@ -219,7 +219,7 @@ overrides `unboundedLimit()`.
 | `CastExpressionRenderer` | converts to a date or a time with `DATE()`, `DATETIME()` and `TIME()`, and names the other types `INTEGER`, `REAL` and `TEXT` |
 | `ColumnRenderer` | renders `autoIncrement()` as `AUTOINCREMENT`, and refuses it on a column that is not the whole primary key or that has a default; makes a primary key `NOT NULL`; puts a default that is not a literal in parentheses |
 | `DateAddExpressionRenderer` | moves the date with `DATETIME()`, and steps a move by months or years back to the last day of the month it would pass |
-| `DeleteRenderer` | refuses `USING`, `ORDER BY` and `LIMIT` |
+| `DeleteRenderer` | writes `USING` as `WHERE EXISTS (SELECT 1 FROM …)` around the WHERE, through its `renderUsing()` and `renderWhere()`; refuses `ORDER BY` and `LIMIT` |
 | `ExtractExpressionRenderer` | reads the part with `STRFTIME()`, cast to an integer |
 | `ForeignKeyRenderer` | refuses a parent table named with a schema |
 | `GroupingExpressionRenderer` | refuses `ROLLUP`, `CUBE` and `GROUPING SETS` |

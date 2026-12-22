@@ -94,8 +94,8 @@ class PostgresDialect extends DefaultDialect
             Feature::Merge, Feature::NullsDistinct => '15',
             Feature::MergeReturning => '17',
             Feature::OnDuplicateKeyUpdate, Feature::OnConflictUpdateWithoutTarget, Feature::UpdateOrderByLimit,
-            Feature::DeleteOrderByLimit, Feature::IndexInTable, Feature::RenameWithOtherChanges,
-            Feature::ViewIfNotExists, Feature::LockWithGrouping, Feature::LockInSetOperation => false,
+            Feature::DeleteOrderByLimit, Feature::UpdateFromOrderBy, Feature::DeleteUsingOrderByLimit, Feature::IndexInTable,
+            Feature::RenameWithOtherChanges, Feature::ViewIfNotExists, Feature::LockWithGrouping, Feature::LockInSetOperation => false,
             default => parent::supportedSince($feature),
         };
     }

@@ -91,6 +91,7 @@ final class FeatureTest extends TestCase
         $this->assertSame('10.0.5', new MariaDbDialect()->supportedSince(Feature::DeleteReturning));
         $this->assertSame('10.5', new MariaDbDialect()->supportedSince(Feature::InsertReturning));
         $this->assertSame('11.6', new MariaDbDialect()->supportedSince(Feature::DeleteAlias));
+        $this->assertSame('11.8', new MariaDbDialect()->supportedSince(Feature::DeleteUsingOrderByLimit));
         $this->assertSame('13.0', new MariaDbDialect()->supportedSince(Feature::UpdateReturning));
         $this->assertSame('15', new PostgresDialect()->supportedSince(Feature::Merge));
         $this->assertSame('15', new PostgresDialect()->supportedSince(Feature::NullsDistinct));
@@ -123,6 +124,14 @@ final class FeatureTest extends TestCase
             Feature::DeleteUsing => [static fn (Dialect $d): string => Delete::create()->from('t')->using('s')->toSql($d)],
             Feature::UpdateOrderByLimit => [static fn (Dialect $d): string => Update::create()->table('t')->set('a', 1)->orderBy('a')->limit(1)->toSql($d)],
             Feature::DeleteOrderByLimit => [static fn (Dialect $d): string => Delete::create()->from('t')->orderBy('a')->limit(1)->toSql($d)],
+            Feature::UpdateFromOrderBy => [static fn (Dialect $d): string => Update::create()->table('t')->set('a', Expr::ref('s.a'))->from('s')->orderBy('a')->toSql($d)],
+            Feature::UpdateFromReturning => [static fn (Dialect $d): string => Update::create()->table('t')->set('a', Expr::ref('s.a'))->from('s')->returning('a')->toSql($d)],
+            Feature::DeleteUsingOrderByLimit => [
+                static fn (Dialect $d): string => Delete::create()->from('t')->using('s')->orderBy('a')->limit(1)->toSql($d),
+                static fn (Dialect $d): string => Delete::create()->from('t')->using('s')->orderBy('a')->toSql($d),
+                static fn (Dialect $d): string => Delete::create()->from('t')->using('s')->limit(1)->toSql($d),
+            ],
+            Feature::DeleteUsingReturning => [static fn (Dialect $d): string => Delete::create()->from('t')->using('s')->returning('a')->toSql($d)],
             Feature::Merge => [static fn (Dialect $d): string => $merge()->toSql($d)],
             Feature::MergeReturning => [static fn (Dialect $d): string => $merge()->returning('t.a')->toSql($d)],
             Feature::LateralJoin => [static fn (Dialect $d): string => Select::create()->from('t')->lateralJoin($query(), 'x', Expr::raw('TRUE'))->toSql($d)],
