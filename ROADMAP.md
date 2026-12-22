@@ -18,10 +18,9 @@ dialects' answers.
 
 ### Engine coverage
 
-1. **Portable functions** (#79). Each of them needs a per-engine `Expr::raw()` today.
-2. **Multi-table UPDATE and DELETE on MariaDB** (#80). The MariaDB dialects refuse `from()` and
+1. **Multi-table UPDATE and DELETE on MariaDB** (#80). The MariaDB dialects refuse `from()` and
    `using()`, and point at a JOIN form that no builder can express.
-3. **JSON access** (#81). Last of the stage, as its largest.
+2. **JSON access** (#81). Last of the stage, as its largest.
 
 ### DDL
 

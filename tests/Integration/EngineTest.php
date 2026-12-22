@@ -14,6 +14,8 @@ use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Enum\CastType;
+use Rak200\SqlBuilder\Common\Enum\DatePart;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Operator\Math;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
@@ -733,6 +735,94 @@ final class EngineTest extends TestCase
         yield 'PostgreSQL, native prepares' => ['postgres', false];
 
         yield 'PostgreSQL, emulated prepares' => ['postgres', true];
+    }
+
+    /**
+     * The portable functions give one answer on MariaDB and PostgreSQL (#79), and each server rejects
+     * the form its dialect writes around: MariaDB reads `||` as OR and takes no `BIGINT` cast, no
+     * bound separator and no FILTER, and PostgreSQL takes no `1 || 2` and no integer in
+     * `STRING_AGG()`.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testThePortableFunctionsGiveOneAnswerOnEveryEngine(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        [$at, $at0] = $engine === 'mariadb' ? ['DATETIME(3)', 'DATETIME'] : ['TIMESTAMP(3)', 'TIMESTAMP(0)'];
+        $this->pdo->exec("CREATE TEMPORARY TABLE sqlb_fn (id INT PRIMARY KEY, grp INT NOT NULL, first_name VARCHAR(20) NOT NULL, last_name VARCHAR(20), code VARCHAR(10) NOT NULL, total INT NOT NULL, status VARCHAR(10) NOT NULL, at {$at} NOT NULL, at0 {$at0} NOT NULL, d DATE NOT NULL)");
+        $this->pdo->exec("INSERT INTO sqlb_fn VALUES (1, 1, 'Ann', 'Lee', '12', 5, 'paid', '2024-01-31 10:30:45.678', '2024-01-31 10:30:45', '2024-01-31'), (2, 1, 'Bob', NULL, '7', 7, 'open', '2024-02-29 23:59:59.999', '2024-02-29 23:59:59', '2024-02-29'), (3, 1, 'Al', 'Kim', '30', 9, 'paid', '2024-03-31 00:00:00', '2024-03-31 00:00:00', '2024-03-31'), (4, 2, 'Cy', 'Ng', '4', 1, 'open', '2023-12-31 12:00:00', '2023-12-31 12:00:00', '2023-12-31')");
+        $each = fn (ExpressionInterface $value): array => $this->rows(Select::create()->select($value)->from('sqlb_fn')->orderBy('id')->prepare($this->dialect));
+        $row = function (ExpressionInterface ...$values): array {
+            $prepared = Select::create()->select(...$values)->from('sqlb_fn')->prepare($this->dialect);
+            $statement = $this->prepare($prepared);
+            $statement->execute($prepared->parameters);
+
+            return (array) $statement->fetch(PDO::FETCH_NUM);
+        };
+        $paid = Expr::eq('status', 'paid');
+
+        $names = $each(Expr::concat('first_name', Expr::val(' '), 'last_name'));
+        $this->assertEquals(['Ann Lee', null, 'Al Kim', 'Cy Ng'], $names);
+        $this->assertNull($names[1]);
+        $this->assertEquals(['15', '27', '39', '41'], $each(Expr::concat('id', 'total')));
+
+        $this->assertEquals([4, 2, 1, 3], $this->rows(Select::create()->select('id')->from('sqlb_fn')->orderBy(Expr::cast('code', CastType::Integer))->prepare($this->dialect)));
+        $this->assertEquals(['5', '7', '9', '1'], $each(Expr::cast('total', CastType::Text)));
+        $this->assertEquals(['2024-01-31', '2024-02-29', '2024-03-31', '2023-12-31'], $each(Expr::cast('at', CastType::Date)));
+        $this->assertEquals(['2024-01-31 10:30:45', '2024-02-29 23:59:59', '2024-03-31 00:00:00', '2023-12-31 12:00:00'], $each(Expr::cast('at0', CastType::DateTime)));
+        $this->assertEquals(['10:30:45', '23:59:59', '00:00:00', '12:00:00'], $each(Expr::cast('at0', CastType::Time)));
+        $this->assertEquals([1.5, 1.5, 1.5, 1.5], $each(Expr::cast(Expr::val('1.5'), CastType::Double)));
+
+        foreach ($each(Expr::random()) as $random) {
+            $this->assertGreaterThanOrEqual(0, $random);
+            $this->assertLessThan(1, $random);
+        }
+
+        $this->assertEquals([2024, 1, 31, 10, 30, 45], array_map(static fn (DatePart $part): mixed => $each(Expr::extract($part, 'at'))[0], DatePart::cases()));
+
+        $day = static fn (ExpressionInterface $moved): ExpressionInterface => Expr::cast($moved, CastType::Date);
+        $this->assertEquals(['2024-02-29', '2024-03-29', '2024-04-30', '2024-01-31'], $each($day(Expr::dateAdd('d', 1, DatePart::Month))));
+        $this->assertEquals(['2023-12-31', '2024-01-29', '2024-02-29', '2023-11-30'], $each($day(Expr::dateAdd('d', Expr::param('n', -1), DatePart::Month))));
+        $this->assertEquals(['2025-01-31', '2025-02-28', '2025-03-31', '2024-12-31'], $each($day(Expr::dateAdd('d', 1, DatePart::Year))));
+        $this->assertEquals(['2024-02-07', '2024-03-07', '2024-04-07', '2024-01-07'], $each($day(Expr::dateAdd('d', 7, DatePart::Day))));
+        $this->assertEquals(['2024-01-31 10:32:15', '2024-03-01 00:01:29', '2024-03-31 00:01:30', '2023-12-31 12:01:30'], $each(Expr::cast(Expr::dateAdd('at0', 90, DatePart::Second), CastType::DateTime)));
+        $this->assertEquals(['2024-01-31 12:30:45', '2024-03-01 01:59:59', '2024-03-31 02:00:00', '2023-12-31 14:00:00'], $each(Expr::cast(Expr::dateAdd('at0', 2, DatePart::Hour), CastType::DateTime)));
+
+        $groups = static fn (ExpressionInterface $value): Select => Select::create()->select($value)->from('sqlb_fn')->groupBy('grp')->orderBy('grp');
+        $this->assertEquals(['Al, Ann, Bob', 'Cy'], $this->rows($groups(Expr::stringAgg('first_name', ', ')->orderBy('first_name'))->prepare($this->dialect)));
+        $filtered = $this->rows($groups(Expr::stringAgg('first_name', ', ')->orderBy('first_name')->filter($paid))->prepare($this->dialect));
+        $this->assertEquals(['Al, Ann', null], $filtered);
+        $this->assertNull($filtered[1]);
+        $this->assertEquals(['4,3,2,1'], $row(Expr::stringAgg('id', ',')->orderBy('id', Direction::DESC)));
+
+        $none = Expr::eq('status', 'none');
+        $counted = $row(Expr::count()->filter($paid), Expr::sum('total')->filter($paid), Expr::max('total')->filter($none), Expr::count('id')->filter($none), Expr::avg('total')->filter($paid), Expr::min('total')->filter($paid));
+        $this->assertEquals([2, 14, null, 0, 7, 5], $counted);
+        $this->assertNull($counted[2]);
+        $this->assertEquals([1, 1, 2, 2], $each(Expr::over(Expr::count()->filter($paid), Window::create()->orderBy('id'))));
+
+        if ($engine === 'mariadb') {
+            $this->assertEquals([0], $this->rows(new PreparedStatement("SELECT 'a' || 'b'")));
+            $rejected = ['SELECT CAST(1 AS BIGINT)', "SELECT COUNT(*) FILTER (WHERE status = 'paid') FROM sqlb_fn"];
+
+            if (!$emulate) {
+                $rejected[] = ['SELECT GROUP_CONCAT(first_name SEPARATOR ?) FROM sqlb_fn', [', ']];
+            }
+        } else {
+            $rejected = ['SELECT 1 || 2', "SELECT STRING_AGG(id, ',') FROM sqlb_fn"];
+        }
+
+        foreach ($rejected as $sql) {
+            [$sql, $values] = is_array($sql) ? $sql : [$sql, []];
+
+            try {
+                $this->rows(new PreparedStatement($sql, $values));
+                $this->fail("The server ran {$sql}.");
+            } catch (PDOException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 
     /**

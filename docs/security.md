@@ -98,7 +98,8 @@ Update::create()->table('users')->setAll(array_intersect_key($request, $writable
 ```
 
 **A string is a name wherever an expression goes**: in `select()`, `groupBy()` and `orderBy()`, on
-either side of `Expr::binary()`, as an argument of `Expr::func()` or of an aggregate, and in the
+either side of `Expr::binary()`, as an argument of `Expr::func()`, of an aggregate or of a
+[portable function](expressions.md#portable-functions) such as `Expr::concat()`, and in the
 arithmetic helpers. So `Expr::binary('email', Binary::Eq, $input)` compares two columns when
 `$input` names one, and `email` compared with itself matches every row where it is set; a rule the
 package ships for PHPStan reports that call ([Static analysis](static-analysis.md#the-value-side-of-exprbinary)).
@@ -133,6 +134,10 @@ way the dialect expects:
   MariaDB 11.8 with `charset=gbk`, and none with `charset=utf8mb4`.
 - **MariaDB with `NO_BACKSLASH_ESCAPES`** cannot be led out of a value that way, as the dialect
   doubles the quote as well as the backslash, but it reads every backslash in the value twice.
+
+**The separator of `Expr::stringAgg()` is written inline under `prepare()` too**, as MariaDB takes
+no placeholder there, so the quoting above is all that holds it. Give it text of the application's
+own, never a user's.
 
 [↑ Back to top](#)
 

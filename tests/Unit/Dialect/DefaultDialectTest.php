@@ -11,6 +11,8 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Enum\CastType;
+use Rak200\SqlBuilder\Common\Enum\DatePart;
 use Rak200\SqlBuilder\Common\Enum\GroupingMode;
 use Rak200\SqlBuilder\Common\Enum\JoinType;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
@@ -18,18 +20,24 @@ use Rak200\SqlBuilder\Common\Enum\Operator\Unary as UnaryOperator;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\Binary as BinaryExpression;
+use Rak200\SqlBuilder\Common\Expression\Cast;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
+use Rak200\SqlBuilder\Common\Expression\Concat;
+use Rak200\SqlBuilder\Common\Expression\DateAdd;
 use Rak200\SqlBuilder\Common\Expression\Excluded;
 use Rak200\SqlBuilder\Common\Expression\Exists;
+use Rak200\SqlBuilder\Common\Expression\Extract;
 use Rak200\SqlBuilder\Common\Expression\Func;
 use Rak200\SqlBuilder\Common\Expression\Grouping;
 use Rak200\SqlBuilder\Common\Expression\Like;
 use Rak200\SqlBuilder\Common\Expression\NextValue;
 use Rak200\SqlBuilder\Common\Expression\Param;
+use Rak200\SqlBuilder\Common\Expression\Random;
 use Rak200\SqlBuilder\Common\Expression\Raw;
 use Rak200\SqlBuilder\Common\Expression\Regexp;
 use Rak200\SqlBuilder\Common\Expression\Row;
 use Rak200\SqlBuilder\Common\Expression\Sql;
+use Rak200\SqlBuilder\Common\Expression\StringAgg;
 use Rak200\SqlBuilder\Common\Expression\Subquery;
 use Rak200\SqlBuilder\Common\Expression\Truth;
 use Rak200\SqlBuilder\Common\Expression\Unary as UnaryExpression;
@@ -60,10 +68,14 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\CaseExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\CastExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ColumnExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ColumnReferenceRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ConcatExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\DateAddExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ExcludedExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ExistsExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\FunctionExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer;
@@ -71,11 +83,13 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\LikeExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ParameterExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\RandomExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RawExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RowExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SimpleIdentifierRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SqlExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\StringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SubqueryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\TableReferenceRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\TruthExpressionRenderer;
@@ -379,6 +393,12 @@ final class DefaultDialectTest extends TestCase
             'grouping expression' => [static fn (DefaultDialect $d): string => $d->renderGroupingExpression(new Grouping(GroupingMode::Rollup, 'a', 'b')), 'ROLLUP (`a`, `b`)'],
             'exists expression' => [static fn (DefaultDialect $d): string => $d->renderExistsExpression(new Exists(new Subquery($select))), 'EXISTS (SELECT `id` FROM `users`)'],
             'excluded expression' => [static fn (DefaultDialect $d): string => $d->renderExcludedExpression(new Excluded('email')), 'EXCLUDED.`email`'],
+            'concat expression' => [static fn (DefaultDialect $d): string => $d->renderConcatExpression(new Concat('a', 'b')), '(`a` || `b`)'],
+            'cast expression' => [static fn (DefaultDialect $d): string => $d->renderCastExpression(new Cast('a', CastType::Integer)), 'CAST(`a` AS BIGINT)'],
+            'random expression' => [static fn (DefaultDialect $d): string => $d->renderRandomExpression(new Random()), 'RANDOM()'],
+            'extract expression' => [static fn (DefaultDialect $d): string => $d->renderExtractExpression(new Extract(DatePart::Year, 'a')), 'EXTRACT(YEAR FROM `a`)'],
+            'date-add expression' => [static fn (DefaultDialect $d): string => $d->renderDateAddExpression(new DateAdd('a', 2, DatePart::Day)), "(`a` + 2 * INTERVAL '1' DAY)"],
+            'string-agg expression' => [static fn (DefaultDialect $d): string => $d->renderStringAggExpression(new StringAgg('a', ',')), "STRING_AGG(`a`, ',')"],
             'like expression' => [static fn (DefaultDialect $d): string => $d->renderLikeExpression(new Like(new ColumnReference('a'), new Value('b%'), true, '!')), "(LOWER(`a`) LIKE LOWER('b%') ESCAPE '!')"],
             'regexp expression' => [static fn (DefaultDialect $d): string => $d->renderRegexpExpression(new Regexp(new ColumnReference('a'), new Value('^b'))), "(`a` REGEXP '^b')"],
             'next value expression' => [static fn (DefaultDialect $d): string => $d->renderNextValueExpression(new NextValue('s')), 'NEXT VALUE FOR `s`'],
@@ -406,6 +426,36 @@ final class DefaultDialectTest extends TestCase
         $this->assertSame('SELECT * FROM `users` WHERE (`id` = ?)', $sql);
         $this->assertSame([7], $binder->values());
         $this->assertSame(['id' => [0]], $binder->positions());
+    }
+
+    /**
+     * The portable functions render through renderers of the clone's own too, and bind there: a
+     * renderer the original built would render each value inline, as the original has no binder.
+     */
+    public function testACloneWithABinderRendersThePortableFunctionsThroughRenderersOfItsOwn(): void
+    {
+        $dialect = new DefaultDialect();
+        $value = static fn (): Value => new Value('v');
+        $functions = [
+            new Concat($value(), 'b'),
+            new Cast($value(), CastType::Date),
+            new Extract(DatePart::Day, $value()),
+            new DateAdd($value(), 1, DatePart::Day),
+            new StringAgg($value(), ','),
+        ];
+        // The original builds and keeps its renderers first, bound to itself and to no binder.
+        foreach ($functions as $function) {
+            $dialect->renderExpression($function);
+        }
+
+        $binder = new Binder();
+        $clone = $dialect->withBinder($binder);
+
+        $this->assertSame(
+            ['(? || `b`)', 'CAST(? AS DATE)', 'EXTRACT(DAY FROM ?)', "(? + ? * INTERVAL '1' DAY)", "STRING_AGG(?, ',')"],
+            array_map(static fn (ExpressionInterface $function): string => $clone->renderExpression($function), $functions)
+        );
+        $this->assertSame(['v', 'v', 'v', 'v', 1, 'v'], $binder->values());
     }
 
     /** A LIKE and a regular expression render through renderers of the clone's own too, and bind there. */
@@ -504,6 +554,12 @@ final class DefaultDialectTest extends TestCase
             'groupingExpressionRenderer' => ['groupingExpressionRenderer', GroupingExpressionRenderer::class],
             'existsExpressionRenderer' => ['existsExpressionRenderer', ExistsExpressionRenderer::class],
             'excludedExpressionRenderer' => ['excludedExpressionRenderer', ExcludedExpressionRenderer::class],
+            'concatExpressionRenderer' => ['concatExpressionRenderer', ConcatExpressionRenderer::class],
+            'castExpressionRenderer' => ['castExpressionRenderer', CastExpressionRenderer::class],
+            'randomExpressionRenderer' => ['randomExpressionRenderer', RandomExpressionRenderer::class],
+            'extractExpressionRenderer' => ['extractExpressionRenderer', ExtractExpressionRenderer::class],
+            'dateAddExpressionRenderer' => ['dateAddExpressionRenderer', DateAddExpressionRenderer::class],
+            'stringAggExpressionRenderer' => ['stringAggExpressionRenderer', StringAggExpressionRenderer::class],
             'likeExpressionRenderer' => ['likeExpressionRenderer', LikeExpressionRenderer::class],
             'regexpExpressionRenderer' => ['regexpExpressionRenderer', RegexpExpressionRenderer::class],
             'nextValueExpressionRenderer' => ['nextValueExpressionRenderer', NextValueExpressionRenderer::class],
@@ -537,6 +593,12 @@ final class DefaultDialectTest extends TestCase
             'window expression' => [new WindowExpression(new Func('ROW_NUMBER'), Window::create()->orderBy('b')), 'ROW_NUMBER() OVER (ORDER BY "b" ASC)'],
             'next value' => [new NextValue('s'), "nextval('\"s\"')"],
             'excluded' => [new Excluded('email'), 'EXCLUDED."email"'],
+            'concat' => [new Concat('a', 'b'), '(CAST("a" AS TEXT) || "b")'],
+            'cast' => [new Cast('a', CastType::Text), 'CAST("a" AS TEXT)'],
+            'random' => [new Random(), 'RANDOM()'],
+            'extract' => [new Extract(DatePart::Second, 'a'), 'FLOOR(EXTRACT(SECOND FROM "a"))'],
+            'date-add' => [new DateAdd('a', 2, DatePart::Day), '("a" + 2 * INTERVAL \'1\' DAY)'],
+            'string-agg' => [new StringAgg('a', ','), 'STRING_AGG(CAST("a" AS TEXT), \',\')'],
             'like' => [new Like(new ColumnReference('a'), new Value('b%'), true), '("a" ILIKE \'b%\')'],
             'regexp' => [new Regexp(new ColumnReference('a'), new Value('^b'), true), '("a" ~* \'^b\')'],
             'binary' => [new BinaryExpression(new ColumnReference('a'), BinaryOperator::Eq, new Value(1)), '("a" = 1)'],

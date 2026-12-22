@@ -5,23 +5,31 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Common;
 
 use InvalidArgumentException;
+use Rak200\SqlBuilder\Common\Enum\CastType;
+use Rak200\SqlBuilder\Common\Enum\DatePart;
 use Rak200\SqlBuilder\Common\Enum\GroupingMode;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOp;
 use Rak200\SqlBuilder\Common\Enum\Operator\Math;
 use Rak200\SqlBuilder\Common\Enum\Operator\Unary as UnaryOp;
 use Rak200\SqlBuilder\Common\Expression\Binary;
 use Rak200\SqlBuilder\Common\Expression\CaseWhen;
+use Rak200\SqlBuilder\Common\Expression\Cast;
 use Rak200\SqlBuilder\Common\Expression\Column;
+use Rak200\SqlBuilder\Common\Expression\Concat;
+use Rak200\SqlBuilder\Common\Expression\DateAdd;
 use Rak200\SqlBuilder\Common\Expression\Excluded;
 use Rak200\SqlBuilder\Common\Expression\Exists;
+use Rak200\SqlBuilder\Common\Expression\Extract;
 use Rak200\SqlBuilder\Common\Expression\Func;
 use Rak200\SqlBuilder\Common\Expression\Grouping;
 use Rak200\SqlBuilder\Common\Expression\Like;
 use Rak200\SqlBuilder\Common\Expression\Param;
+use Rak200\SqlBuilder\Common\Expression\Random;
 use Rak200\SqlBuilder\Common\Expression\Raw;
 use Rak200\SqlBuilder\Common\Expression\Regexp;
 use Rak200\SqlBuilder\Common\Expression\Row;
 use Rak200\SqlBuilder\Common\Expression\Sql;
+use Rak200\SqlBuilder\Common\Expression\StringAgg;
 use Rak200\SqlBuilder\Common\Expression\Subquery;
 use Rak200\SqlBuilder\Common\Expression\Truth;
 use Rak200\SqlBuilder\Common\Expression\Unary;
@@ -553,6 +561,55 @@ abstract class Expr implements ExpressionInterface
     public static function min(mixed $expression, ?string $alias = null): Func
     {
         return self::func('MIN', $expression)->as($alias ?? 'MIN');
+    }
+
+    /**
+     * The values of a group joined into one text, with a separator between each two:
+     * `STRING_AGG(expr, separator)`, which MariaDB and SQLite write `GROUP_CONCAT()`. Aliased to
+     * `STRING_AGG` by default, as the aggregates above are to their name, so the column has one name
+     * on every engine; {@see StringAgg::orderBy()} orders the values.
+     */
+    public static function stringAgg(mixed $expression, string $separator, ?string $alias = null): StringAgg
+    {
+        return new StringAgg($expression, $separator)->as($alias ?? 'STRING_AGG');
+    }
+
+    /**
+     * Text joined end to end, `(a || b)`, NULL when any part is NULL; MariaDB's dialect writes
+     * `CONCAT()`. A string is a column, as in {@see func()}.
+     *
+     * @throws InvalidArgumentException when no part is given
+     */
+    public static function concat(mixed ...$parts): Concat
+    {
+        return new Concat(...$parts);
+    }
+
+    /** A value converted to a type, `CAST(expr AS type)`, with the type named as each engine names it. */
+    public static function cast(mixed $expression, CastType $type): Cast
+    {
+        return new Cast($expression, $type);
+    }
+
+    /** A random number from 0, inclusive, to 1, exclusive: `RANDOM()`, MariaDB's `RAND()`. */
+    public static function random(): Random
+    {
+        return new Random();
+    }
+
+    /** A part of a date or time, as a whole number: `EXTRACT(part FROM expr)`, SQLite's `STRFTIME()`. */
+    public static function extract(DatePart $part, mixed $expression): Extract
+    {
+        return new Extract($part, $expression);
+    }
+
+    /**
+     * A date, or a date and time, moved by an amount of a unit, back for a negative amount. A move by
+     * months or years that lands past the end of a month lands on its last day, on every dialect.
+     */
+    public static function dateAdd(mixed $expression, ExpressionInterface|int $amount, DatePart $unit): DateAdd
+    {
+        return new DateAdd($expression, $amount, $unit);
     }
 
     /**

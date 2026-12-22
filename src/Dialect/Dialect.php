@@ -10,18 +10,24 @@ use InvalidArgumentException;
 use PDO;
 use Rak200\SqlBuilder\Common\Expression\Binary as BinaryExpression;
 use Rak200\SqlBuilder\Common\Expression\CaseWhen as CaseExpression;
+use Rak200\SqlBuilder\Common\Expression\Cast as CastExpression;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
+use Rak200\SqlBuilder\Common\Expression\Concat as ConcatExpression;
+use Rak200\SqlBuilder\Common\Expression\DateAdd as DateAddExpression;
 use Rak200\SqlBuilder\Common\Expression\Excluded as ExcludedExpression;
 use Rak200\SqlBuilder\Common\Expression\Exists as ExistsExpression;
+use Rak200\SqlBuilder\Common\Expression\Extract as ExtractExpression;
 use Rak200\SqlBuilder\Common\Expression\Func as FunctionExpression;
 use Rak200\SqlBuilder\Common\Expression\Grouping as GroupingExpression;
 use Rak200\SqlBuilder\Common\Expression\Like as LikeExpression;
 use Rak200\SqlBuilder\Common\Expression\NextValue as NextValueExpression;
 use Rak200\SqlBuilder\Common\Expression\Param as ParameterExpression;
+use Rak200\SqlBuilder\Common\Expression\Random as RandomExpression;
 use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
 use Rak200\SqlBuilder\Common\Expression\Regexp as RegexpExpression;
 use Rak200\SqlBuilder\Common\Expression\Row as RowExpression;
 use Rak200\SqlBuilder\Common\Expression\Sql as SqlExpression;
+use Rak200\SqlBuilder\Common\Expression\StringAgg as StringAggExpression;
 use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
 use Rak200\SqlBuilder\Common\Expression\Truth as TruthExpression;
 use Rak200\SqlBuilder\Common\Expression\Unary as UnaryExpression;
@@ -497,6 +503,24 @@ abstract class Dialect
     /** Render a column of the row an upsert tried to insert. */
     abstract public function renderExcludedExpression(ExcludedExpression $component): string;
 
+    /** Render text joined end to end. */
+    abstract public function renderConcatExpression(ConcatExpression $component): string;
+
+    /** Render a value converted to a type. */
+    abstract public function renderCastExpression(CastExpression $component): string;
+
+    /** Render a random number. */
+    abstract public function renderRandomExpression(RandomExpression $component): string;
+
+    /** Render a part of a date or time. */
+    abstract public function renderExtractExpression(ExtractExpression $component): string;
+
+    /** Render a date moved by an amount of a unit. */
+    abstract public function renderDateAddExpression(DateAddExpression $component): string;
+
+    /** Render the values of a group joined into one text. */
+    abstract public function renderStringAggExpression(StringAggExpression $component): string;
+
     /** Render a LIKE match that may ignore case and name an escape character. */
     abstract public function renderLikeExpression(LikeExpression $component): string;
 
@@ -540,6 +564,12 @@ abstract class Dialect
             $expression instanceof ExistsExpression => $this->renderExistsExpression($expression),
             $expression instanceof NextValueExpression => $this->renderNextValueExpression($expression),
             $expression instanceof ExcludedExpression => $this->renderExcludedExpression($expression),
+            $expression instanceof ConcatExpression => $this->renderConcatExpression($expression),
+            $expression instanceof CastExpression => $this->renderCastExpression($expression),
+            $expression instanceof RandomExpression => $this->renderRandomExpression($expression),
+            $expression instanceof ExtractExpression => $this->renderExtractExpression($expression),
+            $expression instanceof DateAddExpression => $this->renderDateAddExpression($expression),
+            $expression instanceof StringAggExpression => $this->renderStringAggExpression($expression),
             $expression instanceof WindowExpression => $this->renderWindowExpression($expression),
             $expression instanceof BinaryExpression => $this->renderBinaryExpression($expression),
             $expression instanceof LikeExpression => $this->renderLikeExpression($expression),
