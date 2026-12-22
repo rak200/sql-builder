@@ -18,9 +18,7 @@ dialects' answers.
 
 ### Safe by default
 
-1. **`Expr::sql()`** (#76). A raw fragment that takes values, so that a function the factories
-   lack does not force interpolation.
-2. **Static-analysis guard rails** (#85). After #76, so that its template is marked
+1. **Static-analysis guard rails** (#85). The template of `Expr::sql()` is marked
    `literal-string` along with every other raw-SQL input.
 
 ### Composing queries

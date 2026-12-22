@@ -20,6 +20,7 @@ use Rak200\SqlBuilder\Common\Expression\NextValue as NextValueExpression;
 use Rak200\SqlBuilder\Common\Expression\Param as ParameterExpression;
 use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
 use Rak200\SqlBuilder\Common\Expression\Regexp as RegexpExpression;
+use Rak200\SqlBuilder\Common\Expression\Sql as SqlExpression;
 use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
 use Rak200\SqlBuilder\Common\Expression\Unary as UnaryExpression;
 use Rak200\SqlBuilder\Common\Expression\UuidInput as UuidInputExpression;
@@ -470,6 +471,9 @@ abstract class Dialect
     /** Render raw SQL, verbatim. */
     abstract public function renderRawExpression(RawExpression $component): string;
 
+    /** Render raw SQL that takes values, each where its placeholder stands. */
+    abstract public function renderSqlExpression(SqlExpression $component): string;
+
     /** Render a function call. */
     abstract public function renderFunctionExpression(FunctionExpression $component): string;
 
@@ -541,6 +545,7 @@ abstract class Dialect
             $expression instanceof UuidInputExpression => $this->renderUuidInputExpression($expression),
             $expression instanceof UuidOutputExpression => $this->renderUuidOutputExpression($expression),
             $expression instanceof RawExpression => $this->renderRawExpression($expression),
+            $expression instanceof SqlExpression => $this->renderSqlExpression($expression),
             $expression instanceof FunctionExpression => $this->renderFunctionExpression($expression),
             $expression instanceof GroupingExpression => $this->renderGroupingExpression($expression),
             $expression instanceof SubqueryExpression => $this->renderSubqueryExpression($expression),

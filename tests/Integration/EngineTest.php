@@ -526,6 +526,24 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A fragment's values bind where its placeholders stand, and the `?` in its quoted text and its
+     * comments stays text, as PDO reads both on each engine and in both modes; inline, the same
+     * fragment runs to the same row (#76).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testAFragmentBindsWherePdoReadsItsPlaceholders(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        // REPLACE() types its arguments as text on both engines, where PostgreSQL cannot type CONCAT()'s.
+        $query = Select::create()->select(Expr::sql("REPLACE(REPLACE(?, '?', {b}), '!', {b}) /* ? */ -- {b}?", 'a?b!', b: 'y'));
+
+        $this->assertSame(['ayby'], $this->rows($query->prepare($this->dialect)));
+        $this->assertSame(['ayby'], $this->rows(new PreparedStatement($query->toSql($this->dialect), [])));
+    }
+
+    /**
      * Each engine with PDO preparing on the server, then emulating the prepare.
      *
      * @return iterable<string, array{'mariadb'|'postgres', bool}>
@@ -537,6 +555,34 @@ final class EngineTest extends TestCase
 
             yield "{$name}, emulated prepares" => [$engine, true];
         }
+    }
+
+    /**
+     * A literal question mark reaches PostgreSQL as its jsonb operator, written `??` for PDO, which
+     * would read a lone one as a placeholder, and a dollar quote keeps its `?` as text (#76).
+     *
+     * @param 'postgres' $engine
+     */
+    #[DataProvider('postgresModes')]
+    public function testALiteralQuestionMarkReachesPostgresAsItsOperator(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $fragment = Expr::sql('{doc}::jsonb ?? {key} AND $$a?$$ = ?', 'a?', doc: '{"a": 1}', key: 'a');
+
+        $this->assertSame([true], $this->rows(Select::create()->select($fragment)->prepare($this->dialect)));
+        $this->assertSame([false], $this->rows(Select::create()->select(Expr::sql('{doc}::jsonb ?? ?', 'b', doc: '{"a": 1}'))->prepare($this->dialect)));
+    }
+
+    /**
+     * PostgreSQL alone, with PDO preparing on the server, then emulating the prepare.
+     *
+     * @return iterable<string, array{'postgres', bool}>
+     */
+    public static function postgresModes(): iterable
+    {
+        yield 'PostgreSQL, native prepares' => ['postgres', false];
+
+        yield 'PostgreSQL, emulated prepares' => ['postgres', true];
     }
 
     /**

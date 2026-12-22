@@ -30,6 +30,7 @@ checks it, so none of them may receive request data:
 | Input | What it writes |
 |-------|----------------|
 | `Expr::raw($sql)` | `$sql`, wherever the expression goes |
+| `Expr::sql($template, ...$values)` | `$template`, wherever the expression goes, with each placeholder replaced by its value. The values are values: they bind under `prepare()` |
 | `Expr::func($name, ...$arguments)` | `$name`, upper-cased, in front of the parentheses. The arguments render as any expression does |
 | `Window::frame($frame)` | `$frame`, inside the window's parentheses |
 | `Window::rows($spec)`, `range($spec)`, `groups($spec)` | `ROWS`, `RANGE` or `GROUPS`, then `$spec` |

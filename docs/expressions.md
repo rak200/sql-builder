@@ -75,7 +75,26 @@ Expr::raw('CURRENT_TIMESTAMP - INTERVAL 1 DAY');
 
 `val()` runs the value through the dialect's `quoteValue()` — string escaping differs between MariaDB (backslash-escapes) and Postgres and SQLite (standard-conforming), and SQLite writes a boolean as `1` or `0`. A float keeps a decimal point or an exponent, so `7 / 2.0` divides as decimals on every engine, and every digit it needs to read back as itself: `0.1 + 0.2` renders as `0.30000000000000004`. `INF` and `NAN` are refused. A backed enum is written as its value, and a date and time as `Y-m-d H:i:s` in its own time zone, with its microseconds when it has any, and on PostgreSQL its UTC offset after them ([what a placeholder carries](prepared-statements.md#what-a-placeholder-carries)). `raw()` is the escape hatch when no factory exists for what you need.
 
-> ⚠️ **Never interpolate user input into `raw()`** — that's a SQL injection vulnerability. Use [parameters](#prepared-statement-parameters) instead.
+> ⚠️ **Never interpolate user input into `raw()`** — that's a SQL injection vulnerability. Pass it as a value of `Expr::sql()`, below, or as a [parameter](#prepared-statement-parameters), instead.
+
+`Expr::sql()` is the escape hatch that takes values. Each `?` in its template takes the next positional value and each `{name}` the value given under that name. A value binds under `prepare()` and is quoted inline, a string included; an expression is used as it is, and a `Select` becomes a subquery:
+
+```php
+Expr::sql('ts_rank(doc, plainto_tsquery(?)) > ?', 'cat', 0.1);
+// sql: ts_rank(doc, plainto_tsquery(?)) > ?
+// parameters: ['cat', 0.1]
+Expr::sql('{col} @> {val}::jsonb', col: Expr::ref('tags'), val: '["a"]');
+// PostgreSQL: "tags" @> '["a"]'::jsonb
+Expr::sql('tags ?? ?', 'a');              // sql: tags ?? ?
+// PostgreSQL: tags ? 'a'
+Expr::sql("REPLACE(?, '?', '!')", 'a?');  // sql: REPLACE(?, '?', '!')
+```
+
+- **`??` is a literal question mark**, which PostgreSQL's jsonb operators `?`, `?|` and `?&` need. Under `prepare()` it stays `??`, which PDO passes to the engine as one `?`, where it would take a lone one for a placeholder. Inline it is written `?`, as the engine reads it, so that rendering is for reading: PDO would take that `?` for a placeholder too.
+- **A placeholder is read where PDO reads its own**: outside `'…'`, `"…"`, `` `…` ``, a PostgreSQL dollar quote and a `--` or `/* */` comment, whose `?`, `??` and `{name}` stay text. A line comment that runs to the end of the template is ended there with a newline, so that it cannot take in what the statement writes after the fragment, such as its `WHERE`.
+- **Quoted text cannot hold a backslash.** MariaDB reads one as an escape and PostgreSQL and SQLite do not, so where the text ends would depend on the engine. Pass such text as a value, which every engine reads alike.
+- **Every placeholder needs its value, and every value its placeholder.** A template that does not match its values is refused, and so is one with a quote or a comment that is never closed.
+- **The fragment is written as it is**, with no parentheses around it, as `raw()` is. Its template is SQL, so the warning above holds for it too: user input goes in its values.
 
 [↑ Back to top](#)
 

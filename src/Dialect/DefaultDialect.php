@@ -19,6 +19,7 @@ use Rak200\SqlBuilder\Common\Expression\NextValue as NextValueExpression;
 use Rak200\SqlBuilder\Common\Expression\Param as ParameterExpression;
 use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
 use Rak200\SqlBuilder\Common\Expression\Regexp as RegexpExpression;
+use Rak200\SqlBuilder\Common\Expression\Sql as SqlExpression;
 use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
 use Rak200\SqlBuilder\Common\Expression\Unary as UnaryExpression;
 use Rak200\SqlBuilder\Common\Expression\UuidInput as UuidInputExpression;
@@ -57,6 +58,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\ParameterExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RawExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SimpleIdentifierRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\SqlExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SubqueryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\TableReferenceRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UnaryExpressionRenderer;
@@ -114,6 +116,8 @@ class DefaultDialect extends Dialect
     protected ?UuidInputExpressionRenderer $uuidInputExpressionRenderer = null;
     protected ?UuidOutputExpressionRenderer $uuidOutputExpressionRenderer = null;
     protected ?RawExpressionRenderer $rawExpressionRenderer = null;
+
+    protected ?SqlExpressionRenderer $sqlExpressionRenderer = null;
     protected ?FunctionExpressionRenderer $functionExpressionRenderer = null;
     protected ?GroupingExpressionRenderer $groupingExpressionRenderer = null;
     protected ?NextValueExpressionRenderer $nextValueExpressionRenderer = null;
@@ -362,6 +366,12 @@ class DefaultDialect extends Dialect
         return $this->rawExpressionRenderer()->render($component);
     }
 
+    /** Render raw SQL that takes values through {@see sqlExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderSqlExpression(SqlExpression $component): string
+    {
+        return $this->sqlExpressionRenderer()->render($component);
+    }
+
     /** Render a function call through {@see functionExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderFunctionExpression(FunctionExpression $component): string
     {
@@ -608,6 +618,11 @@ class DefaultDialect extends Dialect
         return $this->rawExpressionRenderer ??= new RawExpressionRenderer($this);
     }
 
+    protected function sqlExpressionRenderer(): SqlExpressionRenderer
+    {
+        return $this->sqlExpressionRenderer ??= new SqlExpressionRenderer($this);
+    }
+
     protected function functionExpressionRenderer(): FunctionExpressionRenderer
     {
         return $this->functionExpressionRenderer ??= new FunctionExpressionRenderer($this);
@@ -712,6 +727,7 @@ class DefaultDialect extends Dialect
         $this->uuidInputExpressionRenderer = null;
         $this->uuidOutputExpressionRenderer = null;
         $this->rawExpressionRenderer = null;
+        $this->sqlExpressionRenderer = null;
         $this->functionExpressionRenderer = null;
         $this->groupingExpressionRenderer = null;
         $this->existsExpressionRenderer = null;
