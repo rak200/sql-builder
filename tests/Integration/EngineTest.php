@@ -314,6 +314,40 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * Text matches as it was typed, its `%`, `_` and `!` included, and regardless of case where it is
+     * asked to, through `ILIKE` on PostgreSQL and `LOWER()` on MariaDB (#78).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testASearchMatchesTheTextAsItWasTyped(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+
+        $this->assertSame(['50% off'], $this->terms(Expr::contains('term', '50%')));
+        $this->assertSame(['a_b'], $this->terms(Expr::contains('term', '_')));
+        $this->assertSame(['a_b'], $this->terms(Expr::startsWith('term', 'a_')));
+        $this->assertSame(['a!b'], $this->terms(Expr::endsWith('term', '!b')));
+        $this->assertSame(['ABC', 'abc'], $this->terms(Expr::contains('term', 'bC', caseInsensitive: true)));
+        $this->assertSame(['ABC', 'abc'], $this->terms(Expr::ilike('term', 'A_C')));
+    }
+
+    /**
+     * A regular expression keeps case on both engines, whatever MariaDB's collation, which ignores
+     * case by default, and ignores case where it is asked to (#78).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testARegularExpressionKeepsCaseUnlessAskedNotTo(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+
+        $this->assertSame(['abc'], $this->terms(Expr::regexp('term', '^a.c$')));
+        $this->assertSame(['ABC', 'abc'], $this->terms(Expr::regexp('term', '^a.c$', caseInsensitive: true)));
+    }
+
+    /**
      * An inlined float keeps its fraction, so PostgreSQL divides by it as a decimal, and every digit, so
      * it reads back as the float that wrote it (#121). Nothing binds, so the prepare mode makes no
      * difference here.
@@ -815,6 +849,21 @@ final class EngineTest extends TestCase
         $this->assertInstanceOf(PDOStatement::class, $statement);
         $this->assertTrue($statement->execute());
         $statement->closeCursor();
+    }
+
+    /**
+     * The search terms that match a condition, in the order they were written: `50% off`, `50x off`,
+     * `a_b`, `axb`, `a!b`, `ABC` and `abc`.
+     *
+     * @return array<mixed>
+     */
+    private function terms(ExpressionInterface $condition): array
+    {
+        $this->pdo->exec('CREATE TEMPORARY TABLE IF NOT EXISTS terms (id INT PRIMARY KEY, term VARCHAR(16) NOT NULL)');
+        $this->pdo->exec('DELETE FROM terms');
+        $this->pdo->exec("INSERT INTO terms VALUES (1, '50% off'), (2, '50x off'), (3, 'a_b'), (4, 'axb'), (5, 'a!b'), (6, 'ABC'), (7, 'abc')");
+
+        return $this->rows(Select::create()->select('term')->from('terms')->where($condition)->orderBy('id')->prepare($this->dialect));
     }
 
     /** Run a statement and return how many rows it wrote. */

@@ -14,9 +14,11 @@ use Rak200\SqlBuilder\Common\Expression\Excluded as ExcludedExpression;
 use Rak200\SqlBuilder\Common\Expression\Exists as ExistsExpression;
 use Rak200\SqlBuilder\Common\Expression\Func as FunctionExpression;
 use Rak200\SqlBuilder\Common\Expression\Grouping as GroupingExpression;
+use Rak200\SqlBuilder\Common\Expression\Like as LikeExpression;
 use Rak200\SqlBuilder\Common\Expression\NextValue as NextValueExpression;
 use Rak200\SqlBuilder\Common\Expression\Param as ParameterExpression;
 use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
+use Rak200\SqlBuilder\Common\Expression\Regexp as RegexpExpression;
 use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
 use Rak200\SqlBuilder\Common\Expression\Unary as UnaryExpression;
 use Rak200\SqlBuilder\Common\Expression\UuidInput as UuidInputExpression;
@@ -48,10 +50,12 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\ExistsExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\FunctionExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\LikeExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ParameterExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RawExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SimpleIdentifierRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SubqueryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\TableReferenceRenderer;
@@ -115,6 +119,8 @@ class DefaultDialect extends Dialect
     protected ?NextValueExpressionRenderer $nextValueExpressionRenderer = null;
 
     protected ?ExcludedExpressionRenderer $excludedExpressionRenderer = null;
+    protected ?LikeExpressionRenderer $likeExpressionRenderer = null;
+    protected ?RegexpExpressionRenderer $regexpExpressionRenderer = null;
     protected ?ExistsExpressionRenderer $existsExpressionRenderer = null;
     protected ?SubqueryExpressionRenderer $subqueryExpressionRenderer = null;
     protected ?SimpleIdentifierRenderer $simpleIdentifierRenderer = null;
@@ -386,6 +392,18 @@ class DefaultDialect extends Dialect
         return $this->excludedExpressionRenderer()->render($component);
     }
 
+    /** Render a LIKE match through {@see likeExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderLikeExpression(LikeExpression $component): string
+    {
+        return $this->likeExpressionRenderer()->render($component);
+    }
+
+    /** Render a regular-expression match through {@see regexpExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderRegexpExpression(RegexpExpression $component): string
+    {
+        return $this->regexpExpressionRenderer()->render($component);
+    }
+
     /** Render a subquery used as an expression through {@see subqueryExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderSubqueryExpression(SubqueryExpression $component): string
     {
@@ -615,6 +633,16 @@ class DefaultDialect extends Dialect
         return $this->excludedExpressionRenderer ??= new ExcludedExpressionRenderer($this);
     }
 
+    protected function likeExpressionRenderer(): LikeExpressionRenderer
+    {
+        return $this->likeExpressionRenderer ??= new LikeExpressionRenderer($this);
+    }
+
+    protected function regexpExpressionRenderer(): RegexpExpressionRenderer
+    {
+        return $this->regexpExpressionRenderer ??= new RegexpExpressionRenderer($this);
+    }
+
     protected function subqueryExpressionRenderer(): SubqueryExpressionRenderer
     {
         return $this->subqueryExpressionRenderer ??= new SubqueryExpressionRenderer($this);
@@ -689,6 +717,8 @@ class DefaultDialect extends Dialect
         $this->existsExpressionRenderer = null;
         $this->nextValueExpressionRenderer = null;
         $this->excludedExpressionRenderer = null;
+        $this->likeExpressionRenderer = null;
+        $this->regexpExpressionRenderer = null;
         $this->subqueryExpressionRenderer = null;
         $this->simpleIdentifierRenderer = null;
         $this->tableReferenceRenderer = null;

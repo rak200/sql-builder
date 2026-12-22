@@ -14,8 +14,10 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\DeleteRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\LikeExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\NextValueExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UniqueKeyRenderer;
@@ -23,7 +25,9 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ViewRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as DefaultBinaryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\LikeExpressionRenderer as DefaultLikeExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer as DefaultNextValueExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer as DefaultRegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as DefaultUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer as DefaultIndexRenderer;
@@ -220,5 +224,15 @@ class PostgresDialect extends DefaultDialect
     protected function binaryExpressionRenderer(): DefaultBinaryExpressionRenderer
     {
         return $this->binaryExpressionRenderer ??= new BinaryExpressionRenderer($this);
+    }
+
+    protected function likeExpressionRenderer(): DefaultLikeExpressionRenderer
+    {
+        return $this->likeExpressionRenderer ??= new LikeExpressionRenderer($this);
+    }
+
+    protected function regexpExpressionRenderer(): DefaultRegexpExpressionRenderer
+    {
+        return $this->regexpExpressionRenderer ??= new RegexpExpressionRenderer($this);
     }
 }

@@ -30,6 +30,7 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JoinRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\NextValueExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SetRenderer;
@@ -358,6 +359,7 @@ final class SqliteDialectTest extends TestCase
             'uniqueKeyRenderer' => ['uniqueKeyRenderer', UniqueKeyRenderer::class],
             'foreignKeyRenderer' => ['foreignKeyRenderer', ForeignKeyRenderer::class],
             'binaryExpressionRenderer' => ['binaryExpressionRenderer', BinaryExpressionRenderer::class],
+            'regexpExpressionRenderer' => ['regexpExpressionRenderer', RegexpExpressionRenderer::class],
             'unaryExpressionRenderer' => ['unaryExpressionRenderer', UnaryExpressionRenderer::class],
             'groupingExpressionRenderer' => ['groupingExpressionRenderer', GroupingExpressionRenderer::class],
             'nextValueExpressionRenderer' => ['nextValueExpressionRenderer', NextValueExpressionRenderer::class],

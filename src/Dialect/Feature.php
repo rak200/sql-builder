@@ -71,6 +71,9 @@ enum Feature
     /** `GROUPING SETS` in a GROUP BY, from `Expr::groupingSets()`. */
     case GroupingSets;
 
+    /** A regular-expression match that ignores case, from `Expr::regexp()` with `caseInsensitive`. */
+    case CaseInsensitiveRegexp;
+
     /** An index inside `CREATE TABLE` or `ALTER TABLE`, from `Table::index()`. */
     case IndexInTable;
 

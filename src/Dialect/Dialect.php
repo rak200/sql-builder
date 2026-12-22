@@ -15,9 +15,11 @@ use Rak200\SqlBuilder\Common\Expression\Excluded as ExcludedExpression;
 use Rak200\SqlBuilder\Common\Expression\Exists as ExistsExpression;
 use Rak200\SqlBuilder\Common\Expression\Func as FunctionExpression;
 use Rak200\SqlBuilder\Common\Expression\Grouping as GroupingExpression;
+use Rak200\SqlBuilder\Common\Expression\Like as LikeExpression;
 use Rak200\SqlBuilder\Common\Expression\NextValue as NextValueExpression;
 use Rak200\SqlBuilder\Common\Expression\Param as ParameterExpression;
 use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
+use Rak200\SqlBuilder\Common\Expression\Regexp as RegexpExpression;
 use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
 use Rak200\SqlBuilder\Common\Expression\Unary as UnaryExpression;
 use Rak200\SqlBuilder\Common\Expression\UuidInput as UuidInputExpression;
@@ -483,6 +485,12 @@ abstract class Dialect
     /** Render a column of the row an upsert tried to insert. */
     abstract public function renderExcludedExpression(ExcludedExpression $component): string;
 
+    /** Render a LIKE match that may ignore case and name an escape character. */
+    abstract public function renderLikeExpression(LikeExpression $component): string;
+
+    /** Render a regular-expression match that may ignore case. */
+    abstract public function renderRegexpExpression(RegexpExpression $component): string;
+
     /** Render a subquery used as an expression. */
     abstract public function renderSubqueryExpression(SubqueryExpression $component): string;
 
@@ -522,6 +530,8 @@ abstract class Dialect
             $expression instanceof ExcludedExpression => $this->renderExcludedExpression($expression),
             $expression instanceof WindowExpression => $this->renderWindowExpression($expression),
             $expression instanceof BinaryExpression => $this->renderBinaryExpression($expression),
+            $expression instanceof LikeExpression => $this->renderLikeExpression($expression),
+            $expression instanceof RegexpExpression => $this->renderRegexpExpression($expression),
             $expression instanceof UnaryExpression => $this->renderUnaryExpression($expression),
             $expression instanceof CaseExpression => $this->renderCaseExpression($expression),
             $expression instanceof ColumnExpression => $this->renderColumnExpression($expression),

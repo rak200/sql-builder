@@ -129,6 +129,7 @@ final class FeatureTest extends TestCase
             Feature::Rollup => [static fn (Dialect $d): string => $grouped(Expr::rollup('a'))->toSql($d)],
             Feature::Cube => [static fn (Dialect $d): string => $grouped(Expr::cube('a'))->toSql($d)],
             Feature::GroupingSets => [static fn (Dialect $d): string => $grouped(Expr::groupingSets(['a'], []))->toSql($d)],
+            Feature::CaseInsensitiveRegexp => [static fn (Dialect $d): string => $query()->where(Expr::regexp('a', '^b', caseInsensitive: true))->toSql($d)],
             Feature::IndexInTable => [
                 static fn (Dialect $d): string => Table::create('t')->column($column('a'))->index(Index::create('t_a')->columns(['a']))->toSql($d),
                 static fn (Dialect $d): string => Table::alter('t')->index(Index::create('t_a')->columns(['a']))->toSql($d),
