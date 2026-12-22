@@ -162,6 +162,55 @@ Column::create('id', DataType::BigInt)->sequence($seq);
 
 `default()` accepts scalars (wrapped in `Expr::val()`), expressions (`Expr::raw('NOW()')`), or sequence-bound expressions via `->sequence(Sequence)`.
 
+### Generated columns — `generatedAs()`
+
+`generatedAs()` makes a column hold an expression of the other columns of its row, which the engine computes and no statement writes. The column is `VIRTUAL`, computed when it is read, unless `stored: true` makes it `STORED`, computed when its row is written and kept:
+
+```php
+Table::create('people')
+    ->column(Column::create('first_name', DataType::VarChar)->length(50))
+    ->column(Column::create('last_name', DataType::VarChar)->length(50))
+    ->column(Column::create('full_name', DataType::VarChar)->length(101)
+        ->generatedAs(Expr::concat('first_name', Expr::val(' '), 'last_name'), stored: true));
+// MariaDB:    CREATE TABLE `people` (`first_name` VARCHAR(50) NULL, `last_name` VARCHAR(50) NULL, `full_name` VARCHAR(101) GENERATED ALWAYS AS (CONCAT(`first_name`, ' ', `last_name`)) STORED)
+// PostgreSQL: CREATE TABLE "people" ("first_name" VARCHAR(50) NULL, "last_name" VARCHAR(50) NULL, "full_name" VARCHAR(101) NULL GENERATED ALWAYS AS ((CAST("first_name" AS TEXT) || ' ' || "last_name")) STORED)
+// SQLite:     CREATE TABLE `people` (`first_name` VARCHAR(50) NULL, `last_name` VARCHAR(50) NULL, `full_name` VARCHAR(101) NULL GENERATED ALWAYS AS ((`first_name` || ' ' || `last_name`)) STORED)
+
+Column::create('email_lower', DataType::VarChar)->length(255)->generatedAs(Expr::func('LOWER', 'email'))->toSql(new PostgresDialect('18'));
+// "email_lower" VARCHAR(255) NULL GENERATED ALWAYS AS (LOWER("email")) VIRTUAL
+```
+
+The kind is written either way, in the one form all three engines take; MariaDB's `PERSISTENT` is its `STORED`.
+
+- **PostgreSQL has virtual columns from 18**, and the PostgreSQL dialects refuse one before 18 and without a version. A virtual column takes no index, no `UNIQUE` and no primary key there, so the dialect refuses one as a primary key; a stored column takes all three.
+- **MariaDB and SQLite index a virtual column.** On MariaDB, which takes no expression as an index key, an index on a generated column is how an expression is indexed:
+
+  ```php
+  Table::alter('users')
+      ->addColumn(Column::create('email_lower', DataType::VarChar)->length(255)->generatedAs(Expr::func('LOWER', 'email')))
+      ->index(Index::create('ux_users_email_lower')->columns(['email_lower'])->unique())
+      ->toSql(new MariaDbDialect());
+  // ALTER TABLE `users` ADD COLUMN `email_lower` VARCHAR(255) GENERATED ALWAYS AS (LOWER(`email`)) VIRTUAL, ADD UNIQUE INDEX `ux_users_email_lower` (`email_lower`)
+  ```
+
+- **A generated column takes no default and no auto-increment** on any engine, and rendering it refuses either.
+- **MariaDB takes neither `NULL` nor `NOT NULL` beside a generated column**, so its dialect writes neither and refuses `nullable(false)`: the column holds NULL wherever its expression gives one. PostgreSQL and SQLite enforce `NOT NULL` on one.
+- **Neither MariaDB nor SQLite makes a generated column a primary key**, and their dialects refuse `primaryKey()` on one; `UNIQUE` on it is their way. A `PrimaryKey` constraint that names a generated column, or a virtual one on PostgreSQL, is the engine's to reject.
+- **The expression is the engine's to check.** PostgreSQL takes an immutable one alone, so it rejects `NOW()`, and `CONCAT()` too, which is not immutable there; `Expr::concat()` renders as `||` on PostgreSQL, which is. SQLite rejects any function that is not deterministic, and MariaDB rejects one in a stored column and computes it in a virtual one when the column is read. PostgreSQL also rejects a generated column that reads another, which MariaDB and SQLite take.
+- **No statement writes a generated column.** PostgreSQL and SQLite reject an `INSERT` or `UPDATE` that gives one a value, and so does MariaDB in its default strict mode. Outside it MariaDB ignores the value with a warning, and on a temporary table it ignores the value in strict mode too, without one.
+
+`addColumn()` adds a generated column on every engine, and SQLite adds a stored one only to a table with no rows. `modifyColumn()` changes its expression. MariaDB's `MODIFY COLUMN` refuses to change a column between stored and virtual, and makes a written column stored alone. PostgreSQL's `SET EXPRESSION`, from 17, changes the expression of a column that is generated already, and keeps it stored or virtual as it was, whatever the column says:
+
+```php
+Table::alter('people')
+    ->modifyColumn(Column::create('full_name', DataType::VarChar)->length(120)
+        ->generatedAs(Expr::concat('last_name', Expr::val(', '), 'first_name'), stored: true))
+    ->toSql(new PostgresDialect('17'));
+// ALTER TABLE "people" ALTER COLUMN "full_name" TYPE VARCHAR(120), ALTER COLUMN "full_name" DROP NOT NULL, ALTER COLUMN "full_name" SET EXPRESSION AS ((CAST("last_name" AS TEXT) || ', ' || "first_name"))
+```
+
+Neither engine makes a generated column written again through `modifyColumn()`: MariaDB rejects it, and PostgreSQL does it with `DROP EXPRESSION`, which the builder has no form of.
+
 ### On PostgreSQL
 
 The PostgreSQL dialects render columns in PostgreSQL's own terms, since PostgreSQL rejects MySQL's:
@@ -492,7 +541,7 @@ Index::create('ix_users_email_lower')
 
 **A string is a column's name, whole**: `'created_at DESC'` names a column of that name, and the direction goes in an `Order`. **An expression renders in parentheses**, which PostgreSQL requires around one that is not a function call and the other engines take; a column, from `Expr::ref()` or `Expr::col()`, renders bare. A key sorted as a query sorts lets the index serve its `ORDER BY`, which is what [keyset pagination](select.md#keyset-pagination--seekafter) reads.
 
-- **MariaDB** takes neither an expression nor a NULLs placement as a key, and its dialect refuses both; an index on a generated column is how MariaDB indexes an expression. It keeps a key descending from 10.8: 10.4 to 10.7 take `DESC` and build the key ascending, so the MariaDB dialect refuses `Direction::DESC` below 10.8, and without a version.
+- **MariaDB** takes neither an expression nor a NULLs placement as a key, and its dialect refuses both; an index on a [generated column](#generated-columns--generatedas) is how MariaDB indexes an expression. It keeps a key descending from 10.8: 10.4 to 10.7 take `DESC` and build the key ascending, so the MariaDB dialect refuses `Direction::DESC` below 10.8, and without a version.
 - **SQLite** rejects `NULLS FIRST` and `NULLS LAST` on a key, and its dialect refuses them.
 
 ### Partial indexes — `where()`

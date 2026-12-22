@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 
+use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as BaseColumnRenderer;
+use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
 /**
  * MariaDB / MySQL column renderer.
@@ -17,10 +19,47 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as BaseColumnRenderer;
  * values, converted with `UNHEX()` and `HEX()` at the value and projection
  * boundaries.
  *
+ * A generated column renders without `NULL` or `NOT NULL`, which MariaDB rejects beside one on every
+ * version from 10.4 to 13.1, before the clause or after it. It holds NULL wherever its expression
+ * gives one, so `nullable(false)` on it is refused, as is a primary key on it, which MariaDB makes
+ * no generated column.
+ *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
 class ColumnRenderer extends BaseColumnRenderer
 {
+    /**
+     * Nothing for a generated column, refusing `NOT NULL` on it; the declared nullability for any other.
+     *
+     * @throws UnsupportedFeatureException for a generated column that is not nullable
+     */
+    protected function renderNullability(Column $component): string
+    {
+        if ($component->generatedAs === null) {
+            return parent::renderNullability($component);
+        }
+
+        if (!$component->nullable) {
+            throw new UnsupportedFeatureException("MariaDB has no NOT NULL on a generated column, which holds NULL wherever its expression gives one; drop nullable(false) from {$component->name}.");
+        }
+
+        return '';
+    }
+
+    /**
+     * A generated column, refused as a primary key.
+     *
+     * @throws UnsupportedFeatureException for a generated column that is the primary key
+     */
+    protected function renderGenerated(Column $component, ExpressionInterface $expression): string
+    {
+        if ($component->primaryKey) {
+            throw new UnsupportedFeatureException("MariaDB has no primary key on a generated column; index {$component->name} as UNIQUE instead.");
+        }
+
+        return parent::renderGenerated($component, $expression);
+    }
+
     /** The column's type, `BINARY(16)` for a UUID, whose size is checked all the same and then dropped. */
     protected function renderType(Column $component): string
     {

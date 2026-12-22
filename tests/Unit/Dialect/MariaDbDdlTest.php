@@ -22,6 +22,7 @@ use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SequenceRenderer;
@@ -33,12 +34,13 @@ use Rak200\SqlBuilder\Dml\Select;
  * DDL in MariaDB's own terms: how it spells a sequence's options, and what it has no form of.
  *
  * Each form, and each statement a refusal stands for, was executed against MariaDB 11.8 and 13.1
- * when it was written (#111, #112, #113, #114, #115), and each part of an index against 10.4 to
- * 13.1 (#86).
+ * when it was written (#111, #112, #113, #114, #115), and each part of an index and of a generated
+ * column against 10.4 to 13.1 (#86, #90).
  *
  * @internal
  */
 #[CoversClass(MariaDbDialect::class)]
+#[CoversClass(ColumnRenderer::class)]
 #[CoversClass(ForeignKeyRenderer::class)]
 #[CoversClass(IndexRenderer::class)]
 #[CoversClass(SequenceRenderer::class)]
@@ -128,6 +130,29 @@ final class MariaDbDdlTest extends TestCase
             'an index added concurrently by ALTER TABLE' => [
                 static fn (): string => Table::alter('t')->index(Index::create('i')->columns(['a'])->using(IndexMethod::BTree)->concurrently())->toSql(new MariaDbDialect()),
                 'ALTER TABLE `t` ADD INDEX `i` (`a`) USING BTREE, LOCK=NONE',
+            ],
+            'a written column, with its nullability' => [
+                static fn (): string => Column::create('a', DataType::Int)->toSql(new MariaDbDialect()) . ', ' . Column::create('b', DataType::Int)->nullable(false)->toSql(new MariaDbDialect()),
+                '`a` INT NULL, `b` INT NOT NULL',
+            ],
+            'a virtual generated column, without NULL' => [
+                static fn (): string => Column::create('b', DataType::Int)->generatedAs(Expr::add('a', 1))->toSql(new MariaDbDialect()),
+                '`b` INT GENERATED ALWAYS AS ((`a` + 1)) VIRTUAL',
+            ],
+            'a stored generated column, without NULL' => [
+                static fn (): string => Column::create('b', DataType::Int)->generatedAs(Expr::add('a', 1), stored: true)->toSql(new MariaDbDialect()),
+                '`b` INT GENERATED ALWAYS AS ((`a` + 1)) STORED',
+            ],
+            'a generated column added, and indexed as an expression' => [
+                static fn (): string => Table::alter('users')
+                    ->addColumn(Column::create('email_lower', DataType::VarChar)->length(255)->generatedAs(Expr::func('LOWER', 'email')))
+                    ->index(Index::create('ux_email_lower')->columns(['email_lower'])->unique())
+                    ->toSql(new MariaDbDialect()),
+                'ALTER TABLE `users` ADD COLUMN `email_lower` VARCHAR(255) GENERATED ALWAYS AS (LOWER(`email`)) VIRTUAL, ADD UNIQUE INDEX `ux_email_lower` (`email_lower`)',
+            ],
+            "a generated column's expression changed" => [
+                static fn (): string => Table::alter('t')->modifyColumn(Column::create('b', DataType::BigInt)->generatedAs(Expr::add('a', 2), stored: true))->toSql(new MariaDbDialect()),
+                'ALTER TABLE `t` MODIFY COLUMN `b` BIGINT GENERATED ALWAYS AS ((`a` + 2)) STORED',
             ],
         ];
     }
@@ -238,6 +263,22 @@ final class MariaDbDdlTest extends TestCase
             'CREATE TEMPORARY VIEW' => [
                 static fn (): string => View::create('v')->temporary()->query(Select::create()->select('id')->from('t'))->toSql(new MariaDbDialect()),
                 'MariaDB does not support CREATE TEMPORARY VIEW.',
+            ],
+            'NOT NULL on a generated column' => [
+                static fn (): string => Column::create('b', DataType::Int)->nullable(false)->generatedAs(Expr::ref('a'), stored: true)->toSql(new MariaDbDialect()),
+                'MariaDB has no NOT NULL on a generated column, which holds NULL wherever its expression gives one; drop nullable(false) from b.',
+            ],
+            'NOT NULL on a generated column, in its table' => [
+                static fn (): string => Table::create('t')->column(Column::create('a', DataType::Int))->column(Column::create('b', DataType::Int)->nullable(false)->generatedAs(Expr::ref('a')))->toSql(new MariaDbDialect()),
+                'MariaDB has no NOT NULL on a generated column, which holds NULL wherever its expression gives one; drop nullable(false) from b.',
+            ],
+            'a generated primary key' => [
+                static fn (): string => Column::create('b', DataType::Int)->primaryKey()->generatedAs(Expr::ref('a'), stored: true)->toSql(new MariaDbDialect()),
+                'MariaDB has no primary key on a generated column; index b as UNIQUE instead.',
+            ],
+            'a virtual generated primary key, modified' => [
+                static fn (): string => Table::alter('t')->modifyColumn(Column::create('b', DataType::Int)->primaryKey()->generatedAs(Expr::ref('a')))->toSql(new MariaDbDialect()),
+                'MariaDB has no primary key on a generated column; index b as UNIQUE instead.',
             ],
         ];
     }

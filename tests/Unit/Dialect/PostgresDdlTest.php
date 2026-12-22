@@ -220,6 +220,99 @@ final class PostgresDdlTest extends TestCase
         ];
     }
 
+    /**
+     * PostgreSQL 14, 16, 17 and 18 take a stored generated column, as a primary key too, and 18 alone
+     * a virtual one; 17 and 18 take `SET EXPRESSION`, beside the changes of the column's type and
+     * nullability, and 14 and 16 reject it as a syntax error.
+     *
+     * @param Closure(): string $render
+     */
+    #[DataProvider('generatedProvider')]
+    public function testAGeneratedColumnRendersWherePostgresHasIt(Closure $render, string $sql): void
+    {
+        $this->assertSame($sql, $render());
+    }
+
+    /** @return array<string, array{Closure(): string, string}> */
+    public static function generatedProvider(): array
+    {
+        $column = static fn (): Column => Column::create('b', DataType::Int)->nullable(false);
+        $change = 'ALTER TABLE "t" ALTER COLUMN "b" TYPE INT, ALTER COLUMN "b" SET NOT NULL, ALTER COLUMN "b" SET EXPRESSION AS (("a" + 2))';
+
+        return [
+            'stored, without a version' => [
+                static fn (): string => $column()->generatedAs(Expression::add('a', 1), stored: true)->toSql(new PostgresDialect()),
+                '"b" INT NOT NULL GENERATED ALWAYS AS (("a" + 1)) STORED',
+            ],
+            'stored, as the primary key' => [
+                static fn (): string => $column()->primaryKey()->generatedAs(Expression::ref('a'), stored: true)->toSql(new PostgresDialect('14')),
+                '"b" INT NOT NULL GENERATED ALWAYS AS ("a") STORED PRIMARY KEY',
+            ],
+            'virtual, from 18' => [
+                static fn (): string => $column()->generatedAs(Expression::add('a', 1))->toSql(new PostgresDialect('18')),
+                '"b" INT NOT NULL GENERATED ALWAYS AS (("a" + 1)) VIRTUAL',
+            ],
+            'virtual, added from 18' => [
+                static fn (): string => Table::alter('t')->addColumn(Column::create('b', DataType::Int)->generatedAs(Expression::add('a', 1)))->toSql(new PostgresDialect('18')),
+                'ALTER TABLE "t" ADD COLUMN "b" INT NULL GENERATED ALWAYS AS (("a" + 1)) VIRTUAL',
+            ],
+            'a stored one changed, from 17' => [
+                static fn (): string => Table::alter('t')->modifyColumn($column()->generatedAs(Expression::add('a', 2), stored: true))->toSql(new PostgresDialect('17')),
+                $change,
+            ],
+            'a virtual one changed, from 18' => [
+                static fn (): string => Table::alter('t')->modifyColumn($column()->generatedAs(Expression::add('a', 2)))->toSql(new PostgresDialect('18')),
+                $change,
+            ],
+        ];
+    }
+
+    /**
+     * PostgreSQL 17 rejects `VIRTUAL` as a syntax error, as 14 and 16 reject `SET EXPRESSION`, and 18
+     * rejects a primary key on a virtual column: "primary keys on virtual generated columns are not
+     * supported".
+     *
+     * @param Closure(): string $render
+     */
+    #[DataProvider('ungeneratedProvider')]
+    public function testAGeneratedColumnIsRefusedWherePostgresHasNone(Closure $render, string $message): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage($message);
+
+        $render();
+    }
+
+    /** @return array<string, array{Closure(): string, string}> */
+    public static function ungeneratedProvider(): array
+    {
+        $virtual = static fn (): Column => Column::create('b', DataType::Int)->generatedAs(Expression::add('a', 1));
+        $stored = static fn (): Column => Column::create('b', DataType::Int)->generatedAs(Expression::add('a', 1), stored: true);
+        $since18 = 'PostgreSQL supports a virtual generated column from 18, and this dialect ';
+        $since17 = "PostgreSQL supports a change to a generated column's expression from 17, and this dialect ";
+
+        return [
+            'virtual, before 18' => [static fn (): string => $virtual()->toSql(new PostgresDialect('17')), $since18 . 'renders for 17.'],
+            'virtual, without a version' => [static fn (): string => $virtual()->toSql(new PostgresDialect()), $since18 . 'has no version'],
+            'virtual, added before 18' => [static fn (): string => Table::alter('t')->addColumn($virtual())->toSql(new Postgres15Dialect()), $since18 . 'renders for 15.'],
+            'virtual, as the primary key' => [
+                static fn (): string => $virtual()->primaryKey()->toSql(new PostgresDialect('18')),
+                'PostgreSQL has no primary key on a virtual generated column; generate b with stored: true.',
+            ],
+            'changed, before 17' => [static fn (): string => Table::alter('t')->modifyColumn($stored())->toSql(new PostgresDialect('16')), $since17 . 'renders for 16.'],
+            'changed, without a version' => [static fn (): string => Table::alter('t')->modifyColumn($stored())->toSql(new PostgresDialect()), $since17 . 'has no version'],
+            'a virtual one changed, before 18' => [static fn (): string => Table::alter('t')->modifyColumn($virtual())->toSql(new PostgresDialect('17')), $since18 . 'renders for 17.'],
+        ];
+    }
+
+    public function testAGeneratedColumnChangedTakesNoDefault(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A generated column takes no default; drop the default of b or its generatedAs().');
+
+        Table::alter('t')->modifyColumn(Column::create('b', DataType::Int)->generatedAs(Expression::ref('a'), stored: true)->default(0))->toSql(new PostgresDialect('18'));
+    }
+
     public function testTheOtherAlterOperationsRenderAsBefore(): void
     {
         $this->assertSame(

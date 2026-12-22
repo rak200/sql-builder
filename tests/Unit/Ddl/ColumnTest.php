@@ -165,4 +165,78 @@ final class ColumnTest extends TestCase
     {
         $this->assertSame('`a` INT NULL', (string) Column::create('a', DataType::Int)->nullable(false)->nullable());
     }
+
+    public function testAColumnIsWrittenUntilItIsGenerated(): void
+    {
+        $column = Column::create('b', DataType::Int);
+
+        $this->assertNull($column->generatedAs);
+        $this->assertFalse($column->stored);
+    }
+
+    public function testAGeneratedColumnIsVirtualUnlessStored(): void
+    {
+        $virtual = Column::create('b', DataType::Int)->generatedAs(Expression::add('a', 1));
+        $stored = Column::create('b', DataType::Int)->generatedAs(Expression::add('a', 1), stored: true);
+
+        $this->assertSame('`b` INT NULL GENERATED ALWAYS AS ((`a` + 1)) VIRTUAL', (string) $virtual);
+        $this->assertSame('`b` INT NULL GENERATED ALWAYS AS ((`a` + 1)) STORED', (string) $stored);
+        $this->assertFalse($virtual->stored);
+        $this->assertTrue($stored->stored);
+    }
+
+    public function testAGeneratedColumnGoesBetweenItsNullabilityAndItsPrimaryKey(): void
+    {
+        $this->assertSame(
+            '`b` INT NOT NULL GENERATED ALWAYS AS (`a`) STORED PRIMARY KEY',
+            (string) Column::create('b', DataType::Int)->nullable(false)->primaryKey()->generatedAs(Expression::ref('a'), stored: true)
+        );
+    }
+
+    public function testNullMakesAGeneratedColumnWrittenAgain(): void
+    {
+        $column = Column::create('b', DataType::Int)->generatedAs(Expression::ref('a'), stored: true)->generatedAs(null);
+
+        $this->assertNull($column->generatedAs);
+        $this->assertFalse($column->stored);
+        $this->assertSame('`b` INT NULL', (string) $column);
+    }
+
+    public function testTheConstructorTakesAGeneratedExpression(): void
+    {
+        $this->assertSame(
+            '`b` INT NULL GENERATED ALWAYS AS (`a`) STORED',
+            (string) new Column('b', DataType::Int, null, true, null, false, false, null, Expression::ref('a'), true)
+        );
+    }
+
+    /**
+     * MariaDB 10.4 to 13.1, PostgreSQL 14, 16, 17 and 18 and SQLite 3.40, 3.46 and 3.54 reject a
+     * default and an auto-increment beside a generated column, so neither renders, in whichever order
+     * it was set.
+     *
+     * @param Closure(): Column $column
+     */
+    #[DataProvider('generatedWithAValueProvider')]
+    public function testAGeneratedColumnTakesNoValueOfItsOwn(Closure $column, string $message): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        (string) $column();
+    }
+
+    /** @return array<string, array{Closure(): Column, string}> */
+    public static function generatedWithAValueProvider(): array
+    {
+        $default = 'A generated column takes no default; drop the default of b or its generatedAs().';
+        $autoIncrement = 'A generated column takes no auto-increment; drop autoIncrement() or generatedAs() from b.';
+
+        return [
+            'a default' => [static fn (): Column => Column::create('b', DataType::Int)->default(0)->generatedAs(Expression::ref('a')), $default],
+            'a default set after' => [static fn (): Column => Column::create('b', DataType::Int)->generatedAs(Expression::ref('a'), stored: true)->default(Expression::raw('NOW()')), $default],
+            'an auto-increment' => [static fn (): Column => Column::create('b', DataType::Int)->autoIncrement()->generatedAs(Expression::ref('a')), $autoIncrement],
+            'an auto-increment set after' => [static fn (): Column => Column::create('b', DataType::Int)->generatedAs(Expression::ref('a'), stored: true)->autoIncrement(), $autoIncrement],
+        ];
+    }
 }

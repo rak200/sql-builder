@@ -20,6 +20,7 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * - **A primary key** is `NOT NULL` whatever the column declares. SQL makes it so and MariaDB and
  *   PostgreSQL do too, but SQLite lets a key that is not an `INTEGER` hold any number of NULLs.
  * - **A DEFAULT** that is not a literal goes inside the parentheses SQLite requires around one.
+ * - **A generated column** is refused as a primary key, which SQLite makes no generated column.
  *
  * The types come from {@see SqliteDialect::columnType()}.
  *
@@ -37,6 +38,20 @@ class ColumnRenderer extends BaseColumnRenderer
     protected function renderNullability(Column $component): string
     {
         return $component->primaryKey ? ' NOT NULL' : parent::renderNullability($component);
+    }
+
+    /**
+     * A generated column, refused as a primary key.
+     *
+     * @throws UnsupportedFeatureException for a generated column that is the primary key
+     */
+    protected function renderGenerated(Column $component, ExpressionInterface $expression): string
+    {
+        if ($component->primaryKey) {
+            throw new UnsupportedFeatureException("SQLite has no primary key on a generated column; index {$component->name} as UNIQUE instead.");
+        }
+
+        return parent::renderGenerated($component, $expression);
     }
 
     /** A literal as it is, any other expression in parentheses. */

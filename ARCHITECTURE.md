@@ -79,7 +79,12 @@ it does not: an aggregate is a function, and nothing in a function's name says w
 A partial check would read as complete, so the documentation names what PostgreSQL reports itself.
 An index's method is the same case: whether a method takes a column depends on the column's type,
 which an `Index` does not hold, so PostgreSQL reports a unique or a sorted hash index as it reports a
-GIN index on a type with no operator class for it.
+GIN index on a type with no operator class for it. A generated column is both cases. A `Column` holds
+whether it is generated, stored and a primary key, so a dialect refuses a primary key that its engine
+makes no such column. An index on a virtual column, which PostgreSQL 18 rejects, a `PrimaryKey`
+constraint that names a generated column, and an expression that PostgreSQL holds not to be
+immutable are the engine's to report: an index and a constraint name columns they do not hold, and
+nothing in a function's name says whether it is immutable.
 
 **What a version brought is refused below it, never rewritten.** MariaDB's multi-table DELETE takes
 an alias in every version measured, but through 10.11 it fails once a subquery reads the same

@@ -200,6 +200,12 @@ final class FeatureTest extends TestCase
                 static fn (Dialect $d): string => Index::drop('i')->table('t')->concurrently()->toSql($d),
             ],
             Feature::ModifyColumn => [static fn (Dialect $d): string => Table::alter('t')->modifyColumn($column('a'))->toSql($d)],
+            Feature::VirtualGeneratedColumn => [
+                static fn (Dialect $d): string => Table::create('t')->column($column('a'))->column($column('b')->generatedAs(Expr::add(Expr::ref('a'), 1)))->toSql($d),
+            ],
+            Feature::ModifyGeneratedColumn => [
+                static fn (Dialect $d): string => Table::alter('t')->modifyColumn($column('b')->generatedAs(Expr::add(Expr::ref('a'), 1), stored: true))->toSql($d),
+            ],
             Feature::RenameWithOtherChanges => [static fn (Dialect $d): string => Table::alter('t')->renameColumn('a', 'b')->addColumn($column('c'))->toSql($d)],
             Feature::ForeignKeySetDefault => [
                 static fn (Dialect $d): string => ForeignKey::create('t_fk')->columns(['a'])->references('s', ['a'])->onDelete(ForeignKeyAction::SET_DEFAULT)->toSql($d),

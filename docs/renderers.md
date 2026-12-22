@@ -156,7 +156,7 @@ Each extends the default renderer of the same name and changes only what its eng
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `IS NOT DISTINCT FROM` as `a <=> b`, and `IS DISTINCT FROM` as `NOT (a <=> b)` |
 | `CastExpressionRenderer` | names the types as MariaDB's `CAST` takes them: `SIGNED`, `DOUBLE`, `CHAR` and `DATETIME` |
-| `ColumnRenderer` | stores `DataType::Uuid` as `BINARY(16)` |
+| `ColumnRenderer` | stores `DataType::Uuid` as `BINARY(16)`; writes no `NULL` beside a generated column, and refuses `NOT NULL` and a primary key on one |
 | `ConcatExpressionRenderer` | writes `CONCAT()`, as MariaDB reads the standard operator as a logical OR |
 | `DateAddExpressionRenderer` | writes `DATE_ADD(x, INTERVAL n unit)`, which keeps a `DATE` a `DATE` |
 | `DeleteRenderer` | writes `USING` as a multi-table DELETE, `DELETE x FROM t AS x, s`, taking `ORDER BY` and `LIMIT` there from 11.8 and `RETURNING` never; refuses an alias on a DELETE of one table before 11.6, and `RETURNING` before 10.0.5 |
@@ -200,7 +200,7 @@ overrides `unboundedLimit()`.
 | Renderer | What it changes |
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `Binary::Regexp` as `~`, PostgreSQL's regular-expression match |
-| `ColumnRenderer` | renders `autoIncrement()` as an identity column, `NOT NULL` and without a `DEFAULT` |
+| `ColumnRenderer` | renders `autoIncrement()` as an identity column, `NOT NULL` and without a `DEFAULT`; refuses a virtual generated column before 18, and as a primary key |
 | `ConcatExpressionRenderer` | casts the first part to `TEXT`, as PostgreSQL concatenates no two operands of which neither is text |
 | `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
 | `ExtractExpressionRenderer` | rounds the second down, `FLOOR(EXTRACT(SECOND FROM x))`, to the whole second the other engines give |
@@ -214,7 +214,7 @@ overrides `unboundedLimit()`.
 | `SequenceRenderer` | writes `noCache()` as `CACHE 1`, as PostgreSQL has no `NO CACHE` |
 | `SetRenderer` | refuses an operand that locks its rows |
 | `StringAggExpressionRenderer` | casts the value to `TEXT`, the one type PostgreSQL's `STRING_AGG()` takes |
-| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index, a statement of its own in `renderStatements()`; translates `MODIFY COLUMN` into `ALTER COLUMN` |
+| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index, a statement of its own in `renderStatements()`; translates `MODIFY COLUMN` into `ALTER COLUMN`, and a generated column's into `SET EXPRESSION` from 17 |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` before 15 |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
@@ -232,7 +232,7 @@ renderers, which write PostgreSQL's forms on `jsonb`.
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `IS NOT DISTINCT FROM` as `IS`, and `IS DISTINCT FROM` as `IS NOT` |
 | `CastExpressionRenderer` | converts to a date or a time with `DATE()`, `DATETIME()` and `TIME()`, and names the other types `INTEGER`, `REAL` and `TEXT` |
-| `ColumnRenderer` | renders `autoIncrement()` as `AUTOINCREMENT`, and refuses it on a column that is not the whole primary key or that has a default; makes a primary key `NOT NULL`; puts a default that is not a literal in parentheses |
+| `ColumnRenderer` | renders `autoIncrement()` as `AUTOINCREMENT`, and refuses it on a column that is not the whole primary key or that has a default; makes a primary key `NOT NULL`; puts a default that is not a literal in parentheses; refuses a primary key on a generated column |
 | `DateAddExpressionRenderer` | moves the date with `DATETIME()`, and steps a move by months or years back to the last day of the month it would pass |
 | `DeleteRenderer` | writes `USING` as `WHERE EXISTS (SELECT 1 FROM …)` around the WHERE, through its `renderUsing()` and `renderWhere()`; refuses `ORDER BY` and `LIMIT` |
 | `ExtractExpressionRenderer` | reads the part with `STRFTIME()`, cast to an integer |
@@ -273,6 +273,12 @@ overrides too, `SetRenderer::renderOperand()`,
 `renderSetOperand()`, `renderRunningResult()` and `renderOperator()`, which MariaDB's overrides too,
 `InsertRenderer::renderSource()`, `ColumnRenderer::renderDefault()`, and
 `IndexRenderer::renderName()` and `renderTable()`.
+
+**A generated column renders through `ColumnRenderer::renderGenerated()`**, which writes
+`GENERATED ALWAYS AS (expr) STORED` or `VIRTUAL` after the nullability. MariaDB's, PostgreSQL's and
+SQLite's override it to refuse what their engine has no form of, and MariaDB's overrides
+`renderNullability()` too, to write nothing beside one. `render()` refuses a default or an
+auto-increment beside a generated column on every dialect, as every engine rejects both.
 
 **An index renders each part through one step**, which `IndexRenderer::renderCreate()` and the
 public `renderDefinition()`, the index inside its table, share: `renderKey()`, which reads an

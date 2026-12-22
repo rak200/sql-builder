@@ -160,6 +160,12 @@ enum Feature
     /** A column's definition changed in place, from `Table::modifyColumn()`. */
     case ModifyColumn;
 
+    /** A generated column computed when it is read, from `Column::generatedAs()` without `stored`. */
+    case VirtualGeneratedColumn;
+
+    /** A generated column's expression changed in place, from `Table::modifyColumn()`. */
+    case ModifyGeneratedColumn;
+
     /** A rename beside another operation of the same `Table::alter()`. */
     case RenameWithOtherChanges;
 
