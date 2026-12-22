@@ -25,6 +25,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ViewRenderer as DefaultViewRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\DeleteRenderer as DefaultDeleteRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer as DefaultInsertRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer as DefaultMergeRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer as DefaultSelectRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer as DefaultSetRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\BinaryExpressionRenderer;
@@ -39,6 +40,7 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\NextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SchemaRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SetRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\TableRenderer;
@@ -62,7 +64,8 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ViewRenderer;
  *   key, parentheses around a DEFAULT that is not a literal, and `DELETE FROM` for TRUNCATE (see
  *   {@see ColumnRenderer} and {@see TableRenderer}).
  * - **What SQLite has no form of** is refused: MERGE, sequences, schemas, `LATERAL`, `ROLLUP` and
- *   its kin, `ANY` and `ALL`, `ON DUPLICATE KEY UPDATE`, `DELETE … USING`, and most of ALTER TABLE.
+ *   its kin, `ANY` and `ALL`, `ON DUPLICATE KEY UPDATE`, `DELETE … USING`, row locks (see
+ *   {@see SelectRenderer}), and most of ALTER TABLE.
  *
  * Identifiers keep the default dialect's backticks. SQLite reads the standard double quotes too, but
  * it takes a double-quoted name that matches no column for a string, so a misspelled column would
@@ -94,7 +97,8 @@ class SqliteDialect extends DefaultDialect
             Feature::UpdateOrderByLimit, Feature::DeleteOrderByLimit, Feature::Merge, Feature::MergeReturning,
             Feature::LateralJoin, Feature::Rollup, Feature::Cube, Feature::GroupingSets, Feature::CaseInsensitiveRegexp, Feature::IndexInTable,
             Feature::ModifyColumn, Feature::RenameWithOtherChanges, Feature::NullsDistinct, Feature::Schemas,
-            Feature::Sequences, Feature::DropSequenceCascade => false,
+            Feature::Sequences, Feature::DropSequenceCascade, Feature::RowLocking, Feature::LockSkipLocked, Feature::LockOf,
+            Feature::LockWithGrouping, Feature::LockInSetOperation => false,
             default => parent::supportedSince($feature),
         };
     }
@@ -131,6 +135,11 @@ class SqliteDialect extends DefaultDialect
             $column->type === DataType::Json, $column->type === DataType::Uuid => 'TEXT',
             default => parent::columnType($column),
         };
+    }
+
+    protected function selectRenderer(): DefaultSelectRenderer
+    {
+        return $this->selectRenderer ??= new SelectRenderer($this);
     }
 
     protected function setRenderer(): DefaultSetRenderer

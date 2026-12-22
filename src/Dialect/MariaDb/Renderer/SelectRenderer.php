@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 
 use Rak200\SqlBuilder\Common\Enum\GroupingMode;
+use Rak200\SqlBuilder\Common\Enum\Lock\Strength;
+use Rak200\SqlBuilder\Common\Enum\Lock\WaitPolicy;
 use Rak200\SqlBuilder\Common\Expression\Grouping;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer as BaseSelectRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Select;
@@ -26,6 +29,31 @@ use Rak200\SqlBuilder\Dml\Select;
  */
 class SelectRenderer extends BaseSelectRenderer
 {
+    /**
+     * Render the locking clause, refusing one that names its tables, which MariaDB has no form of,
+     * and `SKIP LOCKED` before 10.6.
+     */
+    protected function renderLock(Select $component): string
+    {
+        $lock = $component->lock;
+
+        if ($lock !== null && $lock->tables !== []) {
+            throw new UnsupportedFeatureException('MariaDB does not support a lock that names its tables (FOR UPDATE OF); it locks the rows of every table the query reads.');
+        }
+
+        if ($lock?->wait === WaitPolicy::SkipLocked && !$this->dialect->supports(Feature::LockSkipLocked)) {
+            throw UnsupportedFeatureException::forVersion($this->dialect, Feature::LockSkipLocked, 'MariaDB', 'SKIP LOCKED');
+        }
+
+        return parent::renderLock($component);
+    }
+
+    /** `LOCK IN SHARE MODE` for a share lock, the one form of it MariaDB parses, and `FOR UPDATE`. */
+    protected function renderLockStrength(Strength $strength): string
+    {
+        return $strength === Strength::Share ? 'LOCK IN SHARE MODE' : parent::renderLockStrength($strength);
+    }
+
     protected function renderGroupBy(Select $component): string
     {
         $items = $this->soleRollupItems($component);

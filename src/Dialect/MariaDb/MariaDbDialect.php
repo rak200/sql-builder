@@ -72,22 +72,24 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  * - **TRUNCATE TABLE** rejects PostgreSQL-only `RESTART IDENTITY` /
  *   `CONTINUE IDENTITY` and `CASCADE` / `RESTRICT`.
  * - **What arrived in a version**: `RETURNING` on DELETE renders from 10.0.5,
- *   on INSERT from 10.5 and on UPDATE from 13.0, and an alias on DELETE from
- *   11.6 (see {@see supportedSince()}). Without a version, none of them does;
- *   {@see MariaDb105Dialect} renders for 10.5.
+ *   on INSERT from 10.5 and on UPDATE from 13.0, an alias on DELETE from
+ *   11.6, and `SKIP LOCKED` from 10.6 (see {@see supportedSince()}). Without
+ *   a version, none of them does; {@see MariaDb105Dialect} renders for 10.5.
  * - **Feature gates**: PostgreSQL-only multi-table forms (`UPDATE ... FROM`,
  *   `DELETE ... USING`) are rejected in every version.
  * - **What MariaDB has no form of**: `LATERAL` joins, `CUBE`,
- *   `GROUPING SETS` and temporary views are rejected (see
- *   {@see JoinRenderer}, {@see GroupingExpressionRenderer} and
+ *   `GROUPING SETS`, a lock that names its tables (`OF`) and temporary
+ *   views are rejected (see {@see JoinRenderer},
+ *   {@see GroupingExpressionRenderer}, {@see SelectRenderer} and
  *   {@see ViewRenderer}).
  * - **What it runs as something else**: a `FULL` join, which it runs as an
  *   inner join, and `SET DEFAULT` on a foreign key, which it runs as
  *   `RESTRICT`, are rejected (see {@see JoinRenderer} and
  *   {@see ForeignKeyRenderer}).
  * - **What it spells differently**: a GROUP BY that is one `ROLLUP` renders as
- *   `WITH ROLLUP` (see {@see SelectRenderer}), and `NULLS FIRST` /
- *   `NULLS LAST` are emulated with `expr IS NULL` (see {@see OrderRenderer}).
+ *   `WITH ROLLUP`, and a share lock as `LOCK IN SHARE MODE` (see
+ *   {@see SelectRenderer}); `NULLS FIRST` / `NULLS LAST` are emulated with
+ *   `expr IS NULL` (see {@see OrderRenderer}).
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -109,7 +111,8 @@ class MariaDbDialect extends DefaultDialect
             Feature::InsertReturning => '10.5',
             Feature::DeleteAlias => '11.6',
             Feature::UpdateReturning => '13.0',
-            Feature::OnConflictConstraint, Feature::OnConflictWhere, Feature::UpdateFrom, Feature::DeleteUsing,
+            Feature::LockSkipLocked => '10.6',
+            Feature::LockOf, Feature::OnConflictConstraint, Feature::OnConflictWhere, Feature::UpdateFrom, Feature::DeleteUsing,
             Feature::Merge, Feature::MergeReturning, Feature::LateralJoin, Feature::FullJoin, Feature::Cube,
             Feature::GroupingSets, Feature::ForeignKeySetDefault, Feature::NullsDistinct, Feature::TemporaryView,
             Feature::Schemas, Feature::DropSequenceCascade => false,

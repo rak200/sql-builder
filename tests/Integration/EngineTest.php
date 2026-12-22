@@ -707,20 +707,6 @@ final class EngineTest extends TestCase
     }
 
     /**
-     * Each engine with PDO preparing on the server, then emulating the prepare.
-     *
-     * @return iterable<string, array{'mariadb'|'postgres', bool}>
-     */
-    public static function engines(): iterable
-    {
-        foreach (['mariadb' => 'MariaDB', 'postgres' => 'PostgreSQL'] as $engine => $name) {
-            yield "{$name}, native prepares" => [$engine, false];
-
-            yield "{$name}, emulated prepares" => [$engine, true];
-        }
-    }
-
-    /**
      * A literal question mark reaches PostgreSQL as its jsonb operator, written `??` for PDO, which
      * would read a lone one as a placeholder, and a dollar quote keeps its `?` as text (#76).
      *
@@ -746,6 +732,145 @@ final class EngineTest extends TestCase
         yield 'PostgreSQL, native prepares' => ['postgres', false];
 
         yield 'PostgreSQL, emulated prepares' => ['postgres', true];
+    }
+
+    /**
+     * A lock holds the rows it reads against another session until the transaction ends (#69):
+     * `SKIP LOCKED` leaves them out, `NOWAIT` fails before the lock timeout rather than at it, and a
+     * share lock lets another share lock in and keeps an update lock out.
+     *
+     * The rows are in a table of their own, which both sessions see, as a temporary table is one
+     * session's. The other session waits ten seconds for a lock, so a `NOWAIT` that went missing
+     * would fail at the timeout, well after the five seconds the case allows it.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testALockHoldsRowsAgainstAnotherSession(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $other = new PDO((string) self::environment($engine === 'mariadb' ? 'TEST_MARIADB_DSN' : 'TEST_POSTGRES_DSN'), self::environment('TEST_DATABASE_USER'), self::environment('TEST_DATABASE_PASSWORD'), [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_EMULATE_PREPARES => $emulate,
+        ]);
+        $other->exec($engine === 'mariadb' ? 'SET SESSION innodb_lock_wait_timeout = 10' : "SET lock_timeout = '10s'");
+        $otherDialect = Dialect::fromPdo($other);
+        $jobs = static fn (): Select => Select::create()->select('id')->from('sqlb_jobs')->orderBy('id');
+        $read = static function (PDO $pdo, PreparedStatement $prepared): array {
+            $statement = $pdo->prepare($prepared->sql);
+            $prepared->bindTo($statement)->execute();
+
+            return $statement->fetchAll(PDO::FETCH_COLUMN);
+        };
+        $refusedAtOnce = function (Select $query) use ($other, $otherDialect, $read): void {
+            $start = hrtime(true);
+
+            try {
+                $read($other, $query->prepare($otherDialect));
+                $this->fail('The other session took a row this one holds.');
+            } catch (PDOException) {
+                $this->assertLessThan(5.0, (hrtime(true) - $start) / 1e9, 'NOWAIT failed at the lock timeout, not at once.');
+            }
+        };
+
+        $this->pdo->exec('DROP TABLE IF EXISTS sqlb_jobs');
+        $this->pdo->exec('CREATE TABLE sqlb_jobs (id INT PRIMARY KEY)');
+
+        try {
+            $this->pdo->exec('INSERT INTO sqlb_jobs (id) VALUES (1), (2), (3)');
+
+            $this->pdo->beginTransaction();
+            $this->assertSame([1], $read($this->pdo, $jobs()->where(Expr::eq('id', 1))->forUpdate()->prepare($this->dialect)));
+            $other->beginTransaction();
+
+            if ($otherDialect->supports(Feature::LockSkipLocked)) {
+                $this->assertSame([2, 3], $read($other, $jobs()->limit(10)->forUpdate()->skipLocked()->prepare($otherDialect)));
+                $this->assertSame([2, 3], $read($other, $jobs()->limit(10)->forShare()->skipLocked()->prepare($otherDialect)));
+            }
+
+            $refusedAtOnce($jobs()->where(Expr::eq('id', 1))->forShare()->noWait());
+            $other->rollBack();
+            $this->pdo->rollBack();
+
+            $this->pdo->beginTransaction();
+            $this->assertSame([1], $read($this->pdo, $jobs()->where(Expr::eq('id', 1))->forShare()->prepare($this->dialect)));
+            $other->beginTransaction();
+            $this->assertSame([1], $read($other, $jobs()->where(Expr::eq('id', 1))->forShare()->noWait()->prepare($otherDialect)));
+            $refusedAtOnce($jobs()->where(Expr::eq('id', 1))->forUpdate()->noWait());
+            $other->rollBack();
+            $this->pdo->rollBack();
+        } finally {
+            if ($other->inTransaction()) {
+                $other->rollBack();
+            }
+
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            $this->pdo->exec('DROP TABLE IF EXISTS sqlb_jobs');
+        }
+    }
+
+    /**
+     * What each dialect refuses about a lock, its server rejects, and what each writes in its place,
+     * its server runs (#69).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testALockRunsAsTheDialectWritesIt(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $users = static fn (): Select => Select::create()->select('id')->from('users')->orderBy('id');
+
+        if ($engine === 'mariadb') {
+            $rejected = ['SELECT id FROM users FOR SHARE', 'SELECT id FROM users FOR UPDATE OF users', 'SELECT id FROM users FOR UPDATE LIMIT 1'];
+            $run = [
+                $users()->limit(3)->offset(0)->forShare()->noWait(),
+                Select::create()->select('email')->from('users')->groupBy('email')->having(Expr::gt(Expr::count(), 0))->forUpdate(),
+                Set::create($users()->forUpdate())->union(Select::create()->select('id')->from('users')),
+            ];
+        } else {
+            $rejected = [
+                'SELECT email FROM users GROUP BY email FOR UPDATE',
+                'SELECT email FROM users GROUP BY email HAVING COUNT(*) > 0 FOR UPDATE',
+                'SELECT DISTINCT email FROM users FOR SHARE',
+                '(SELECT id FROM users FOR UPDATE) UNION (SELECT id FROM users)',
+            ];
+            $run = [
+                Select::create()->select('u.id')->from('users', 'u')->limit(3)->forShare('u')->noWait(),
+                Select::create()->select('d.email', Expr::count())->from(Select::create()->select('email')->from('users')->forUpdate(), 'd')->groupBy('d.email'),
+                Set::create(Select::create()->select('d.id')->from($users()->forUpdate(), 'd'))->union(Select::create()->select('id')->from('users')),
+            ];
+        }
+
+        foreach ($run as $query) {
+            $this->assertCount(3, $this->rows($query->prepare($this->dialect)), $query->toSql($this->dialect));
+        }
+
+        foreach ($rejected as $sql) {
+            try {
+                $this->execute($sql);
+                $this->fail("The server ran {$sql}.");
+            } catch (PDOException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    /**
+     * Each engine with PDO preparing on the server, then emulating the prepare.
+     *
+     * @return iterable<string, array{'mariadb'|'postgres', bool}>
+     */
+    public static function engines(): iterable
+    {
+        foreach (['mariadb' => 'MariaDB', 'postgres' => 'PostgreSQL'] as $engine => $name) {
+            yield "{$name}, native prepares" => [$engine, false];
+
+            yield "{$name}, emulated prepares" => [$engine, true];
+        }
     }
 
     /**
@@ -802,6 +927,7 @@ final class EngineTest extends TestCase
             ['mariadb', Feature::UpdateReturning, static fn (Dialect $d): string => Update::create()->table('users')->set('email', 'eve@example.test')->where(Expr::eq('id', 1))->returning('id')->toSql($d)],
             ['mariadb', Feature::DeleteReturning, static fn (Dialect $d): string => Delete::create()->from('users')->where(Expr::eq('id', 3))->returning('id')->toSql($d)],
             ['mariadb', Feature::DeleteAlias, static fn (Dialect $d): string => Delete::create()->from('users', 'u')->where(Expr::eq('u.id', 3))->toSql($d)],
+            ['mariadb', Feature::LockSkipLocked, static fn (Dialect $d): string => Select::create()->select('id')->from('users')->forUpdate()->skipLocked()->toSql($d)],
             ['postgres', Feature::Merge, static fn (Dialect $d): string => $merge()->toSql($d)],
             ['postgres', Feature::MergeReturning, static fn (Dialect $d): string => $merge()->returning('t.id')->toSql($d)],
             ['postgres', Feature::NullsDistinct, static fn (Dialect $d): string => Table::alter('users')->constraint(UniqueKey::create('users_email_uq')->columns(['email'])->nullsNotDistinct())->toSql($d)],

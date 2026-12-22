@@ -9,6 +9,8 @@ use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Enum\Lock\Strength as LockStrength;
+use Rak200\SqlBuilder\Common\Enum\Lock\WaitPolicy as LockWaitPolicy;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
@@ -19,6 +21,7 @@ use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer;
+use Rak200\SqlBuilder\Dml\Lock;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 
@@ -27,6 +30,7 @@ use Rak200\SqlBuilder\Dml\Set;
  */
 #[CoversClass(Select::class)]
 #[CoversClass(SelectRenderer::class)]
+#[CoversClass(Lock::class)]
 final class SelectTest extends TestCase
 {
     public function testEmptySelectRendersSelectStar(): void
@@ -536,6 +540,89 @@ final class SelectTest extends TestCase
             'SELECT * FROM `t` GROUP BY `g` HAVING (((`n` > 1) AND (`m` > 2)) OR (`n` < 0))',
             $select->having(Expression::gt('n', 1))->having(Expression::gt('m', 2))->orHaving(Expression::lt('n', 0))->toSql(new DefaultDialect()),
         );
+    }
+
+    /** The lock goes after LIMIT and OFFSET, the one place MariaDB takes it (#69). */
+    public function testForUpdateLocksAfterLimitAndOffset(): void
+    {
+        $query = Select::create()->select('id')->from('jobs')->where(Expr::isNull('taken_at'))->orderBy('id')->limit(10)->offset(20)->forUpdate();
+
+        $this->assertSame('SELECT `id` FROM `jobs` WHERE (`taken_at` IS NULL) ORDER BY `id` ASC LIMIT 10 OFFSET 20 FOR UPDATE', $query->toSql(new DefaultDialect()));
+        $this->assertSame(LockStrength::Update, $query->lock?->strength);
+    }
+
+    public function testForShareTakesAShareLock(): void
+    {
+        $query = Select::create()->from('jobs')->forShare();
+
+        $this->assertSame('SELECT * FROM `jobs` FOR SHARE', $query->toSql(new DefaultDialect()));
+        $this->assertSame(LockStrength::Share, $query->lock?->strength);
+    }
+
+    public function testALockNamesItsTablesAfterOf(): void
+    {
+        $query = Select::create()->select('j.id')->from('jobs', 'j')->join('users', 'u', Expr::eq('u.id', Expr::ref('j.user_id')))->forUpdate('j', 'u');
+
+        $this->assertSame('SELECT `j`.`id` FROM `jobs` AS `j` INNER JOIN `users` AS `u` ON (`u`.`id` = `j`.`user_id`) FOR UPDATE OF `j`, `u`', $query->toSql(new DefaultDialect()));
+        $this->assertSame(['j', 'u'], $query->lock?->tables);
+        $this->assertSame('SELECT * FROM `jobs` FOR SHARE OF `jobs` NOWAIT', Select::create()->from('jobs')->forShare('jobs')->noWait()->toSql(new DefaultDialect()));
+    }
+
+    public function testNoWaitAndSkipLockedEachReplaceTheOther(): void
+    {
+        $query = Select::create()->from('jobs')->forUpdate()->noWait();
+
+        $this->assertSame('SELECT * FROM `jobs` FOR UPDATE NOWAIT', $query->toSql(new DefaultDialect()));
+        $this->assertSame('SELECT * FROM `jobs` FOR UPDATE SKIP LOCKED', $query->skipLocked()->toSql(new DefaultDialect()));
+        $this->assertSame('SELECT * FROM `jobs` FOR UPDATE NOWAIT', $query->noWait()->toSql(new DefaultDialect()));
+    }
+
+    /** A lock replaces the one before it whole: its tables, and what it does about a held row. */
+    public function testEachLockReplacesTheOneBefore(): void
+    {
+        $query = Select::create()->from('jobs', 'j')->forUpdate('j')->skipLocked()->forShare();
+
+        $this->assertSame('SELECT * FROM `jobs` AS `j` FOR SHARE', $query->toSql(new DefaultDialect()));
+        $lock = $query->lock;
+        $this->assertNotNull($lock);
+        $this->assertSame([], $lock->tables);
+        $this->assertSame(LockWaitPolicy::Block, $lock->wait);
+    }
+
+    public function testResetLockDropsTheLock(): void
+    {
+        $query = Select::create()->from('jobs')->forUpdate()->skipLocked()->resetLock();
+
+        $this->assertNull($query->lock);
+        $this->assertSame('SELECT * FROM `jobs`', $query->toSql(new DefaultDialect()));
+    }
+
+    /** @param callable(Select): Select $wait */
+    #[DataProvider('waitsWithoutALock')]
+    public function testAWaitPolicyNeedsALock(callable $wait, string $method): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage("{$method} says what the lock does about a row another transaction holds, and the query takes no lock: call forUpdate() or forShare() first.");
+
+        $wait(Select::create()->from('jobs'));
+    }
+
+    /** @return iterable<string, array{callable(Select): Select, string}> */
+    public static function waitsWithoutALock(): iterable
+    {
+        yield 'noWait() on a query with no lock' => [static fn (Select $query): Select => $query->noWait(), 'noWait()'];
+
+        yield 'skipLocked() on a query with no lock' => [static fn (Select $query): Select => $query->skipLocked(), 'skipLocked()'];
+
+        yield 'skipLocked() after resetLock()' => [static fn (Select $query): Select => $query->forUpdate()->resetLock()->skipLocked(), 'skipLocked()'];
+    }
+
+    public function testALockRefusesATableWithASchema(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A lock names each table as the FROM clause does, by its alias where it has one and without a schema, and "public.jobs" is not such a name.');
+
+        Select::create()->from('public.jobs')->forShare('public.jobs');
     }
 
     /** A SELECT with a clause of every kind a reset drops. */

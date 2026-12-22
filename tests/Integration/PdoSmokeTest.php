@@ -24,6 +24,7 @@ use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Delete;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
@@ -420,6 +421,25 @@ final class PdoSmokeTest extends TestCase
         ;
 
         $this->assertSame(['e', 'n'], $this->column($query));
+    }
+
+    /**
+     * SQLite has no row locks: the dialect refuses one, and SQLite rejects `FOR UPDATE` as a syntax
+     * error (#69).
+     */
+    public function testSqliteLocksNoRows(): void
+    {
+        $this->pdo->exec('CREATE TABLE `jobs` (`id` INTEGER PRIMARY KEY)');
+
+        try {
+            Select::create()->from('jobs')->forUpdate()->prepare($this->dialect);
+            $this->fail('The dialect rendered a lock.');
+        } catch (UnsupportedFeatureException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->expectException(PDOException::class);
+        $this->query('SELECT * FROM `jobs` FOR UPDATE');
     }
 
     /**

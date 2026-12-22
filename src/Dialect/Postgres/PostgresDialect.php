@@ -18,7 +18,9 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\LikeExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\NextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\RegexpExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SequenceRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SetRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UpdateRenderer;
@@ -38,6 +40,8 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ViewRenderer as DefaultViewRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\DeleteRenderer as DefaultDeleteRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer as DefaultInsertRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer as DefaultMergeRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer as DefaultSelectRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer as DefaultSetRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
@@ -55,6 +59,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   for 15.
  * - **An index** takes its table's schema, on the table for CREATE and on the index for DROP
  *   (see {@see IndexRenderer}).
+ * - **A lock** is refused on a query with GROUP BY, HAVING or DISTINCT, and on an operand of a set
+ *   operation, as PostgreSQL rejects both (see {@see SelectRenderer} and {@see SetRenderer}).
  *
  * Placeholders are the default binder's `?`, which `pdo_pgsql` rewrites into
  * PostgreSQL's own `$1`, `$2`, … before preparing on the server.
@@ -80,7 +86,7 @@ class PostgresDialect extends DefaultDialect
             Feature::MergeReturning => '17',
             Feature::OnDuplicateKeyUpdate, Feature::OnConflictUpdateWithoutTarget, Feature::UpdateOrderByLimit,
             Feature::DeleteOrderByLimit, Feature::IndexInTable, Feature::RenameWithOtherChanges,
-            Feature::ViewIfNotExists => false,
+            Feature::ViewIfNotExists, Feature::LockWithGrouping, Feature::LockInSetOperation => false,
             default => parent::supportedSince($feature),
         };
     }
@@ -189,6 +195,16 @@ class PostgresDialect extends DefaultDialect
     protected function mergeRenderer(): DefaultMergeRenderer
     {
         return $this->mergeRenderer ??= new MergeRenderer($this);
+    }
+
+    protected function selectRenderer(): DefaultSelectRenderer
+    {
+        return $this->selectRenderer ??= new SelectRenderer($this);
+    }
+
+    protected function setRenderer(): DefaultSetRenderer
+    {
+        return $this->setRenderer ??= new SetRenderer($this);
     }
 
     protected function updateRenderer(): DefaultUpdateRenderer

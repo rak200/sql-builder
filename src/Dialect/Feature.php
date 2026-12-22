@@ -71,6 +71,24 @@ enum Feature
     /** `GROUPING SETS` in a GROUP BY, from `Expr::groupingSets()`. */
     case GroupingSets;
 
+    /**
+     * A lock on the rows a SELECT reads, from `Select::forUpdate()` or `Select::forShare()`, and
+     * `NOWAIT` on it, which every engine with row locks has.
+     */
+    case RowLocking;
+
+    /** `SKIP LOCKED` on a lock, from `Select::skipLocked()`. */
+    case LockSkipLocked;
+
+    /** A lock on the rows of the tables named, `OF`: `Select::forUpdate()` or `forShare()` given tables. */
+    case LockOf;
+
+    /** A lock on a SELECT with GROUP BY, HAVING or DISTINCT, whose rows are not rows of a table. */
+    case LockWithGrouping;
+
+    /** A locked SELECT as an operand of UNION, INTERSECT or EXCEPT. */
+    case LockInSetOperation;
+
     /** A regular-expression match that ignores case, from `Expr::regexp()` with `caseInsensitive`. */
     case CaseInsensitiveRegexp;
 

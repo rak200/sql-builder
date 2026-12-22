@@ -9,6 +9,7 @@ use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Enum\Sort\Nulls;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
@@ -28,6 +29,7 @@ use Rak200\SqlBuilder\Dml\Set;
 - [ORDER BY](#order-by)
 - [LIMIT and OFFSET](#limit-and-offset)
 - [Pagination](#pagination)
+- [Locking rows](#locking-rows)
 - [Common Table Expressions (WITH)](#common-table-expressions-with)
 - [Window functions (OVER)](#window-functions-over)
 - [Subqueries](#subqueries)
@@ -286,7 +288,7 @@ $posts->toExists();
 
 `page()` sets the LIMIT and the OFFSET of a page counted from 1. It refuses a page or a page size below 1, and a page that would start past the largest offset an integer holds, with `InvalidArgumentException`.
 
-`toCount()` and `toExists()` each return a new `Select`, over a copy of the query without its ORDER BY, LIMIT and OFFSET: the rows every page together holds. Later changes to the query leave them alone.
+`toCount()` and `toExists()` each return a new `Select`, over a copy of the query without its ORDER BY, LIMIT, OFFSET and [lock](#locking-rows): the rows every page together holds. Later changes to the query leave them alone.
 
 - **The count reads the query as a derived table**, so a `GROUP BY` counts its groups and a `DISTINCT` its distinct rows.
 - **A query that selects `*` is counted over `SELECT 1`**, unless it is DISTINCT. MariaDB refuses a derived table with two columns of one name, which `*` over a join gives. It refuses one that selects two columns of one name by hand too, so give one of them an alias.
@@ -328,6 +330,87 @@ It refuses the following with `InvalidArgumentException`:
 - an ORDER BY term that sorts on an expression or places NULLs.
 
 A query with no ORDER BY throws `LogicException`. So a cursor decoded from a request can name no column the ORDER BY does not sort on, and its values bind.
+
+[↑ Back to top](#)
+
+## Locking rows
+
+**`forUpdate()` locks each row the query reads until the transaction ends**, so that no other
+transaction updates, deletes or locks it. **`forShare()` takes a lock other readers share**: they
+read and share-lock the rows, and none updates or deletes them. Outside a transaction, a lock ends
+with its statement.
+
+A queue of jobs, which several workers read at once, each taking rows no other has taken:
+
+```php
+$claim = Select::create()
+    ->select('id')
+    ->from('jobs')
+    ->where(Expr::isNull('taken_at'))
+    ->orderBy('id')
+    ->limit(10)
+    ->forUpdate()
+    ->skipLocked();
+// SELECT `id` FROM `jobs` WHERE (`taken_at` IS NULL) ORDER BY `id` ASC LIMIT 10 FOR UPDATE SKIP LOCKED
+// MariaDB: UnsupportedFeatureException: MariaDB supports SKIP LOCKED from 10.6, and this dialect has no version; give it the server's, or build it with Dialect::fromPdo().
+$claim->toSql(new MariaDbDialect('10.6'));
+// SELECT `id` FROM `jobs` WHERE (`taken_at` IS NULL) ORDER BY `id` ASC LIMIT 10 FOR UPDATE SKIP LOCKED
+```
+
+- **`skipLocked()` leaves out each row another transaction holds**, rather than wait for it to end:
+  `SKIP LOCKED`, which MariaDB has from 10.6. **`noWait()` fails at once instead**: `NOWAIT`, with
+  the engine's lock error, SQLSTATE `55P03` on PostgreSQL and error 1205 on MariaDB. Each replaces
+  the other, and both refuse a query that takes no lock, with `LogicException`.
+- **Each `forUpdate()` or `forShare()` replaces the lock before it**, its tables and its
+  `noWait()` or `skipLocked()` included, and `resetLock()` drops it.
+- **The lock goes after LIMIT and OFFSET**, the one place MariaDB takes it, and a place PostgreSQL
+  takes it too.
+
+**Naming tables locks only their rows**: `FOR UPDATE OF`, which only PostgreSQL has. Each is named
+as the FROM clause names it, by its alias where it has one; a name that is empty or carries a schema
+is refused with `InvalidArgumentException`, as PostgreSQL rejects a qualified one. A lock on the
+nullable side of an outer join is one PostgreSQL rejects, so name the other side:
+
+```php
+Select::create()
+    ->select('j.id')
+    ->from('jobs', 'j')
+    ->leftJoin('users', 'u', Expr::eq('u.id', Expr::ref('j.user_id')))
+    ->forUpdate('j');
+// PostgreSQL: SELECT "j"."id" FROM "jobs" AS "j" LEFT JOIN "users" AS "u" ON ("u"."id" = "j"."user_id") FOR UPDATE OF "j"
+```
+
+**PostgreSQL locks no row of a result whose rows stand for groups of rows.** Its dialect refuses a
+lock on a query with GROUP BY, HAVING or DISTINCT, and on an operand of a UNION, INTERSECT or
+EXCEPT. A derived table that takes the lock is the form PostgreSQL runs, grouped or combined in the
+outer query:
+
+```php
+Select::create()->select('status')->from('jobs')->groupBy('status')->forUpdate();
+// PostgreSQL: UnsupportedFeatureException: PostgreSQL does not support a lock on a query with GROUP BY, whose rows are not rows of a table; lock the rows in a derived table, and apply the GROUP BY in the outer query.
+Select::create()
+    ->select('d.status', Expr::count())
+    ->from(Select::create()->select('status')->from('jobs')->forUpdate(), 'd')
+    ->groupBy('d.status');
+// PostgreSQL: SELECT "d"."status", COUNT(*) AS "COUNT" FROM (SELECT "status" FROM "jobs" FOR UPDATE) AS "d" GROUP BY "d"."status"
+```
+
+The refusal reads the query's own clauses. PostgreSQL also rejects a lock beside an aggregate or a
+window function, on the nullable side of an outer join, and over a derived table that groups or is a
+set operation, and its error names each: a function's name does not say whether it aggregates, so
+no dialect can see all of them. MariaDB runs a lock in every one of these places.
+
+**MariaDB writes a share lock `LOCK IN SHARE MODE`**, as it parses no `FOR SHARE`, and has no
+`OF`. **SQLite has no row locks**, and its dialect refuses every lock: a transaction that writes
+locks the whole database, and one begun with `BEGIN IMMEDIATE` takes that lock before its first
+read. The [feature table](dialects.md#vendor-specific-feature-gates) gives each answer.
+
+The clause is the query's `$lock`, a `Rak200\SqlBuilder\Dml\Lock`, or null: its `strength`, a
+`Strength` from `Rak200\SqlBuilder\Common\Enum\Lock`, `Update` or `Share`; its `tables`; and its
+`wait`, a `WaitPolicy`, `Block`, `NoWait` or `SkipLocked`. A `Lock` does not change:
+`$lock->waiting(WaitPolicy::NoWait)` returns a copy with another policy, which is what `noWait()`
+and `skipLocked()` give the query. `toCount()` and `toExists()` leave the lock out, as neither
+result is a row to update.
 
 [↑ Back to top](#)
 
@@ -452,7 +535,8 @@ Select::create()->from('users')->where(Expr::and(...$filters));
 ## Resetting clauses
 
 Each clause a method fills has a reset that empties it again: `resetSelect()`, `resetWhere()`,
-`resetGroupBy()`, `resetHaving()`, `resetOrderBy()`, `resetLimit()` and `resetOffset()`. With
+`resetGroupBy()`, `resetHaving()`, `resetOrderBy()`, `resetLimit()`, `resetOffset()` and
+`resetLock()`. With
 `clone`, one definition gives a page of rows and another projection of all of them:
 
 ```php

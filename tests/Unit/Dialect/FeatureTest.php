@@ -33,6 +33,7 @@ use Rak200\SqlBuilder\Dml\Delete;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Merge;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Set;
 use Rak200\SqlBuilder\Dml\Update;
 
 /**
@@ -129,6 +130,28 @@ final class FeatureTest extends TestCase
             Feature::Rollup => [static fn (Dialect $d): string => $grouped(Expr::rollup('a'))->toSql($d)],
             Feature::Cube => [static fn (Dialect $d): string => $grouped(Expr::cube('a'))->toSql($d)],
             Feature::GroupingSets => [static fn (Dialect $d): string => $grouped(Expr::groupingSets(['a'], []))->toSql($d)],
+            Feature::RowLocking => [
+                static fn (Dialect $d): string => $query()->forUpdate()->toSql($d),
+                static fn (Dialect $d): string => $query()->forShare()->toSql($d),
+                static fn (Dialect $d): string => $query()->forUpdate()->noWait()->toSql($d),
+            ],
+            Feature::LockSkipLocked => [
+                static fn (Dialect $d): string => $query()->forUpdate()->skipLocked()->toSql($d),
+                static fn (Dialect $d): string => $query()->forShare()->skipLocked()->toSql($d),
+            ],
+            Feature::LockOf => [
+                static fn (Dialect $d): string => $query()->forUpdate('t')->toSql($d),
+                static fn (Dialect $d): string => $query()->forShare('t')->noWait()->toSql($d),
+            ],
+            Feature::LockWithGrouping => [
+                static fn (Dialect $d): string => $query()->groupBy('a')->forUpdate()->toSql($d),
+                static fn (Dialect $d): string => $query()->having(Expr::gt(Expr::count(), 1))->forUpdate()->toSql($d),
+                static fn (Dialect $d): string => $query()->distinct()->forShare()->toSql($d),
+            ],
+            Feature::LockInSetOperation => [
+                static fn (Dialect $d): string => Set::create($query()->forUpdate())->union($query())->toSql($d),
+                static fn (Dialect $d): string => Set::create($query())->except($query()->forShare())->toSql($d),
+            ],
             Feature::CaseInsensitiveRegexp => [static fn (Dialect $d): string => $query()->where(Expr::regexp('a', '^b', caseInsensitive: true))->toSql($d)],
             Feature::IndexInTable => [
                 static fn (Dialect $d): string => Table::create('t')->column($column('a'))->index(Index::create('t_a')->columns(['a']))->toSql($d),

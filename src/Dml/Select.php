@@ -9,6 +9,8 @@ use LogicException;
 use Rak200\Collections\Vector;
 use Rak200\SqlBuilder\Common\Composable;
 use Rak200\SqlBuilder\Common\Enum\JoinType;
+use Rak200\SqlBuilder\Common\Enum\Lock\Strength as LockStrength;
+use Rak200\SqlBuilder\Common\Enum\Lock\WaitPolicy;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
 use Rak200\SqlBuilder\Common\Expr as Expression;
@@ -106,6 +108,9 @@ final class Select implements ExpressionInterface
      * Row offset.
      */
     public private(set) ?int $offset = null;
+
+    /** The locking clause, from {@see forUpdate()} or {@see forShare()}; null while the rows are not locked. */
+    public private(set) ?Lock $lock = null;
 
     /** Start an empty SELECT; {@see create()} is the fluent way in. */
     public function __construct()
@@ -557,6 +562,70 @@ final class Select implements ExpressionInterface
     }
 
     /**
+     * Lock each row the query reads until the transaction ends, so that no other transaction
+     * updates, deletes or locks it: `FOR UPDATE`.
+     *
+     * The rows of every table the query reads, or of the tables named, each as the FROM clause names
+     * it: by its alias where it has one. Naming them is `FOR UPDATE OF`, which only PostgreSQL has.
+     * Each call replaces the locking clause, so {@see noWait()} or {@see skipLocked()} goes after it.
+     *
+     * @param string ...$tables the tables whose rows to lock; every table when none is given
+     *
+     * @throws InvalidArgumentException when a table is empty or carries a schema
+     */
+    public function forUpdate(string ...$tables): static
+    {
+        $this->lock = new Lock(LockStrength::Update, $tables);
+
+        return $this;
+    }
+
+    /**
+     * Lock each row the query reads until the transaction ends, so that other transactions read and
+     * share-lock it and none updates or deletes it: `FOR SHARE`, which MariaDB writes
+     * `LOCK IN SHARE MODE`.
+     *
+     * The tables are named, and the clause replaced, as {@see forUpdate()} does.
+     *
+     * @param string ...$tables the tables whose rows to lock; every table when none is given
+     *
+     * @throws InvalidArgumentException when a table is empty or carries a schema
+     */
+    public function forShare(string ...$tables): static
+    {
+        $this->lock = new Lock(LockStrength::Share, $tables);
+
+        return $this;
+    }
+
+    /**
+     * Fail at once on a row another transaction holds, rather than wait for it to end: `NOWAIT`. It
+     * replaces a {@see skipLocked()}.
+     *
+     * @throws LogicException when the query locks no row
+     */
+    public function noWait(): static
+    {
+        $this->lock = $this->locking('noWait()')->waiting(WaitPolicy::NoWait);
+
+        return $this;
+    }
+
+    /**
+     * Leave out each row another transaction holds, rather than wait for it to end: `SKIP LOCKED`,
+     * which lets several workers each take rows of a queue that no other has taken. MariaDB has it
+     * from 10.6. It replaces a {@see noWait()}.
+     *
+     * @throws LogicException when the query locks no row
+     */
+    public function skipLocked(): static
+    {
+        $this->lock = $this->locking('skipLocked()')->waiting(WaitPolicy::SkipLocked);
+
+        return $this;
+    }
+
+    /**
      * Drop the projections, so that {@see select()} starts the list again. With none, the statement
      * selects `*`.
      */
@@ -618,6 +687,14 @@ final class Select implements ExpressionInterface
         return $this;
     }
 
+    /** Drop the locking clause. */
+    public function resetLock(): static
+    {
+        $this->lock = null;
+
+        return $this;
+    }
+
     /**
      * Render this statement with a specific dialect.
      */
@@ -638,16 +715,22 @@ final class Select implements ExpressionInterface
         return $binder->prepared($dialect->withBinder($binder)->renderSelect($this), $dialect);
     }
 
+    /** The lock a wait policy applies to, which the query must already take. */
+    private function locking(string $method): Lock
+    {
+        return $this->lock ?? throw new LogicException("{$method} says what the lock does about a row another transaction holds, and the query takes no lock: call forUpdate() or forShare() first.");
+    }
+
     /**
-     * A copy of the statement without its `ORDER BY`, `LIMIT` and `OFFSET`, which {@see Pageable}
-     * reads.
+     * A copy of the statement without its `ORDER BY`, `LIMIT`, `OFFSET` and lock, which
+     * {@see Pageable} reads.
      *
      * A copy that selects `*` and is not `DISTINCT` selects `1` instead. It has the same rows, and
      * MariaDB refuses a derived table with two columns of one name, which `*` over a join gives.
      */
     private function unpaged(): self
     {
-        $copy = (clone $this)->resetOrderBy()->resetLimit()->resetOffset();
+        $copy = (clone $this)->resetOrderBy()->resetLimit()->resetOffset()->resetLock();
 
         return $copy->columns->isEmpty() && !$copy->distinct ? $copy->select(Expression::raw('1')) : $copy;
     }
