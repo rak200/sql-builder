@@ -311,7 +311,8 @@ Function arguments follow the standard normalisation: `ExpressionInterface` pass
 ## Portable functions
 
 **A function that each engine names or reads its own way has a factory of its own**, which every
-dialect writes in its engine's form. `Expr::func()` still writes any other function exactly as it is
+dialect writes in its engine's form, as are the reads of a JSON document, which
+[JSON documents](json.md) has. `Expr::func()` still writes any other function exactly as it is
 named. The arguments normalise as `func()`'s do, so a string is a column and text goes through
 `Expr::val()`:
 

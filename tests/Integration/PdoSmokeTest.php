@@ -1119,6 +1119,83 @@ final class PdoSmokeTest extends TestCase
     }
 
     /**
+     * A JSON document reads on SQLite as on PostgreSQL (#81): each value as text, a number as the
+     * document writes it, the string `"null"` as itself and a JSON `null` as NULL, a key whose value
+     * is a JSON `null` and one that is not there, the length of an array and of nothing else, and a
+     * scalar searched for with its type, which `json_each()` finds among an array's own elements only.
+     */
+    public function testAJsonDocumentReadsAsOnPostgres(): void
+    {
+        $this->pdo->exec('CREATE TABLE `sqlb_json` (`id` INTEGER PRIMARY KEY, `doc` TEXT)');
+        $insert = $this->pdo->prepare('INSERT INTO `sqlb_json` (`id`, `doc`) VALUES (?, ?)');
+        foreach ([
+            1 => '{"name": "Ann", "address": {"city": "Lisbon", "zip": null}, "tags": ["php", "sql"], "score": 1.50, "active": true}',
+            2 => '{"name": "null", "address": {"city": "Porto"}, "tags": [], "score": 2, "it\'s": "q", "a\\\b": "bs", "a/b": "s"}',
+            3 => '{"name": null, "tags": "php", "active": false}',
+            4 => '{"tags": [["php"]], "ids": [1, 2.5, "3"]}',
+            5 => null,
+        ] as $id => $document) {
+            $insert->execute([$id, $document]);
+        }
+        $doc = Expr::json('doc');
+        $each = fn (ExpressionInterface $value): array => array_map(
+            static fn (mixed $value): ?string => $value === null ? null : (is_scalar($value) ? (string) $value : get_debug_type($value)),
+            $this->column(Select::create()->select($value)->from('sqlb_json')->orderBy('id'))
+        );
+
+        $this->assertSame(['Ann', 'null', null, null, null], $each($doc->path('name')->text()));
+        $this->assertSame(['Lisbon', 'Porto', null, null, null], $each($doc->path('address', 'city')->text()));
+        $this->assertSame([null, null, null, '2.5', null], $each($doc->path('ids', 1)->text()));
+        $this->assertSame(['1.50', '2', null, null, null], $each($doc->path('score')->text()));
+        $this->assertSame(['true', null, 'false', null, null], $each($doc->path('active')->text()));
+        $this->assertSame([null, 'q', null, null, null], $each($doc->path("it's")->text()));
+        $this->assertSame([null, 'bs', null, null, null], $each($doc->path('a\b')->text()));
+        $this->assertSame([null, 's', null, null, null], $each($doc->path('a/b')->text()));
+        $this->assertSame(['{"city":"Lisbon","zip":null}', '{"city":"Porto"}', null, null, null], $each($doc->path('address')->text()));
+
+        $this->assertSame(['1', '0', '0', '0', '0'], $each($doc->path('address')->hasKey('zip')));
+        $this->assertSame(['1', '1', '1', '0', '0'], $each($doc->hasKey('name')));
+        $this->assertSame(['1', '0', '0', '0', '0'], $each($doc->path('tags')->hasKey(1)));
+        $this->assertSame(['2', '0', null, '1', null], $each(Expr::jsonLength($doc->path('tags'))));
+        $this->assertSame([null, null, null, '1', null], $each(Expr::jsonLength($doc->path('tags', 0))));
+        $this->assertSame([null, null, null, null, null], $each(Expr::jsonLength($doc)));
+
+        $this->assertSame(['1', '0', '1', '0', null], $each(Expr::jsonContains($doc->path('tags'), 'php')));
+        $this->assertSame([null, null, null, '1', null], $each(Expr::jsonContains($doc->path('ids'), 1)));
+        $this->assertSame([null, null, null, '1', null], $each(Expr::jsonContains($doc->path('ids'), 1.0)));
+        $this->assertSame([null, null, null, '1', null], $each(Expr::jsonContains($doc->path('ids'), 2.5)));
+        $this->assertSame([null, null, null, '0', null], $each(Expr::jsonContains($doc->path('ids'), 3)));
+        $this->assertSame([null, null, null, '1', null], $each(Expr::jsonContains($doc->path('ids'), '3')));
+        $this->assertSame(['1', null, '0', null, null], $each(Expr::jsonContains($doc->path('active'), true)));
+        $this->assertSame(['1', null, null, null, null], $each(Expr::jsonContains($doc->path('address', 'zip'), null)));
+        $this->assertSame(['0', '0', '0', '0', null], $each(Expr::jsonContains($doc, 'php')));
+    }
+
+    /**
+     * A document and a scalar bound as values run where the dialect writes the document more than
+     * once: each placeholder carries its own copy, and PDO binds them all as text, which the search
+     * casts back to a number. The type is compared beside the value, so neither a string that spells
+     * a number nor one that spells an element's JSON text is found as that element.
+     */
+    public function testABoundJsonDocumentRunsWhereverTheDialectWritesIt(): void
+    {
+        $prepared = Select::create()->select(
+            Expr::jsonLength(Expr::val('[1, 2, 3]')),
+            Expr::json(Expr::val('{"a": "b"}'))->path('a')->text(),
+            Expr::jsonContains(Expr::val('[1, 2]'), 2),
+            Expr::jsonContains(Expr::val('[1.5]'), 1.5),
+            Expr::jsonContains(Expr::val('["2"]'), 2),
+            Expr::jsonContains(Expr::val('[{"a":1}]'), '{"a":1}'),
+            Expr::jsonContains(Expr::val('[[1]]'), '[1]'),
+        )->prepare($this->dialect);
+
+        $statement = $this->pdo->prepare($prepared->sql);
+        $statement->execute($prepared->parameters);
+
+        $this->assertSame([3, 'b', 1, 1, 0, 0, 0], $statement->fetch(PDO::FETCH_NUM));
+    }
+
+    /**
      * The first column of every row a query returns.
      *
      * @return list<mixed>

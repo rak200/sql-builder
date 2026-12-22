@@ -8,19 +8,20 @@ For a package overview, see the [top-level README](../README.md).
 
 1. [Getting started](getting-started.md) — installation, first query, mental model
 2. [Expressions](expressions.md) — the `Expr` factory: columns, values, operators, value predicates, row values, searching text, raw SQL with values, functions, aggregates, portable functions (`concat()`, `cast()`, `random()`, `extract()`, `dateAdd()`, `stringAgg()`) and `filter()`, CASE WHEN, UUID, parameters, grouping extensions
-3. [DML — SELECT](select.md) — `Select` builder: projections, DISTINCT ON, FROM, JOIN family (incl. NATURAL, USING, LATERAL), WHERE / AND / OR, `whereEquals()`, GROUP BY with ROLLUP/CUBE/GROUPING SETS, HAVING and `orHaving()`, ORDER BY, LIMIT/OFFSET, CTEs, window functions, conditional building with `when()` / `unless()` / `tap()`, resetting clauses, pagination with `page()`, `toCount()`, `toExists()` and keyset `seekAfter()`, row locks with `forUpdate()`, `forShare()`, `noWait()` and `skipLocked()`
-4. [DML — INSERT](insert.md) — `Insert` builder: VALUES, rows from keyed records and `chunk()`, INSERT … SELECT, portable `onConflict()`, MariaDB `onDuplicateKeyUpdate()`, RETURNING
-5. [DML — UPDATE](update.md) — `Update` builder: SET and `setAll()`, multi-table UPDATE with `from()` on every dialect, WHERE, ORDER BY / LIMIT (MariaDB), RETURNING
-6. [DML — DELETE](delete.md) — `Delete` builder: multi-table DELETE with `using()` on every dialect, WHERE, ORDER BY / LIMIT (MariaDB), RETURNING
-7. [DML — MERGE](merge.md) — SQL:2003 `Merge` builder with WHEN MATCHED / NOT MATCHED branches
-8. [DML — Set operations](set-operations.md) — `Set` builder: UNION, EXCEPT and INTERSECT, each with or without ALL, and a set wherever a SELECT goes
-9. [DDL](ddl.md) — `Table`, `Column`, `View`, `Sequence`, `Index`, `Schema`, and constraints (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`); CREATE / ALTER / DROP / TRUNCATE
-10. [Dialects](dialects.md) — `Dialect` abstraction, `DefaultDialect`, MariaDB / PostgreSQL and their versions, `SqliteDialect`, `Dialect::fromPdo()`, `Dialect::fromDsn()`, vendor-specific feature gates and `Feature`, writing your own dialect
-11. [Renderers](renderers.md) — the extension API: the `Dialect` contract, every renderer and the accessor that wires it in, the MariaDB, PostgreSQL and SQLite overrides, writing a renderer
-12. [Prepared statements](prepared-statements.md) — `prepare(Dialect)`, `Expr::param()`, one `?` per value on every dialect, rebinding a key with `bind()`, and reading a statement with its values written in, `toDebugSql()`
-13. [PDO cookbook](pdo-cookbook.md) — running what the library renders: one dialect per connection, binding each value with its type, `RETURNING` or `lastInsertId()`, logging
-14. [Security](security.md) — the inputs written as SQL, what is quoted as a name and what is bound as a value, choosing a name from a list with `Expr::pick()`, and why inline values are for reading
-15. [Static analysis](static-analysis.md) — the inputs typed `literal-string`, the PHPStan rule for the value side of `Expr::binary()`, and enabling it
+3. [JSON documents](json.md) — `Expr::json()` read at a path with `path()`, as text with `text()`, tested for a key with `hasKey()`, searched for a scalar with `Expr::jsonContains()` and counted with `Expr::jsonLength()`; what each engine makes of a document, and its keys' escapes
+4. [DML — SELECT](select.md) — `Select` builder: projections, DISTINCT ON, FROM, JOIN family (incl. NATURAL, USING, LATERAL), WHERE / AND / OR, `whereEquals()`, GROUP BY with ROLLUP/CUBE/GROUPING SETS, HAVING and `orHaving()`, ORDER BY, LIMIT/OFFSET, CTEs, window functions, conditional building with `when()` / `unless()` / `tap()`, resetting clauses, pagination with `page()`, `toCount()`, `toExists()` and keyset `seekAfter()`, row locks with `forUpdate()`, `forShare()`, `noWait()` and `skipLocked()`
+5. [DML — INSERT](insert.md) — `Insert` builder: VALUES, rows from keyed records and `chunk()`, INSERT … SELECT, portable `onConflict()`, MariaDB `onDuplicateKeyUpdate()`, RETURNING
+6. [DML — UPDATE](update.md) — `Update` builder: SET and `setAll()`, multi-table UPDATE with `from()` on every dialect, WHERE, ORDER BY / LIMIT (MariaDB), RETURNING
+7. [DML — DELETE](delete.md) — `Delete` builder: multi-table DELETE with `using()` on every dialect, WHERE, ORDER BY / LIMIT (MariaDB), RETURNING
+8. [DML — MERGE](merge.md) — SQL:2003 `Merge` builder with WHEN MATCHED / NOT MATCHED branches
+9. [DML — Set operations](set-operations.md) — `Set` builder: UNION, EXCEPT and INTERSECT, each with or without ALL, and a set wherever a SELECT goes
+10. [DDL](ddl.md) — `Table`, `Column`, `View`, `Sequence`, `Index`, `Schema`, and constraints (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`); CREATE / ALTER / DROP / TRUNCATE
+11. [Dialects](dialects.md) — `Dialect` abstraction, `DefaultDialect`, MariaDB / PostgreSQL and their versions, `SqliteDialect`, `Dialect::fromPdo()`, `Dialect::fromDsn()`, vendor-specific feature gates and `Feature`, writing your own dialect
+12. [Renderers](renderers.md) — the extension API: the `Dialect` contract, every renderer and the accessor that wires it in, the MariaDB, PostgreSQL and SQLite overrides, writing a renderer
+13. [Prepared statements](prepared-statements.md) — `prepare(Dialect)`, `Expr::param()`, one `?` per value on every dialect, rebinding a key with `bind()`, and reading a statement with its values written in, `toDebugSql()`
+14. [PDO cookbook](pdo-cookbook.md) — running what the library renders: one dialect per connection, binding each value with its type, `RETURNING` or `lastInsertId()`, logging
+15. [Security](security.md) — the inputs written as SQL, what is quoted as a name and what is bound as a value, choosing a name from a list with `Expr::pick()`, and why inline values are for reading
+16. [Static analysis](static-analysis.md) — the inputs typed `literal-string`, the PHPStan rule for the value side of `Expr::binary()`, and enabling it
 
 [↑ Back to top](#)
 

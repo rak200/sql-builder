@@ -19,6 +19,11 @@ use Rak200\SqlBuilder\Common\Expression\Exists as ExistsExpression;
 use Rak200\SqlBuilder\Common\Expression\Extract as ExtractExpression;
 use Rak200\SqlBuilder\Common\Expression\Func as FunctionExpression;
 use Rak200\SqlBuilder\Common\Expression\Grouping as GroupingExpression;
+use Rak200\SqlBuilder\Common\Expression\Json as JsonExpression;
+use Rak200\SqlBuilder\Common\Expression\JsonContains as JsonContainsExpression;
+use Rak200\SqlBuilder\Common\Expression\JsonHasKey as JsonHasKeyExpression;
+use Rak200\SqlBuilder\Common\Expression\JsonLength as JsonLengthExpression;
+use Rak200\SqlBuilder\Common\Expression\JsonText as JsonTextExpression;
 use Rak200\SqlBuilder\Common\Expression\Like as LikeExpression;
 use Rak200\SqlBuilder\Common\Expression\NextValue as NextValueExpression;
 use Rak200\SqlBuilder\Common\Expression\Param as ParameterExpression;
@@ -521,6 +526,21 @@ abstract class Dialect
     /** Render the values of a group joined into one text. */
     abstract public function renderStringAggExpression(StringAggExpression $component): string;
 
+    /** Render the JSON at a path in a document. */
+    abstract public function renderJsonExpression(JsonExpression $component): string;
+
+    /** Render the value at a path in a JSON document, as text. */
+    abstract public function renderJsonTextExpression(JsonTextExpression $component): string;
+
+    /** Render whether a JSON document has a value at a path. */
+    abstract public function renderJsonHasKeyExpression(JsonHasKeyExpression $component): string;
+
+    /** Render whether a JSON document holds a scalar. */
+    abstract public function renderJsonContainsExpression(JsonContainsExpression $component): string;
+
+    /** Render the number of elements of a JSON array. */
+    abstract public function renderJsonLengthExpression(JsonLengthExpression $component): string;
+
     /** Render a LIKE match that may ignore case and name an escape character. */
     abstract public function renderLikeExpression(LikeExpression $component): string;
 
@@ -570,6 +590,11 @@ abstract class Dialect
             $expression instanceof ExtractExpression => $this->renderExtractExpression($expression),
             $expression instanceof DateAddExpression => $this->renderDateAddExpression($expression),
             $expression instanceof StringAggExpression => $this->renderStringAggExpression($expression),
+            $expression instanceof JsonExpression => $this->renderJsonExpression($expression),
+            $expression instanceof JsonTextExpression => $this->renderJsonTextExpression($expression),
+            $expression instanceof JsonHasKeyExpression => $this->renderJsonHasKeyExpression($expression),
+            $expression instanceof JsonContainsExpression => $this->renderJsonContainsExpression($expression),
+            $expression instanceof JsonLengthExpression => $this->renderJsonLengthExpression($expression),
             $expression instanceof WindowExpression => $this->renderWindowExpression($expression),
             $expression instanceof BinaryExpression => $this->renderBinaryExpression($expression),
             $expression instanceof LikeExpression => $this->renderLikeExpression($expression),

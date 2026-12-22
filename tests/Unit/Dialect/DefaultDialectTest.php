@@ -29,6 +29,11 @@ use Rak200\SqlBuilder\Common\Expression\Exists;
 use Rak200\SqlBuilder\Common\Expression\Extract;
 use Rak200\SqlBuilder\Common\Expression\Func;
 use Rak200\SqlBuilder\Common\Expression\Grouping;
+use Rak200\SqlBuilder\Common\Expression\Json;
+use Rak200\SqlBuilder\Common\Expression\JsonContains;
+use Rak200\SqlBuilder\Common\Expression\JsonHasKey;
+use Rak200\SqlBuilder\Common\Expression\JsonLength;
+use Rak200\SqlBuilder\Common\Expression\JsonText;
 use Rak200\SqlBuilder\Common\Expression\Like;
 use Rak200\SqlBuilder\Common\Expression\NextValue;
 use Rak200\SqlBuilder\Common\Expression\Param;
@@ -79,6 +84,11 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\ExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\FunctionExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JsonContainsExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JsonExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JsonHasKeyExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JsonLengthExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JsonTextExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\LikeExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer;
@@ -458,6 +468,33 @@ final class DefaultDialectTest extends TestCase
         $this->assertSame(['v', 'v', 'v', 'v', 1, 'v'], $binder->values());
     }
 
+    /** A JSON document renders through renderers of the clone's own too, and binds there. */
+    public function testACloneWithABinderReadsJsonThroughRenderersOfItsOwn(): void
+    {
+        $dialect = new DefaultDialect();
+        $document = static fn (): Json => new Json(new Value('v'), ['k']);
+        $reads = [$document(), $document()->text(), $document()->hasKey('l'), new JsonContains($document(), 'w'), new JsonLength($document())];
+        // The original builds and keeps its renderers first, bound to itself and to no binder.
+        foreach ($reads as $read) {
+            $dialect->renderExpression($read);
+        }
+
+        $binder = new Binder();
+        $clone = $dialect->withBinder($binder);
+
+        $this->assertSame(
+            [
+                "(CAST(? AS JSONB) -> 'k')",
+                "(CAST(? AS JSONB) ->> 'k')",
+                "((CAST(? AS JSONB) -> 'k' -> 'l') IS NOT NULL)",
+                "((CAST(? AS JSONB) -> 'k') @> CAST(? AS JSONB))",
+                "CASE WHEN jsonb_typeof((CAST(? AS JSONB) -> 'k')) = 'array' THEN jsonb_array_length((CAST(? AS JSONB) -> 'k')) END",
+            ],
+            array_map(static fn (ExpressionInterface $read): string => $clone->renderExpression($read), $reads)
+        );
+        $this->assertSame(['v', 'v', 'v', 'v', '"w"', 'v', 'v'], $binder->values());
+    }
+
     /** A LIKE and a regular expression render through renderers of the clone's own too, and bind there. */
     public function testACloneWithABinderMatchesThroughRenderersOfItsOwn(): void
     {
@@ -560,6 +597,11 @@ final class DefaultDialectTest extends TestCase
             'extractExpressionRenderer' => ['extractExpressionRenderer', ExtractExpressionRenderer::class],
             'dateAddExpressionRenderer' => ['dateAddExpressionRenderer', DateAddExpressionRenderer::class],
             'stringAggExpressionRenderer' => ['stringAggExpressionRenderer', StringAggExpressionRenderer::class],
+            'jsonExpressionRenderer' => ['jsonExpressionRenderer', JsonExpressionRenderer::class],
+            'jsonTextExpressionRenderer' => ['jsonTextExpressionRenderer', JsonTextExpressionRenderer::class],
+            'jsonHasKeyExpressionRenderer' => ['jsonHasKeyExpressionRenderer', JsonHasKeyExpressionRenderer::class],
+            'jsonContainsExpressionRenderer' => ['jsonContainsExpressionRenderer', JsonContainsExpressionRenderer::class],
+            'jsonLengthExpressionRenderer' => ['jsonLengthExpressionRenderer', JsonLengthExpressionRenderer::class],
             'likeExpressionRenderer' => ['likeExpressionRenderer', LikeExpressionRenderer::class],
             'regexpExpressionRenderer' => ['regexpExpressionRenderer', RegexpExpressionRenderer::class],
             'nextValueExpressionRenderer' => ['nextValueExpressionRenderer', NextValueExpressionRenderer::class],
@@ -599,6 +641,11 @@ final class DefaultDialectTest extends TestCase
             'extract' => [new Extract(DatePart::Second, 'a'), 'FLOOR(EXTRACT(SECOND FROM "a"))'],
             'date-add' => [new DateAdd('a', 2, DatePart::Day), '("a" + 2 * INTERVAL \'1\' DAY)'],
             'string-agg' => [new StringAgg('a', ','), 'STRING_AGG(CAST("a" AS TEXT), \',\')'],
+            'json' => [new Json('a', ['b']), '(CAST("a" AS JSONB) -> \'b\')'],
+            'json text' => [new JsonText(new Json('a', ['b'])), '(CAST("a" AS JSONB) ->> \'b\')'],
+            'json key' => [new JsonHasKey(new Json('a', ['b'])), '((CAST("a" AS JSONB) -> \'b\') IS NOT NULL)'],
+            'json contains' => [new JsonContains(new Json('a'), 1), '(CAST("a" AS JSONB) @> CAST(\'1\' AS JSONB))'],
+            'json length' => [new JsonLength(new Json('a')), 'CASE WHEN jsonb_typeof(CAST("a" AS JSONB)) = \'array\' THEN jsonb_array_length(CAST("a" AS JSONB)) END'],
             'like' => [new Like(new ColumnReference('a'), new Value('b%'), true), '("a" ILIKE \'b%\')'],
             'regexp' => [new Regexp(new ColumnReference('a'), new Value('^b'), true), '("a" ~* \'^b\')'],
             'binary' => [new BinaryExpression(new ColumnReference('a'), BinaryOperator::Eq, new Value(1)), '("a" = 1)'],

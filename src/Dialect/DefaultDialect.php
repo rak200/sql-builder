@@ -18,6 +18,11 @@ use Rak200\SqlBuilder\Common\Expression\Exists as ExistsExpression;
 use Rak200\SqlBuilder\Common\Expression\Extract as ExtractExpression;
 use Rak200\SqlBuilder\Common\Expression\Func as FunctionExpression;
 use Rak200\SqlBuilder\Common\Expression\Grouping as GroupingExpression;
+use Rak200\SqlBuilder\Common\Expression\Json as JsonExpression;
+use Rak200\SqlBuilder\Common\Expression\JsonContains as JsonContainsExpression;
+use Rak200\SqlBuilder\Common\Expression\JsonHasKey as JsonHasKeyExpression;
+use Rak200\SqlBuilder\Common\Expression\JsonLength as JsonLengthExpression;
+use Rak200\SqlBuilder\Common\Expression\JsonText as JsonTextExpression;
 use Rak200\SqlBuilder\Common\Expression\Like as LikeExpression;
 use Rak200\SqlBuilder\Common\Expression\NextValue as NextValueExpression;
 use Rak200\SqlBuilder\Common\Expression\Param as ParameterExpression;
@@ -63,6 +68,11 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\ExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\FunctionExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JsonContainsExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JsonExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JsonHasKeyExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JsonLengthExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JsonTextExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\LikeExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer;
@@ -152,6 +162,11 @@ class DefaultDialect extends Dialect
     protected ?DateAddExpressionRenderer $dateAddExpressionRenderer = null;
 
     protected ?StringAggExpressionRenderer $stringAggExpressionRenderer = null;
+    protected ?JsonExpressionRenderer $jsonExpressionRenderer = null;
+    protected ?JsonTextExpressionRenderer $jsonTextExpressionRenderer = null;
+    protected ?JsonHasKeyExpressionRenderer $jsonHasKeyExpressionRenderer = null;
+    protected ?JsonContainsExpressionRenderer $jsonContainsExpressionRenderer = null;
+    protected ?JsonLengthExpressionRenderer $jsonLengthExpressionRenderer = null;
     protected ?LikeExpressionRenderer $likeExpressionRenderer = null;
     protected ?RegexpExpressionRenderer $regexpExpressionRenderer = null;
     protected ?ExistsExpressionRenderer $existsExpressionRenderer = null;
@@ -479,6 +494,36 @@ class DefaultDialect extends Dialect
         return $this->stringAggExpressionRenderer()->render($component);
     }
 
+    /** Render the JSON at a path in a document through {@see jsonExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderJsonExpression(JsonExpression $component): string
+    {
+        return $this->jsonExpressionRenderer()->render($component);
+    }
+
+    /** Render the value at a path in a JSON document, as text, through {@see jsonTextExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderJsonTextExpression(JsonTextExpression $component): string
+    {
+        return $this->jsonTextExpressionRenderer()->render($component);
+    }
+
+    /** Render whether a JSON document has a value at a path through {@see jsonHasKeyExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderJsonHasKeyExpression(JsonHasKeyExpression $component): string
+    {
+        return $this->jsonHasKeyExpressionRenderer()->render($component);
+    }
+
+    /** Render whether a JSON document holds a scalar through {@see jsonContainsExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderJsonContainsExpression(JsonContainsExpression $component): string
+    {
+        return $this->jsonContainsExpressionRenderer()->render($component);
+    }
+
+    /** Render the number of elements of a JSON array through {@see jsonLengthExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderJsonLengthExpression(JsonLengthExpression $component): string
+    {
+        return $this->jsonLengthExpressionRenderer()->render($component);
+    }
+
     /** Render a LIKE match through {@see likeExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderLikeExpression(LikeExpression $component): string
     {
@@ -765,6 +810,31 @@ class DefaultDialect extends Dialect
         return $this->stringAggExpressionRenderer ??= new StringAggExpressionRenderer($this);
     }
 
+    protected function jsonExpressionRenderer(): JsonExpressionRenderer
+    {
+        return $this->jsonExpressionRenderer ??= new JsonExpressionRenderer($this);
+    }
+
+    protected function jsonTextExpressionRenderer(): JsonTextExpressionRenderer
+    {
+        return $this->jsonTextExpressionRenderer ??= new JsonTextExpressionRenderer($this);
+    }
+
+    protected function jsonHasKeyExpressionRenderer(): JsonHasKeyExpressionRenderer
+    {
+        return $this->jsonHasKeyExpressionRenderer ??= new JsonHasKeyExpressionRenderer($this);
+    }
+
+    protected function jsonContainsExpressionRenderer(): JsonContainsExpressionRenderer
+    {
+        return $this->jsonContainsExpressionRenderer ??= new JsonContainsExpressionRenderer($this);
+    }
+
+    protected function jsonLengthExpressionRenderer(): JsonLengthExpressionRenderer
+    {
+        return $this->jsonLengthExpressionRenderer ??= new JsonLengthExpressionRenderer($this);
+    }
+
     protected function likeExpressionRenderer(): LikeExpressionRenderer
     {
         return $this->likeExpressionRenderer ??= new LikeExpressionRenderer($this);
@@ -858,6 +928,11 @@ class DefaultDialect extends Dialect
         $this->extractExpressionRenderer = null;
         $this->dateAddExpressionRenderer = null;
         $this->stringAggExpressionRenderer = null;
+        $this->jsonExpressionRenderer = null;
+        $this->jsonTextExpressionRenderer = null;
+        $this->jsonHasKeyExpressionRenderer = null;
+        $this->jsonContainsExpressionRenderer = null;
+        $this->jsonLengthExpressionRenderer = null;
         $this->likeExpressionRenderer = null;
         $this->regexpExpressionRenderer = null;
         $this->subqueryExpressionRenderer = null;
