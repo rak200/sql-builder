@@ -65,6 +65,36 @@ final class SetTest extends TestCase
         $this->assertSame("({$a}) INTERSECT ({$b})", (string) Set::create($a)->intersect($b));
     }
 
+    public function testExceptAll(): void
+    {
+        $a = $this->selectFrom('a');
+        $b = $this->selectFrom('b');
+
+        $this->assertSame("({$a}) EXCEPT ALL ({$b})", (string) Set::create($a)->except($b, all: true));
+    }
+
+    public function testIntersectAll(): void
+    {
+        $a = $this->selectFrom('a');
+        $b = $this->selectFrom('b');
+
+        $this->assertSame("({$a}) INTERSECT ALL ({$b})", (string) Set::create($a)->intersect($b, all: true));
+    }
+
+    public function testEachOperatorIsRecordedWithItsAll(): void
+    {
+        $set = Set::create($this->selectFrom('a'))
+            ->union($this->selectFrom('b'), all: true)
+            ->except($this->selectFrom('c'), all: true)
+            ->intersect($this->selectFrom('d'), all: true)
+            ->except($this->selectFrom('e'))
+            ->intersect($this->selectFrom('f'))
+        ;
+
+        $this->assertSame([null, Set::UNION_ALL, Set::EXCEPT_ALL, Set::INTERSECT_ALL, Set::EXCEPT, Set::INTERSECT], array_column($set->operations, 'type'));
+        $this->assertSame(['EXCEPT ALL', 'INTERSECT ALL'], [Set::EXCEPT_ALL, Set::INTERSECT_ALL]);
+    }
+
     public function testChainedOperators(): void
     {
         $a = $this->selectFrom('a');
@@ -120,6 +150,26 @@ final class SetTest extends TestCase
             'two INTERSECTs after a UNION' => [
                 static fn (): Set => Set::create(self::ids('a'))->union(self::ids('b'))->intersect(self::ids('c'))->intersect(self::ids('d')),
                 '((SELECT `id` FROM `a`) UNION (SELECT `id` FROM `b`)) INTERSECT (SELECT `id` FROM `c`) INTERSECT (SELECT `id` FROM `d`)',
+            ],
+            'INTERSECT ALL after UNION ALL' => [
+                static fn (): Set => Set::create(self::ids('a'))->union(self::ids('b'), all: true)->intersect(self::ids('c'), all: true),
+                '((SELECT `id` FROM `a`) UNION ALL (SELECT `id` FROM `b`)) INTERSECT ALL (SELECT `id` FROM `c`)',
+            ],
+            'INTERSECT ALL after EXCEPT ALL' => [
+                static fn (): Set => Set::create(self::ids('a'))->except(self::ids('b'), all: true)->intersect(self::ids('c'), all: true),
+                '((SELECT `id` FROM `a`) EXCEPT ALL (SELECT `id` FROM `b`)) INTERSECT ALL (SELECT `id` FROM `c`)',
+            ],
+            'INTERSECT after EXCEPT ALL' => [
+                static fn (): Set => Set::create(self::ids('a'))->except(self::ids('b'), all: true)->intersect(self::ids('c')),
+                '((SELECT `id` FROM `a`) EXCEPT ALL (SELECT `id` FROM `b`)) INTERSECT (SELECT `id` FROM `c`)',
+            ],
+            'INTERSECT ALL after INTERSECT' => [
+                static fn (): Set => Set::create(self::ids('a'))->intersect(self::ids('b'))->intersect(self::ids('c'), all: true),
+                '(SELECT `id` FROM `a`) INTERSECT (SELECT `id` FROM `b`) INTERSECT ALL (SELECT `id` FROM `c`)',
+            ],
+            'EXCEPT ALL after INTERSECT ALL' => [
+                static fn (): Set => Set::create(self::ids('a'))->intersect(self::ids('b'), all: true)->except(self::ids('c'), all: true),
+                '(SELECT `id` FROM `a`) INTERSECT ALL (SELECT `id` FROM `b`) EXCEPT ALL (SELECT `id` FROM `c`)',
             ],
             'an INTERSECT after each UNION' => [
                 static fn (): Set => Set::create(self::ids('a'))->union(self::ids('b'))->intersect(self::ids('c'))->union(self::ids('d'))->intersect(self::ids('e')),
@@ -211,6 +261,7 @@ final class SetTest extends TestCase
             'renderOperations' => ['renderOperations', [$set], '(SELECT `id` FROM `a`) UNION (SELECT `id` FROM `b`)'],
             'renderOperand' => ['renderOperand', [Select::create()->select('id')->from('a')->limit(1)], '(SELECT `id` FROM `a` LIMIT 1)'],
             'renderRunningResult' => ['renderRunningResult', ['(SELECT 1) UNION (SELECT 2)'], '((SELECT 1) UNION (SELECT 2))'],
+            'renderOperator' => ['renderOperator', [Set::INTERSECT_ALL], 'INTERSECT ALL'],
             'renderOrderBy' => ['renderOrderBy', [$set], ' ORDER BY `id` ASC'],
             'renderLimitOffset' => ['renderLimitOffset', [$set], ' LIMIT 3 OFFSET 1'],
         ];

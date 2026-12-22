@@ -5,6 +5,7 @@
 ```php
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
+use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
@@ -13,7 +14,7 @@ use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 ```
 
-`Set` wraps two or more queries with set operators, each a `Select` or a `Set` of its own. Start with `Set::create($first)` and chain `union()` / `except()` / `intersect()` for each additional operand. A `Set` goes wherever a `Select` does ([A set as a relation](#a-set-as-a-relation)).
+`Set` wraps two or more queries with set operators, each a `Select` or a `Set` of its own. Start with `Set::create($first)` and chain `union()` / `except()` / `intersect()` for each additional operand; each keeps duplicate rows with `all: true`. A `Set` goes wherever a `Select` does ([A set as a relation](#a-set-as-a-relation)).
 
 ## Contents
 
@@ -58,6 +59,20 @@ Set::create($all)->except($banned);
 // (SELECT ...) EXCEPT (SELECT ...)
 ```
 
+`EXCEPT ALL` keeps duplicates: each copy of a row in the operand removes one copy from the running
+result. A product bought three times and returned once is left twice:
+
+```php
+$purchased = Select::create()->select('product_id')->from('purchases');
+$returned  = Select::create()->select('product_id')->from('returns');
+
+Set::create($purchased)->except($returned, all: true);
+// (SELECT `product_id` FROM `purchases`) EXCEPT ALL (SELECT `product_id` FROM `returns`)
+```
+
+MariaDB has it from 10.5 ([On MariaDB](#on-mariadb)), and SQLite has no form of it
+([On SQLite](#on-sqlite)).
+
 [↑ Back to top](#)
 
 ## INTERSECT
@@ -71,11 +86,19 @@ Set::create($premium)->intersect($active);
 // (SELECT ...) INTERSECT (SELECT ...)
 ```
 
+`INTERSECT ALL` keeps a row as many times as the side with fewer copies holds it, with the same
+reach as `EXCEPT ALL`:
+
+```php
+Set::create($purchased)->intersect($returned, all: true);
+// (SELECT `product_id` FROM `purchases`) INTERSECT ALL (SELECT `product_id` FROM `returns`)
+```
+
 [↑ Back to top](#)
 
 ## Chaining
 
-Operators can be mixed and chained, and a chain is evaluated left to right on every dialect. The standard, PostgreSQL and MariaDB give `INTERSECT` precedence over `UNION` and `EXCEPT`, which the parentheses around each operand do not change, so the running result goes in parentheses of its own before an `INTERSECT` that follows either of them:
+Operators can be mixed and chained, and a chain is evaluated left to right on every dialect. The standard, PostgreSQL and MariaDB give `INTERSECT` precedence over `UNION` and `EXCEPT`, and `INTERSECT ALL` the same precedence, which the parentheses around each operand do not change, so the running result goes in parentheses of its own before an `INTERSECT` or an `INTERSECT ALL` that follows either of them:
 
 ```php
 Set::create($all)
@@ -177,6 +200,16 @@ Set::create($counted)->union(Select::create()->select(Expr::val(2)->as('n')))->t
 
 A derived table needs distinct column names, so such an operand cannot select two columns of one name.
 
+**`EXCEPT ALL` and `INTERSECT ALL` arrived in MariaDB 10.5**, and 10.4 rejects both as a syntax
+error. The MariaDB dialect renders them from 10.5, and refuses them below it or with no version:
+
+```php
+Set::create($purchased)->except($returned, all: true)->toSql(new MariaDbDialect('10.4'));
+// UnsupportedFeatureException: MariaDB supports EXCEPT ALL from 10.5, and this dialect renders for 10.4.
+Set::create($purchased)->except($returned, all: true)->toSql(new MariaDbDialect('10.5'));
+// (SELECT `product_id` FROM `purchases`) EXCEPT ALL (SELECT `product_id` FROM `returns`)
+```
+
 [↑ Back to top](#)
 
 ## On SQLite
@@ -205,6 +238,26 @@ Set::create($active)->except(Set::create($inactive)->union($banned))->toSql(new 
 ```
 
 Bare, the operators apply strictly left to right: SQLite gives `INTERSECT` no precedence over `UNION` and `EXCEPT`. So the dialect also leaves out the parentheses other engines need before an `INTERSECT`, which SQLite would reject, and a chain returns the same rows as on the others.
+
+**SQLite has no `EXCEPT ALL` or `INTERSECT ALL`**, and the dialect refuses both. Numbering the
+copies of each row with `ROW_NUMBER()`, partitioned by every column the operands select, makes each
+copy a row of its own, so the plain operator keeps or removes each copy as the `ALL` form would,
+copies of NULL included:
+
+```php
+Set::create($purchased)->except($returned, all: true)->toSql(new SqliteDialect());
+// UnsupportedFeatureException: SQLite does not support EXCEPT ALL; number the copies of each row in both operands with ROW_NUMBER() OVER (PARTITION BY every column), and use EXCEPT.
+
+$copies = static fn (string $table): Select => Select::create()
+    ->select('product_id', Expr::over(Expr::func('ROW_NUMBER'), Window::create()->partitionBy('product_id'))->as('copy'))
+    ->from($table);
+
+Select::create()
+    ->select('product_id')
+    ->from(Set::create($copies('purchases'))->except($copies('returns')), 'kept')
+    ->toSql(new SqliteDialect());
+// SELECT `product_id` FROM (SELECT `product_id`, ROW_NUMBER() OVER (PARTITION BY `product_id`) AS `copy` FROM `purchases` EXCEPT SELECT `product_id`, ROW_NUMBER() OVER (PARTITION BY `product_id`) AS `copy` FROM `returns`) AS `kept`
+```
 
 [↑ Back to top](#)
 

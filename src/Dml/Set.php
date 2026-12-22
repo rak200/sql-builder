@@ -15,7 +15,8 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Prepared\PreparedStatement;
 
 /**
- * SQL set operation builder for UNION, UNION ALL, EXCEPT and INTERSECT queries.
+ * SQL set operation builder for UNION, EXCEPT and INTERSECT queries, each of which keeps its
+ * duplicate rows with ALL.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -33,8 +34,14 @@ final class Set implements ExpressionInterface
     /** EXCEPT set operator. */
     public const string EXCEPT = 'EXCEPT';
 
+    /** EXCEPT ALL set operator: each copy of a row in the operand removes one copy from the running result. */
+    public const string EXCEPT_ALL = 'EXCEPT ALL';
+
     /** INTERSECT set operator. */
     public const string INTERSECT = 'INTERSECT';
+
+    /** INTERSECT ALL set operator: a row is kept as many times as the side with fewer copies holds it. */
+    public const string INTERSECT_ALL = 'INTERSECT ALL';
 
     /**
      * Registered set operations.
@@ -85,18 +92,28 @@ final class Set implements ExpressionInterface
         return $this;
     }
 
-    /** Append `EXCEPT` — rows in the running result that are not in `$query`. */
-    public function except(Select|Set $query): static
+    /**
+     * Append `EXCEPT` — rows in the running result that are not in `$query`.
+     *
+     * With `$all`, `EXCEPT ALL` keeps duplicates: each copy of a row in `$query` removes one copy
+     * from the running result. MariaDB has it from 10.5, and SQLite has no form of it.
+     */
+    public function except(Select|Set $query, bool $all = false): static
     {
-        $this->operations[] = ['type' => self::EXCEPT, 'query' => $query];
+        $this->operations[] = ['type' => $all ? self::EXCEPT_ALL : self::EXCEPT, 'query' => $query];
 
         return $this;
     }
 
-    /** Append `INTERSECT` — rows that are in both the running result and `$query`. */
-    public function intersect(Select|Set $query): static
+    /**
+     * Append `INTERSECT` — rows that are in both the running result and `$query`.
+     *
+     * With `$all`, `INTERSECT ALL` keeps duplicates: a row is kept as many times as the side with
+     * fewer copies holds it. MariaDB has it from 10.5, and SQLite has no form of it.
+     */
+    public function intersect(Select|Set $query, bool $all = false): static
     {
-        $this->operations[] = ['type' => self::INTERSECT, 'query' => $query];
+        $this->operations[] = ['type' => $all ? self::INTERSECT_ALL : self::INTERSECT, 'query' => $query];
 
         return $this;
     }
