@@ -118,8 +118,9 @@ Expr::eq('email', 'email');                 // sql: (`email` = ?)
 
 ## Values rendered inline
 
-`toSql()` and `__toString()` write each value into the SQL, quoted by the dialect. That rendering is
-for reading; run what `prepare()` returns. The quoting holds only where the server reads strings the
+`toSql()`, `__toString()` and a prepared statement's `toDebugSql()` write each value into the SQL,
+quoted by the dialect. That rendering is for reading; run what `prepare()` returns, with its values
+bound. The quoting holds only where the server reads strings the
 way the dialect expects:
 
 - **PostgreSQL with `standard_conforming_strings` off** reads a backslash inside a quoted string as

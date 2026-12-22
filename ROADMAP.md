@@ -5,7 +5,7 @@ is **removed** by the pull request that delivers it, not annotated as done.
 
 ## Planned
 
-Three stages, delivered top to bottom. Where an entry waits on another, it names the other's issue.
+Two stages, delivered top to bottom. Where an entry waits on another, it names the other's issue.
 The pull request that delivers that issue removes the mention too, because the pruning check fails
 on the number wherever it appears in this file, not only in the entry it delivers.
 
@@ -15,12 +15,6 @@ describes updates them in the same pull request. One that a dialect refuses, or 
 an engine brings, adds its `Feature` and its row in the
 [feature table](docs/dialects.md#vendor-specific-feature-gates), which the suite holds to the
 dialects' answers.
-
-### Composing queries
-
-1. **Debug rendering for logs** (#84). It shows each value as it is bound, now that every value
-   is one PDO binds. The binder records where each value sits in the parameter list but not where
-   its placeholder sits in the SQL, which this needs.
 
 ### Engine coverage
 

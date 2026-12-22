@@ -80,10 +80,9 @@ abstract class Expr implements ExpressionInterface
      */
     public function prepare(Dialect $dialect): PreparedStatement
     {
-        $binder = $dialect->newBinder();
-        $sql = $dialect->withBinder($binder)->renderProjection($this);
+        $binder = $dialect->newBinder()->marking();
 
-        return new PreparedStatement($sql, $binder->values(), $binder->positions(), $dialect);
+        return $binder->prepared($dialect->withBinder($binder)->renderProjection($this), $dialect);
     }
 
     /** Quote a SQL identifier via the default dialect (backwards-compatible shim). */

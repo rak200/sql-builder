@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Prepared;
 
 use InvalidArgumentException;
+use LogicException;
+use Rak200\SqlBuilder\Dialect\Dialect;
 
 /**
  * Parameter binder, the one every dialect here uses.
@@ -19,6 +21,9 @@ use InvalidArgumentException;
  * placeholder used twice fails on MariaDB under native prepares, and named and positional
  * placeholders in one statement fail on MariaDB and PostgreSQL and bind the wrong values on
  * SQLite, so the reuse of a key happens here rather than in the SQL.
+ *
+ * While {@see marking()}, it writes a mark in place of each placeholder instead, which
+ * {@see prepared()} turns back into `?` in the finished SQL, recording where each one sits.
  *
  * An array is refused, as `quoteValue()` refuses it inline: no placeholder can carry a list, and
  * PDO would bind the string `Array`. A list belongs on the right of `IN`, which renders one
@@ -35,7 +40,14 @@ class Binder
     protected array $positions = [];
 
     /**
-     * Bind a value and return its placeholder, which is always `?`.
+     * The random part of every mark, which {@see marking()} draws, so that no text a statement holds
+     * can pass for one; null while the binder writes `?` itself.
+     */
+    private ?string $marks = null;
+
+    /**
+     * Bind a value and return its placeholder: `?`, or while {@see marking()}, a mark that
+     * {@see prepared()} writes as `?`.
      *
      * - Null key → an anonymous value, in a position of its own.
      * - Int or string key → a position recorded under the key. The key's first appearance stores
@@ -44,7 +56,7 @@ class Binder
      * @param mixed           $value the value, kept on the key's first appearance
      * @param null|int|string $key   the key that rebinds it; null for an anonymous value
      *
-     * @return string the placeholder to emit
+     * @return string the placeholder to emit, or its mark
      *
      * @throws InvalidArgumentException when the value is an array
      */
@@ -62,7 +74,96 @@ class Binder
         }
         $this->values[] = $value;
 
-        return '?';
+        return $this->marks === null ? '?' : $this->mark('P' . (count($this->values) - 1));
+    }
+
+    /**
+     * The text a literal question mark takes in SQL bound for PDO: `??`, which PDO passes to the
+     * engine as one `?`, where it reads a lone one as a placeholder. While {@see marking()}, a mark
+     * that {@see prepared()} writes as `??`.
+     */
+    public function questionMark(): string
+    {
+        return $this->marks === null ? '??' : $this->mark('Q');
+    }
+
+    /**
+     * Write a mark in place of each placeholder and each literal question mark from now on, which
+     * {@see prepared()} finds again in the finished SQL, to record where each one sits there.
+     *
+     * The SQL is put together from pieces, so no piece knows where it will sit in the whole: only
+     * the finished SQL does. `prepare()` turns marking on before it renders.
+     *
+     * @return static this binder, marking
+     */
+    public function marking(): static
+    {
+        $this->marks = bin2hex(random_bytes(8));
+
+        return $this;
+    }
+
+    /**
+     * The prepared statement for SQL rendered through this binder, with the values it bound.
+     *
+     * Each mark in the SQL becomes the `?` or the `??` it stands for, and the statement records
+     * where each sits, which {@see PreparedStatement::toDebugSql()} reads. SQL with no placeholder
+     * mark, from a binder that is not marking or a subclass whose `bind()` writes its own `?`, makes
+     * a statement that does not know where its placeholders sit.
+     *
+     * @param string       $sql     the SQL rendered through this binder
+     * @param null|Dialect $dialect the dialect it was rendered for, which converts each value
+     *
+     * @throws LogicException when the SQL holds a placeholder's mark out of the order its value was
+     *                        bound in, holds one twice, or leaves one out: a renderer that moved,
+     *                        copied or dropped a piece holding one, whose values would then bind to
+     *                        the wrong placeholders
+     */
+    public function prepared(string $sql, ?Dialect $dialect = null): PreparedStatement
+    {
+        $values = $this->values();
+        $text = '';
+        $offsets = [];
+        $escapes = [];
+        $at = 0;
+
+        if ($this->marks !== null) {
+            preg_match_all("/\x01{$this->marks}(?:P(\\d+)|Q)\x02/", $sql, $found, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+
+            foreach ($found as $mark) {
+                $text .= substr($sql, $at, $mark[0][1] - $at);
+                $at = $mark[0][1] + strlen($mark[0][0]);
+
+                if (!isset($mark[1])) {
+                    $escapes[] = strlen($text);
+                    $text .= '??';
+
+                    continue;
+                }
+
+                $index = (int) $mark[1][0];
+                if ($index !== count($offsets)) {
+                    throw new LogicException(sprintf(
+                        'The SQL holds placeholder %d where placeholder %d belongs: a renderer moved, copied or dropped a piece holding one, and the values would bind to the wrong placeholders.',
+                        $index,
+                        count($offsets)
+                    ));
+                }
+
+                $offsets[] = strlen($text);
+                $text .= '?';
+            }
+        }
+
+        if ($offsets !== [] && count($offsets) !== count($values)) {
+            throw new LogicException(sprintf(
+                'The SQL holds %d of the %d placeholders bound: a renderer dropped a piece holding one, and the values would bind to the wrong placeholders.',
+                count($offsets),
+                count($values)
+            ));
+        }
+
+        return new PreparedStatement($text . substr($sql, $at), $values, $this->positions(), $dialect, $offsets, $escapes);
     }
 
     /**
@@ -83,5 +184,11 @@ class Binder
     public function positions(): array
     {
         return $this->positions;
+    }
+
+    /** A mark that {@see prepared()} finds again, around what it stands for. */
+    private function mark(string $what): string
+    {
+        return "\x01{$this->marks}{$what}\x02";
     }
 }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Prepared;
 
 use InvalidArgumentException;
+use JsonSerializable;
+use LogicException;
 use PDO;
 use PDOStatement;
 use Rak200\SqlBuilder\Dialect\Dialect;
@@ -26,9 +28,12 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * without being rendered again. The values are read-only from outside, because assigning one entry
  * directly would leave the other placeholders of its key behind.
  *
+ * {@see toDebugSql()} writes each current value into the SQL for a reader, and the statement encodes
+ * to JSON as the SQL and its values apart, which is the record of what PDO was sent.
+ *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class PreparedStatement
+final class PreparedStatement implements JsonSerializable
 {
     /**
      * One value per placeholder, in order; changed through `bind()`.
@@ -49,6 +54,12 @@ final class PreparedStatement
      * @param null|Dialect                           $dialect    the dialect the statement was prepared
      *                                                           for, which converts each value; the
      *                                                           default dialect when none is given
+     * @param list<int>                              $offsets    where each placeholder's `?` sits in
+     *                                                           `$sql`, in bytes, one per value, as
+     *                                                           the binder records them; none when
+     *                                                           they are not known
+     * @param list<int>                              $escapes    where each `??` the binder wrote for a
+     *                                                           literal question mark sits in `$sql`
      *
      * @throws InvalidArgumentException when a value is one the dialect cannot convert
      */
@@ -63,6 +74,8 @@ final class PreparedStatement
          */
         public readonly array $positions = [],
         ?Dialect $dialect = null,
+        private readonly array $offsets = [],
+        private readonly array $escapes = [],
     ) {
         $this->dialect = $dialect ?? Dialect::default();
         $this->parameters = array_map($this->dialect->parameterValue(...), $parameters);
@@ -93,6 +106,68 @@ final class PreparedStatement
         }
 
         return $this;
+    }
+
+    /**
+     * The SQL with each placeholder replaced by its current value, written as the statement's
+     * dialect writes a value inline, and each `??` PDO reads as a literal question mark written as
+     * one: SQL to read, or to paste into a console.
+     *
+     * It is not the statement that runs, which reaches the engine as the SQL and its values apart,
+     * and it holds every value, request data included. {@see jsonSerialize()} gives the record of
+     * what PDO is sent.
+     *
+     * @throws LogicException when the statement has values and does not know where their
+     *                        placeholders sit, as one made directly without their offsets does
+     *                        not, nor one prepared through a binder that writes its own `?`; or
+     *                        when an offset it was made with misses the `?` or `??` it names
+     */
+    public function toDebugSql(): string
+    {
+        if (count($this->offsets) !== count($this->parameters)) {
+            throw new LogicException(sprintf(
+                'The statement knows where %d of its %d placeholders sit, and toDebugSql() writes a value in place of each. prepare() records where they sit, unless its binder writes its own `?`.',
+                count($this->offsets),
+                count($this->parameters)
+            ));
+        }
+
+        $pieces = [];
+        foreach (array_values($this->parameters) as $index => $value) {
+            $pieces[$this->offsets[$index]] = ['?', $this->dialect->quoteValue($value)];
+        }
+        foreach ($this->escapes as $offset) {
+            $pieces[$offset] = ['??', '?'];
+        }
+        ksort($pieces);
+
+        $sql = '';
+        $at = 0;
+        foreach ($pieces as $offset => [$written, $read]) {
+            if ($offset < $at || substr($this->sql, $offset, strlen($written)) !== $written) {
+                throw new LogicException(sprintf(
+                    'The statement records %1$s at byte %2$d of its SQL, which holds no %1$s of its own there: the offsets it was made with do not match it.',
+                    $written,
+                    $offset
+                ));
+            }
+
+            $sql .= substr($this->sql, $at, $offset - $at) . $read;
+            $at = $offset + strlen($written);
+        }
+
+        return $sql . substr($this->sql, $at);
+    }
+
+    /**
+     * The SQL and its values apart, as PDO is sent them: `{"sql": "...", "parameters": [...]}`
+     * under `json_encode()`, a record for a log. The values are request data, and often personal.
+     *
+     * @return array{sql: string, parameters: list<null|bool|float|int|string>}
+     */
+    public function jsonSerialize(): array
+    {
+        return ['sql' => $this->sql, 'parameters' => array_values($this->parameters)];
     }
 
     /**

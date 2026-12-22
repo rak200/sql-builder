@@ -192,10 +192,9 @@ final class Delete implements ExpressionInterface
      */
     public function prepare(Dialect $dialect): PreparedStatement
     {
-        $binder = $dialect->newBinder();
-        $sql = $dialect->withBinder($binder)->renderDelete($this);
+        $binder = $dialect->newBinder()->marking();
 
-        return new PreparedStatement($sql, $binder->values(), $binder->positions(), $dialect);
+        return $binder->prepared($dialect->withBinder($binder)->renderDelete($this), $dialect);
     }
 
     /**

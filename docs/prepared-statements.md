@@ -26,6 +26,7 @@ When user input flows into value positions, **always** use prepared statements r
 - [Reuse semantics](#reuse-semantics)
 - [Anonymous mode in detail](#anonymous-mode-in-detail)
 - [Wiring into PDO](#wiring-into-pdo)
+- [Reading a statement — `toDebugSql()`](#reading-a-statement--todebugsql)
 - [Edge cases](#edge-cases)
 - [Dialect singleton safety](#dialect-singleton-safety)
 
@@ -41,8 +42,10 @@ Every DML builder and every expression has a `prepare(Dialect $dialect)` method 
 - `public function bind(int|string $key, mixed $value): static`: sets a key's value in every position it holds.
 - `public function types(): array`: the PDO type of each value, in order.
 - `public function bindTo(PDOStatement $statement): PDOStatement`: binds each value to a PDO statement with its type, and returns the statement.
+- `public function toDebugSql(): string`: the SQL with each current value written in place of its placeholder, to read. [Reading a statement](#reading-a-statement--todebugsql) shows it.
+- `public function jsonSerialize(): array`: the SQL and its values apart, which `json_encode()` writes as `{"sql": …, "parameters": […]}`, the record for a log.
 
-`prepare()` builds it with `__construct(string $sql, array $parameters = [], array $positions = [], ?Dialect $dialect = null)`, from the three properties above and the dialect it prepared for.
+`prepare()` builds it through the binder's `prepared()`, with `__construct(string $sql, array $parameters = [], array $positions = [], ?Dialect $dialect = null, array $offsets = [], array $escapes = [])`: the three properties above, the dialect it prepared for, and where each placeholder's `?` and each literal `??` sit in the SQL, in bytes.
 
 Run it with `bindTo()` and `execute()` with no arguments. `execute($parameters)` sends every value as a string, and some values do not survive that: `false` arrives as `''`, which PostgreSQL rejects for a `BOOLEAN`, and MariaDB in its default strict mode for an `INT`. [Wiring into PDO](#wiring-into-pdo) shows both.
 
@@ -123,7 +126,11 @@ An integer key and a string key behave the same: either is a label for `bind()`,
 |---------|------------------|----------------------|----------------------------|
 | every dialect | `?` | `?` per appearance, each with the key's first value | `?` per appearance, each with the key's first value |
 
-The shapes come from the binder that a dialect's `newBinder()` hands to `prepare()`, which is `Rak200\SqlBuilder\Prepared\Binder` on every dialect here. `?` is the one placeholder every supported engine binds in either prepare mode, and PDO rewrites it into each driver's own form: on PostgreSQL, `pdo_pgsql` turns it into `$1`, `$2`, … and prepares the statement on the server. A `$1` written into the SQL directly is not a PDO placeholder, so PDO passes it through and binds nothing to it. A dialect for another engine can override `newBinder()` to return its own binder, which still has to emit `?` and record each key's positions, since `bind()` reads them.
+The shapes come from the binder that a dialect's `newBinder()` hands to `prepare()`, which is `Rak200\SqlBuilder\Prepared\Binder` on every dialect here. `?` is the one placeholder every supported engine binds in either prepare mode, and PDO rewrites it into each driver's own form: on PostgreSQL, `pdo_pgsql` turns it into `$1`, `$2`, … and prepares the statement on the server. A `$1` written into the SQL directly is not a PDO placeholder, so PDO passes it through and binds nothing to it.
+
+**The binder also records where each placeholder sits in the SQL**, which `toDebugSql()` reads. No piece of the SQL knows where it will sit in the whole, so `prepare()` turns the binder's `marking()` on before it renders: each placeholder `bind()` returns, and each literal question mark `questionMark()` returns for PDO, is then a mark carrying a random part, which no text the statement holds can pass for. The binder's `prepared()` finds each mark in the finished SQL, writes the `?` or `??` it stands for, records where it sits, and makes the statement. A mark out of the order its value was bound in, repeated or missing is refused with `LogicException`, since those values would bind to the wrong placeholders.
+
+A dialect for another engine can override `newBinder()` to return its own binder, a `Binder` subclass, which still has to record each key's positions, since `bind()` reads them. If its `bind()` returns `?` itself rather than what `Binder::bind()` returns, its statements run, and `toDebugSql()` refuses them, as they do not know where their placeholders sit.
 
 [↑ Back to top](#)
 
@@ -200,9 +207,55 @@ A float has no PDO type of its own, so it arrives as a string either way.
 
 [↑ Back to top](#)
 
+## Reading a statement — `toDebugSql()`
+
+**`toDebugSql()` writes each current value into the SQL in place of its placeholder**, as the
+dialect the statement was prepared for writes a value inline, and each `??` that PDO reads as a
+literal question mark as the one `?` the engine receives. It reads what `toSql()` cannot: a builder
+holding `Expr::param()` throws there, and `__toString()` renders through the default dialect, not
+the one the statement runs on.
+
+```php
+$debug = Select::create()
+    ->from('posts')
+    ->where(Expr::eq('title', "It's ? here"))
+    ->andWhere(Expr::binary('author_id', Binary::Eq, Expr::param('author', 7)))
+    ->prepare(new PostgresDialect());
+
+$debug->sql;
+// SELECT * FROM "posts" WHERE (("title" = ?) AND ("author_id" = ?))
+$debug->toDebugSql();
+// SELECT * FROM "posts" WHERE (("title" = 'It''s ? here') AND ("author_id" = 7))
+$debug->bind('author', 9)->toDebugSql();
+// SELECT * FROM "posts" WHERE (("title" = 'It''s ? here') AND ("author_id" = 9))
+```
+
+**Each value goes where the binder recorded its placeholder, never where a `?` is found.** A
+question mark inside a quoted value, an identifier or a comment is not a placeholder, nor is PDO's
+`??`, and a search for `?` would write a value into each of them, as it would into the title above.
+[Placeholder shapes by dialect](#placeholder-shapes-by-dialect) describes how `prepare()` records
+where each one sits. A statement made with `new PreparedStatement()` knows only what it is told:
+`toDebugSql()` refuses one that has values and is not told where their placeholders sit, or is told
+an offset that misses its `?` or `??`, with `LogicException`.
+
+**It is not the statement that runs.** The engine receives the SQL and the values apart, and
+converts each value from its PDO type, never from this text, which holds every value, request data
+included. It is for reading, or for pasting into a console, where the
+[limits of inline quoting](security.md#values-rendered-inline) apply as they do to `toSql()`.
+
+For a log, encode the statement instead. `PreparedStatement` implements `JsonSerializable`, and
+`json_encode()` writes the SQL and its values apart, as PDO is sent them:
+
+```php
+json_encode($debug);
+// {"sql":"SELECT * FROM \"posts\" WHERE ((\"title\" = ?) AND (\"author_id\" = ?))","parameters":["It's ? here",9]}
+```
+
+[↑ Back to top](#)
+
 ## Edge cases
 
-- **Outside `prepare()`**: rendering a builder containing `Expr::param()` via `__toString()` or `toSql()` (no binder attached) throws `LogicException`. The placeholder cannot be rendered without a binder.
+- **Outside `prepare()`**: rendering a builder containing `Expr::param()` via `__toString()` or `toSql()` (no binder attached) throws `LogicException`. The placeholder cannot be rendered without a binder. To read such a statement with its values, prepare it and call [`toDebugSql()`](#reading-a-statement--todebugsql).
 - **Arrays**: no placeholder carries a list, so an array is refused as one value, under `prepare()` as inline, and `PreparedStatement::bind()` refuses one too, as it refuses any [value PDO cannot bind](#what-a-placeholder-carries). On the right of `IN` and `NOT IN` an array is a list instead, one placeholder per item: `Expr::in('id', [1, 2])` renders `` (`id` IN (?, ?)) ``, and an empty list renders `(1 = 0)`, or `(1 = 1)` for `NOT IN`.
 - **`IS NULL`, `IS TRUE`, `IS FALSE`** keep their keywords under `prepare()`: `Expr::binary('a', Binary::Is, null)` and `Expr::isNull('a')` render `` (`a` IS NULL) ``, never `IS ?`, which MariaDB and PostgreSQL reject.
 - **`Expr::raw()`** never becomes a placeholder — it's the explicit "I know what I'm doing, pass this through" escape hatch. Don't put user input there.

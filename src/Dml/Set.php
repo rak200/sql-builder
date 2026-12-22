@@ -158,10 +158,9 @@ final class Set implements ExpressionInterface
      */
     public function prepare(Dialect $dialect): PreparedStatement
     {
-        $binder = $dialect->newBinder();
-        $sql = $dialect->withBinder($binder)->renderSet($this);
+        $binder = $dialect->newBinder()->marking();
 
-        return new PreparedStatement($sql, $binder->values(), $binder->positions(), $dialect);
+        return $binder->prepared($dialect->withBinder($binder)->renderSet($this), $dialect);
     }
 
     /** A copy of the statement without its `ORDER BY`, `LIMIT` and `OFFSET`, which {@see Pageable} reads. */

@@ -31,9 +31,8 @@ class SqlExpressionRenderer implements ComponentRenderer
         foreach ($component->parts as $part) {
             $sql .= match (true) {
                 $part instanceof ExpressionInterface => $this->dialect->renderExpression($part),
-                // `??` under prepare(), which PDO passes to the engine as one `?` where it takes a lone
-                // one for a placeholder, and `?` inline, as the engine reads it.
-                $part === '?' => $this->dialect->binder !== null ? '??' : '?',
+                // As the binder writes one for PDO under prepare(), and `?` inline, as the engine reads it.
+                $part === '?' => $this->dialect->binder?->questionMark() ?? '?',
                 default => $part,
             };
         }

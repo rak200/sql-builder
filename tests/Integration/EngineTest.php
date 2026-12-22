@@ -545,6 +545,46 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * The debug rendering runs as the prepared statement does: the row it inserts is the row the
+     * bound values find, a backslash, a quote and a question mark in a string included (#84).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testTheDebugRenderingRunsAsThePreparedStatementDoes(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec('CREATE TEMPORARY TABLE notes (id INT PRIMARY KEY, body VARCHAR(40) NOT NULL, done BOOLEAN NOT NULL, score DOUBLE PRECISION NOT NULL, tag VARCHAR(10))');
+        $body = "a\\b 'c' ?";
+
+        $insert = Insert::create()->into('notes')->rows([['id' => 1, 'body' => $body, 'done' => true, 'score' => 1.5, 'tag' => null]])->prepare($this->dialect);
+        $this->pdo->exec($insert->toDebugSql());
+
+        $select = Select::create()->select('id')->from('notes')
+            ->where(Expr::eq('body', $body))
+            ->andWhere(Expr::eq('done', true))
+            ->andWhere(Expr::eq('score', 1.5))
+            ->andWhere(Expr::isNull('tag'))
+            ->andWhere(Expr::eq('id', Expr::param('id', 1)))
+            ->prepare($this->dialect)
+        ;
+        $inline = function (string $sql): array {
+            $statement = $this->pdo->query($sql);
+            $this->assertInstanceOf(PDOStatement::class, $statement);
+
+            return $statement->fetchAll(PDO::FETCH_COLUMN);
+        };
+
+        $this->assertSame([1], $this->rows($select));
+        $this->assertSame([1], $inline($select->toDebugSql()));
+
+        $select->bind('id', 2);
+
+        $this->assertSame([], $this->rows($select));
+        $this->assertSame([], $inline($select->toDebugSql()));
+    }
+
+    /**
      * Records keyed by column insert in the list's order, a map updates, and chunks run an insert
      * past the 65,535 placeholders that a statement prepared on the server takes (#82).
      *
