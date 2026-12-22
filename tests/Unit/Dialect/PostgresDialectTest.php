@@ -20,7 +20,9 @@ use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ConcatExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\DeleteRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\LikeExpressionRenderer;
@@ -30,6 +32,7 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SetRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\StringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UpdateRenderer;
@@ -238,6 +241,9 @@ final class PostgresDialectTest extends TestCase
             'indexRenderer' => ['indexRenderer', IndexRenderer::class],
             'selectRenderer' => ['selectRenderer', SelectRenderer::class],
             'setRenderer' => ['setRenderer', SetRenderer::class],
+            'concatExpressionRenderer' => ['concatExpressionRenderer', ConcatExpressionRenderer::class],
+            'extractExpressionRenderer' => ['extractExpressionRenderer', ExtractExpressionRenderer::class],
+            'stringAggExpressionRenderer' => ['stringAggExpressionRenderer', StringAggExpressionRenderer::class],
         ];
     }
 

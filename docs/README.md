@@ -7,7 +7,7 @@ For a package overview, see the [top-level README](../README.md).
 ## Table of contents
 
 1. [Getting started](getting-started.md) — installation, first query, mental model
-2. [Expressions](expressions.md) — the `Expr` factory: columns, values, operators, value predicates, row values, searching text, raw SQL with values, functions, aggregates, CASE WHEN, UUID, parameters, grouping extensions
+2. [Expressions](expressions.md) — the `Expr` factory: columns, values, operators, value predicates, row values, searching text, raw SQL with values, functions, aggregates, portable functions (`concat()`, `cast()`, `random()`, `extract()`, `dateAdd()`, `stringAgg()`) and `filter()`, CASE WHEN, UUID, parameters, grouping extensions
 3. [DML — SELECT](select.md) — `Select` builder: projections, DISTINCT ON, FROM, JOIN family (incl. NATURAL, USING, LATERAL), WHERE / AND / OR, `whereEquals()`, GROUP BY with ROLLUP/CUBE/GROUPING SETS, HAVING and `orHaving()`, ORDER BY, LIMIT/OFFSET, CTEs, window functions, conditional building with `when()` / `unless()` / `tap()`, resetting clauses, pagination with `page()`, `toCount()`, `toExists()` and keyset `seekAfter()`, row locks with `forUpdate()`, `forShare()`, `noWait()` and `skipLocked()`
 4. [DML — INSERT](insert.md) — `Insert` builder: VALUES, rows from keyed records and `chunk()`, INSERT … SELECT, portable `onConflict()`, MariaDB `onDuplicateKeyUpdate()`, RETURNING
 5. [DML — UPDATE](update.md) — `Update` builder: SET and `setAll()`, multi-table FROM (Postgres), WHERE, ORDER BY / LIMIT (MySQL), RETURNING

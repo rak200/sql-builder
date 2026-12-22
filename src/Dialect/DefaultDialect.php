@@ -9,18 +9,24 @@ use DateTimeInterface;
 use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Expression\Binary as BinaryExpression;
 use Rak200\SqlBuilder\Common\Expression\CaseWhen as CaseExpression;
+use Rak200\SqlBuilder\Common\Expression\Cast as CastExpression;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
+use Rak200\SqlBuilder\Common\Expression\Concat as ConcatExpression;
+use Rak200\SqlBuilder\Common\Expression\DateAdd as DateAddExpression;
 use Rak200\SqlBuilder\Common\Expression\Excluded as ExcludedExpression;
 use Rak200\SqlBuilder\Common\Expression\Exists as ExistsExpression;
+use Rak200\SqlBuilder\Common\Expression\Extract as ExtractExpression;
 use Rak200\SqlBuilder\Common\Expression\Func as FunctionExpression;
 use Rak200\SqlBuilder\Common\Expression\Grouping as GroupingExpression;
 use Rak200\SqlBuilder\Common\Expression\Like as LikeExpression;
 use Rak200\SqlBuilder\Common\Expression\NextValue as NextValueExpression;
 use Rak200\SqlBuilder\Common\Expression\Param as ParameterExpression;
+use Rak200\SqlBuilder\Common\Expression\Random as RandomExpression;
 use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
 use Rak200\SqlBuilder\Common\Expression\Regexp as RegexpExpression;
 use Rak200\SqlBuilder\Common\Expression\Row as RowExpression;
 use Rak200\SqlBuilder\Common\Expression\Sql as SqlExpression;
+use Rak200\SqlBuilder\Common\Expression\StringAgg as StringAggExpression;
 use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
 use Rak200\SqlBuilder\Common\Expression\Truth as TruthExpression;
 use Rak200\SqlBuilder\Common\Expression\Unary as UnaryExpression;
@@ -46,10 +52,14 @@ use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\CaseExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\CastExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ColumnExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ColumnReferenceRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ConcatExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\DateAddExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ExcludedExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ExistsExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\FunctionExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer;
@@ -57,11 +67,13 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\LikeExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ParameterExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\RandomExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RawExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RowExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SimpleIdentifierRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SqlExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\StringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SubqueryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\TableReferenceRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\TruthExpressionRenderer;
@@ -128,6 +140,18 @@ class DefaultDialect extends Dialect
     protected ?NextValueExpressionRenderer $nextValueExpressionRenderer = null;
 
     protected ?ExcludedExpressionRenderer $excludedExpressionRenderer = null;
+
+    protected ?ConcatExpressionRenderer $concatExpressionRenderer = null;
+
+    protected ?CastExpressionRenderer $castExpressionRenderer = null;
+
+    protected ?RandomExpressionRenderer $randomExpressionRenderer = null;
+
+    protected ?ExtractExpressionRenderer $extractExpressionRenderer = null;
+
+    protected ?DateAddExpressionRenderer $dateAddExpressionRenderer = null;
+
+    protected ?StringAggExpressionRenderer $stringAggExpressionRenderer = null;
     protected ?LikeExpressionRenderer $likeExpressionRenderer = null;
     protected ?RegexpExpressionRenderer $regexpExpressionRenderer = null;
     protected ?ExistsExpressionRenderer $existsExpressionRenderer = null;
@@ -419,6 +443,42 @@ class DefaultDialect extends Dialect
         return $this->excludedExpressionRenderer()->render($component);
     }
 
+    /** Render text joined end to end through {@see concatExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderConcatExpression(ConcatExpression $component): string
+    {
+        return $this->concatExpressionRenderer()->render($component);
+    }
+
+    /** Render a value converted to a type through {@see castExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderCastExpression(CastExpression $component): string
+    {
+        return $this->castExpressionRenderer()->render($component);
+    }
+
+    /** Render a random number through {@see randomExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderRandomExpression(RandomExpression $component): string
+    {
+        return $this->randomExpressionRenderer()->render($component);
+    }
+
+    /** Render a part of a date or time through {@see extractExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderExtractExpression(ExtractExpression $component): string
+    {
+        return $this->extractExpressionRenderer()->render($component);
+    }
+
+    /** Render a date moved by an amount of a unit through {@see dateAddExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderDateAddExpression(DateAddExpression $component): string
+    {
+        return $this->dateAddExpressionRenderer()->render($component);
+    }
+
+    /** Render the values of a group joined into one text through {@see stringAggExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderStringAggExpression(StringAggExpression $component): string
+    {
+        return $this->stringAggExpressionRenderer()->render($component);
+    }
+
     /** Render a LIKE match through {@see likeExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderLikeExpression(LikeExpression $component): string
     {
@@ -675,6 +735,36 @@ class DefaultDialect extends Dialect
         return $this->excludedExpressionRenderer ??= new ExcludedExpressionRenderer($this);
     }
 
+    protected function concatExpressionRenderer(): ConcatExpressionRenderer
+    {
+        return $this->concatExpressionRenderer ??= new ConcatExpressionRenderer($this);
+    }
+
+    protected function castExpressionRenderer(): CastExpressionRenderer
+    {
+        return $this->castExpressionRenderer ??= new CastExpressionRenderer($this);
+    }
+
+    protected function randomExpressionRenderer(): RandomExpressionRenderer
+    {
+        return $this->randomExpressionRenderer ??= new RandomExpressionRenderer($this);
+    }
+
+    protected function extractExpressionRenderer(): ExtractExpressionRenderer
+    {
+        return $this->extractExpressionRenderer ??= new ExtractExpressionRenderer($this);
+    }
+
+    protected function dateAddExpressionRenderer(): DateAddExpressionRenderer
+    {
+        return $this->dateAddExpressionRenderer ??= new DateAddExpressionRenderer($this);
+    }
+
+    protected function stringAggExpressionRenderer(): StringAggExpressionRenderer
+    {
+        return $this->stringAggExpressionRenderer ??= new StringAggExpressionRenderer($this);
+    }
+
     protected function likeExpressionRenderer(): LikeExpressionRenderer
     {
         return $this->likeExpressionRenderer ??= new LikeExpressionRenderer($this);
@@ -762,6 +852,12 @@ class DefaultDialect extends Dialect
         $this->existsExpressionRenderer = null;
         $this->nextValueExpressionRenderer = null;
         $this->excludedExpressionRenderer = null;
+        $this->concatExpressionRenderer = null;
+        $this->castExpressionRenderer = null;
+        $this->randomExpressionRenderer = null;
+        $this->extractExpressionRenderer = null;
+        $this->dateAddExpressionRenderer = null;
+        $this->stringAggExpressionRenderer = null;
         $this->likeExpressionRenderer = null;
         $this->regexpExpressionRenderer = null;
         $this->subqueryExpressionRenderer = null;

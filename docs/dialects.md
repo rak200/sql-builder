@@ -52,11 +52,11 @@ a connection is open to, at that server's version: [Versions](#versions).
 | Dialect | Identifier quoting | Behaviour |
 |---------|-------------------|-----------|
 | `DefaultDialect` | backticks (`` ` ``) | Permissive baseline; accepts every feature the builders expose |
-| `PostgresDialect` | double quotes (`"`) | PostgreSQL, at the version it is given: `MERGE` and `NULLS [NOT] DISTINCT` from 15 and `RETURNING` on MERGE from 17, none of them without a version; rejects `ON DUPLICATE KEY UPDATE`, a targetless `ON CONFLICT DO UPDATE`, `CREATE VIEW IF NOT EXISTS`, a rename beside another `ALTER TABLE` operation, `ORDER BY` / `LIMIT` on UPDATE and DELETE, and a lock beside `GROUP BY`, `HAVING`, `DISTINCT` or `DISTINCT ON` or on a set operand; renders DDL with PostgreSQL's type names, identity columns and `ALTER COLUMN`; writes a date and time with its UTC offset, inline and bound |
+| `PostgresDialect` | double quotes (`"`) | PostgreSQL, at the version it is given: `MERGE` and `NULLS [NOT] DISTINCT` from 15 and `RETURNING` on MERGE from 17, none of them without a version; rejects `ON DUPLICATE KEY UPDATE`, a targetless `ON CONFLICT DO UPDATE`, `CREATE VIEW IF NOT EXISTS`, a rename beside another `ALTER TABLE` operation, `ORDER BY` / `LIMIT` on UPDATE and DELETE, and a lock beside `GROUP BY`, `HAVING`, `DISTINCT` or `DISTINCT ON` or on a set operand; renders DDL with PostgreSQL's type names, identity columns and `ALTER COLUMN`; casts the first part of `Expr::concat()` and the value of `stringAgg()` to `TEXT`, and gives `extract()` the whole second; writes a date and time with its UTC offset, inline and bound |
 | `Postgres15Dialect` | double quotes (`"`) | A preset: `PostgresDialect` for 15, or for the later version it is given |
-| `MariaDbDialect` | backticks (`` ` ``) | MariaDB, at the version it is given: `RETURNING` on DELETE from 10.0.5, on INSERT from 10.5 and on UPDATE from 13.0, an alias on DELETE from 11.6, `SKIP LOCKED` from 10.6, and `EXCEPT ALL` and `INTERSECT ALL` from 10.5, none of them without a version; rejects `UPDATE ... FROM`, `DELETE ... USING`, `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`, `DISTINCT ON`, a lock that names its tables (`OF`), temporary views, and `SET DEFAULT` on a foreign key; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and a share lock as `LOCK IN SHARE MODE`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`, `doNothing()` included, `Expr::excluded()` → `VALUES()` and `defaultValues()` → `() VALUES ()`; rejects a constraint as the conflict target; rewrites null-safe operators to `<=>`; reads a set operand with a `WITH` of its own from a derived table; simulates schemas via name-prefix flattening |
+| `MariaDbDialect` | backticks (`` ` ``) | MariaDB, at the version it is given: `RETURNING` on DELETE from 10.0.5, on INSERT from 10.5 and on UPDATE from 13.0, an alias on DELETE from 11.6, `SKIP LOCKED` from 10.6, and `EXCEPT ALL` and `INTERSECT ALL` from 10.5, none of them without a version; rejects `UPDATE ... FROM`, `DELETE ... USING`, `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`, `DISTINCT ON`, a lock that names its tables (`OF`), temporary views, and `SET DEFAULT` on a foreign key; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and a share lock as `LOCK IN SHARE MODE`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`, `doNothing()` included, `Expr::excluded()` → `VALUES()` and `defaultValues()` → `() VALUES ()`; rejects a constraint as the conflict target; rewrites null-safe operators to `<=>`; writes `Expr::concat()` as `CONCAT()`, `random()` as `RAND()`, `dateAdd()` as `DATE_ADD()` and `stringAgg()` as `GROUP_CONCAT()`, names `cast()`'s types as MariaDB's `CAST` takes them, and moves an aggregate's `filter()` into its argument as a `CASE`, refusing it on a function that might not skip NULL; reads a set operand with a `WITH` of its own from a derived table; simulates schemas via name-prefix flattening |
 | `MariaDb105Dialect` | backticks (`` ` ``) | A preset: `MariaDbDialect` for 10.5, or for the later version it is given |
-| `SqliteDialect` | backticks (`` ` ``) | SQLite 3.39+; doubles only the single quote and writes a boolean as `1` / `0`; renders set operands bare, one that is a set of its own from a derived table, null-safe operators as `IS` / `IS NOT`, and DDL in SQLite's forms: `INTEGER PRIMARY KEY AUTOINCREMENT`, `NOT NULL` on a primary key, a non-literal `DEFAULT` in parentheses, TRUNCATE as `DELETE FROM`; rejects `ON DUPLICATE KEY UPDATE`, a constraint as the conflict target, an upsert after `DEFAULT VALUES`, `DELETE ... USING`, `ORDER BY` / `LIMIT` on UPDATE and DELETE, `MERGE`, `LATERAL`, `ROLLUP`, `CUBE`, `GROUPING SETS`, `ANY` / `SOME` / `ALL`, `DISTINCT ON`, row locks, `EXCEPT ALL` / `INTERSECT ALL`, sequences, schema DDL, an index inside `CREATE TABLE`, and every `ALTER TABLE` but one added, dropped or renamed column or a renamed table |
+| `SqliteDialect` | backticks (`` ` ``) | SQLite 3.39+, and 3.44+ for an ordered `Expr::stringAgg()`; doubles only the single quote and writes a boolean as `1` / `0`; writes `cast()` to a date or a time, `extract()`, `dateAdd()`, `random()` and `stringAgg()` with SQLite's own functions; renders set operands bare, one that is a set of its own from a derived table, null-safe operators as `IS` / `IS NOT`, and DDL in SQLite's forms: `INTEGER PRIMARY KEY AUTOINCREMENT`, `NOT NULL` on a primary key, a non-literal `DEFAULT` in parentheses, TRUNCATE as `DELETE FROM`; rejects `ON DUPLICATE KEY UPDATE`, a constraint as the conflict target, an upsert after `DEFAULT VALUES`, `DELETE ... USING`, `ORDER BY` / `LIMIT` on UPDATE and DELETE, `MERGE`, `LATERAL`, `ROLLUP`, `CUBE`, `GROUPING SETS`, `ANY` / `SOME` / `ALL`, `DISTINCT ON`, row locks, `EXCEPT ALL` / `INTERSECT ALL`, sequences, schema DDL, an index inside `CREATE TABLE`, and every `ALTER TABLE` but one added, dropped or renamed column or a renamed table |
 
 Every dialect quotes each part of a qualified name on its own and doubles its quote character inside
 a part, so ``quoteIdentifier('a`b')`` is ``` `a``b` ``` and `quoteIdentifier('t.*')` is `` `t`.* ``. A name
@@ -69,6 +69,8 @@ takes a double-quoted name that matches no column for a string, so a misspelled 
 compare as a constant instead of failing. **It gates nothing on its version.** It renders for SQLite
 3.39 and later, where `RIGHT` and `FULL` joins arrived, and an older SQLite rejects what it lacks with
 an error of its own: those joins before 3.39, `RETURNING` before 3.35, `UPDATE ... FROM` before 3.33.
+The one exception is an ordered `Expr::stringAgg()`: SQLite takes an `ORDER BY` inside an aggregate
+from 3.44, and 3.40 rejects it as a syntax error.
 
 [↑ Back to top](#)
 
@@ -218,6 +220,13 @@ and says how each writes it.
 | A LIKE that ignores case (`Expr::ilike()`, `caseInsensitive`) | ✅ *(with `LOWER()`)* | ✅ *(as `ILIKE`)* | ✅ *(with `LOWER()`)* | ✅ *(with `LOWER()`, for ASCII letters)* |
 | `Expr::regexp()` | ✅ *(as `REGEXP`)* | ✅ *(as `~`)* | ✅ *(as `REGEXP`, behind `(?-i)`)* | ✅ *(as `REGEXP`)* |
 | `Expr::regexp()` ignoring case — `Feature::CaseInsensitiveRegexp` | ✅ *(behind `(?i)`)* | ✅ *(as `~*`)* | ✅ *(behind `(?i)`)* | ❌ |
+| `Expr::concat()` | ✅ | ✅ *(the first part cast to `TEXT`)* | ✅ *(as `CONCAT()`)* | ✅ |
+| `Expr::cast()` | ✅ | ✅ | ✅ *(as `SIGNED`, `DOUBLE`, `CHAR`, `DATETIME`)* | ✅ *(a date or a time with `DATE()`, `DATETIME()`, `TIME()`)* |
+| `Expr::random()` | ✅ *(as `RANDOM()`)* | ✅ *(as `RANDOM()`)* | ✅ *(as `RAND()`)* | ✅ *(scaled from `RANDOM()`)* |
+| `Expr::extract()` | ✅ | ✅ *(the second rounded down)* | ✅ | ✅ *(with `STRFTIME()`)* |
+| `Expr::dateAdd()` | ✅ *(with `INTERVAL`)* | ✅ *(with `INTERVAL`)* | ✅ *(as `DATE_ADD()`)* | ✅ *(with `DATETIME()`, held to the month's last day)* |
+| `Expr::stringAgg()` | ✅ *(as `STRING_AGG()`)* | ✅ *(the value cast to `TEXT`)* | ✅ *(as `GROUP_CONCAT()`)* | ✅ *(as `GROUP_CONCAT()`, ordered from 3.44)* |
+| `filter()` on an aggregate | ✅ | ✅ | ✅ *(as a `CASE` in `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`, `stringAgg()`)* | ✅ |
 | Index inside `CREATE TABLE` / `ALTER TABLE` — `Feature::IndexInTable` | ✅ | ❌ | ✅ | ❌ |
 | `autoIncrement()` | ✅ | ✅ *(as an identity column)* | ✅ | ✅ *(on the whole primary key)* |
 | `modifyColumn()` — `Feature::ModifyColumn` | ✅ | ✅ *(as `ALTER COLUMN`)* | ✅ | ❌ |
@@ -265,6 +274,15 @@ with the same rows. PostgreSQL rejects `DISTINCT` beside it, in either order, an
 which its dialect refuses, and an ORDER BY that does not start with its expressions, which it
 reports itself, as it matches a qualified column with an unqualified one and a position with the
 column at it.
+
+**The portable functions were measured on MariaDB 10.4 and 13.1, PostgreSQL 17 and SQLite 3.40,
+3.46 and 3.54**, and the test suite runs each of them on every engine. MariaDB reads `||` as a
+logical OR, and rejects `BIGINT`, `DOUBLE PRECISION`, `TEXT` and `TIMESTAMP` in a `CAST`, a bound
+`SEPARATOR` and `FILTER` as syntax errors. PostgreSQL rejects `||` between two operands neither of
+which is text, `STRING_AGG()` of an integer, and an `EXTRACT()` or a date sum on text it cannot
+type. SQLite has no `EXTRACT`, reads a `CAST` to `DATE` as a number, carries a month that runs past
+its end into the next, and gives an integer from `RANDOM()`. What each engine makes of the values
+it is given is in [Expressions](expressions.md#portable-functions).
 
 **The SQLite column was measured on SQLite 3.40, 3.46 and 3.54**, and the SQLite dialect refuses
 what the oldest of them rejects. `ORDER BY` and `LIMIT` on UPDATE and DELETE are refused although

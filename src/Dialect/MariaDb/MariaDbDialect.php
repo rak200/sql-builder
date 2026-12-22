@@ -7,21 +7,27 @@ namespace Rak200\SqlBuilder\Dialect\MariaDb;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\BinaryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\CastExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ConcatExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DateAddExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ExcludedExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ForeignKeyRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\FunctionExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JoinRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\RandomExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SetRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\StringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer;
@@ -29,11 +35,17 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ViewRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as DefaultBinaryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\CastExpressionRenderer as DefaultCastExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ConcatExpressionRenderer as DefaultConcatExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\DateAddExpressionRenderer as DefaultDateAddExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ExcludedExpressionRenderer as DefaultExcludedExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\FunctionExpressionRenderer as DefaultFunctionExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer as DefaultGroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer as DefaultJoinRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer as DefaultOrderRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\RandomExpressionRenderer as DefaultRandomExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer as DefaultRegexpExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\StringAggExpressionRenderer as DefaultStringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as DefaultUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidOutputExpressionRenderer as DefaultUuidOutputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
@@ -91,6 +103,9 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   `WITH ROLLUP`, and a share lock as `LOCK IN SHARE MODE` (see
  *   {@see SelectRenderer}); `NULLS FIRST` / `NULLS LAST` are emulated with
  *   `expr IS NULL` (see {@see OrderRenderer}).
+ * - **Functions** take MariaDB's names: `CONCAT()`, `RAND()`, `DATE_ADD()`,
+ *   `GROUP_CONCAT()` and the types its `CAST` takes; an aggregate's `FILTER`
+ *   moves into its argument as a `CASE` (see {@see FunctionExpressionRenderer}).
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -259,5 +274,35 @@ class MariaDbDialect extends DefaultDialect
     protected function foreignKeyRenderer(): DefaultForeignKeyRenderer
     {
         return $this->foreignKeyRenderer ??= new ForeignKeyRenderer($this);
+    }
+
+    protected function concatExpressionRenderer(): DefaultConcatExpressionRenderer
+    {
+        return $this->concatExpressionRenderer ??= new ConcatExpressionRenderer($this);
+    }
+
+    protected function castExpressionRenderer(): DefaultCastExpressionRenderer
+    {
+        return $this->castExpressionRenderer ??= new CastExpressionRenderer($this);
+    }
+
+    protected function randomExpressionRenderer(): DefaultRandomExpressionRenderer
+    {
+        return $this->randomExpressionRenderer ??= new RandomExpressionRenderer($this);
+    }
+
+    protected function dateAddExpressionRenderer(): DefaultDateAddExpressionRenderer
+    {
+        return $this->dateAddExpressionRenderer ??= new DateAddExpressionRenderer($this);
+    }
+
+    protected function stringAggExpressionRenderer(): DefaultStringAggExpressionRenderer
+    {
+        return $this->stringAggExpressionRenderer ??= new StringAggExpressionRenderer($this);
+    }
+
+    protected function functionExpressionRenderer(): DefaultFunctionExpressionRenderer
+    {
+        return $this->functionExpressionRenderer ??= new FunctionExpressionRenderer($this);
     }
 }

@@ -11,7 +11,9 @@ use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ConcatExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\DeleteRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\LikeExpressionRenderer;
@@ -21,15 +23,19 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SetRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\StringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ViewRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as DefaultBinaryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ConcatExpressionRenderer as DefaultConcatExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ExtractExpressionRenderer as DefaultExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\LikeExpressionRenderer as DefaultLikeExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer as DefaultNextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer as DefaultRegexpExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\StringAggExpressionRenderer as DefaultStringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as DefaultUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer as DefaultIndexRenderer;
@@ -61,6 +67,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   (see {@see IndexRenderer}).
  * - **A lock** is refused on a query with GROUP BY, HAVING or DISTINCT, and on an operand of a set
  *   operation, as PostgreSQL rejects both (see {@see SelectRenderer} and {@see SetRenderer}).
+ * - **Functions** cast the first part of a concatenation and the value of `STRING_AGG()` to `TEXT`,
+ *   which PostgreSQL's `||` and `STRING_AGG()` require, and round `EXTRACT`'s second down to the
+ *   whole second (see {@see ConcatExpressionRenderer}).
  *
  * Placeholders are the default binder's `?`, which `pdo_pgsql` rewrites into
  * PostgreSQL's own `$1`, `$2`, … before preparing on the server.
@@ -250,5 +259,20 @@ class PostgresDialect extends DefaultDialect
     protected function regexpExpressionRenderer(): DefaultRegexpExpressionRenderer
     {
         return $this->regexpExpressionRenderer ??= new RegexpExpressionRenderer($this);
+    }
+
+    protected function concatExpressionRenderer(): DefaultConcatExpressionRenderer
+    {
+        return $this->concatExpressionRenderer ??= new ConcatExpressionRenderer($this);
+    }
+
+    protected function extractExpressionRenderer(): DefaultExtractExpressionRenderer
+    {
+        return $this->extractExpressionRenderer ??= new ExtractExpressionRenderer($this);
+    }
+
+    protected function stringAggExpressionRenderer(): DefaultStringAggExpressionRenderer
+    {
+        return $this->stringAggExpressionRenderer ??= new StringAggExpressionRenderer($this);
     }
 }

@@ -21,6 +21,7 @@ use Rak200\SqlBuilder\Dml\Select;
 - [Logical composition](#logical-composition)
 - [Arithmetic chains](#arithmetic-chains)
 - [Function calls and aggregates](#function-calls-and-aggregates)
+- [Portable functions](#portable-functions)
 - [CASE WHEN](#case-when)
 - [Subqueries and EXISTS](#subqueries-and-exists)
 - [Window functions (OVER)](#window-functions-over)
@@ -304,6 +305,124 @@ Expr::min('price');                        // MIN(`price`) AS `MIN`
 ```
 
 Function arguments follow the standard normalisation: `ExpressionInterface` passes through, strings become column references, other scalars become literal values. Each call returns an `Expression\Func`, whose name is uppercased.
+
+[↑ Back to top](#)
+
+## Portable functions
+
+**A function that each engine names or reads its own way has a factory of its own**, which every
+dialect writes in its engine's form. `Expr::func()` still writes any other function exactly as it is
+named. The arguments normalise as `func()`'s do, so a string is a column and text goes through
+`Expr::val()`:
+
+```php
+use Rak200\SqlBuilder\Common\Enum\CastType;
+use Rak200\SqlBuilder\Common\Enum\DatePart;
+
+Expr::concat('first_name', Expr::val(' '), 'last_name');
+// default, SQLite: (`first_name` || ' ' || `last_name`)
+// MariaDB: CONCAT(`first_name`, ' ', `last_name`)
+// PostgreSQL: (CAST("first_name" AS TEXT) || ' ' || "last_name")
+Expr::cast('price', CastType::Integer);
+// default: CAST(`price` AS BIGINT)
+// MariaDB: CAST(`price` AS SIGNED)
+// SQLite: CAST(`price` AS INTEGER)
+Expr::cast('created_at', CastType::Date);
+// default, MariaDB: CAST(`created_at` AS DATE)
+// SQLite: DATE(`created_at`)
+Expr::random();
+// default, PostgreSQL: RANDOM()
+// MariaDB: RAND()
+// SQLite: (ABS(RANDOM() % 9007199254740992) / 9007199254740992.0)
+Expr::extract(DatePart::Month, 'created_at');
+// default, MariaDB: EXTRACT(MONTH FROM `created_at`)
+// SQLite: CAST(STRFTIME('%m', `created_at`) AS INTEGER)
+Expr::dateAdd('created_at', 1, DatePart::Month);
+// default: (`created_at` + 1 * INTERVAL '1' MONTH)
+// MariaDB: DATE_ADD(`created_at`, INTERVAL 1 MONTH)
+// SQLite: DATETIME(`created_at`, 1 || ' months', ...)
+// parameters: [1]
+```
+
+`CastType` names six types, and each dialect writes each one as its engine's `CAST` takes it: MariaDB
+rejects `BIGINT`, `DOUBLE PRECISION`, `TEXT` and `TIMESTAMP` there, and its dialect writes `SIGNED`,
+`DOUBLE`, `CHAR` and `DATETIME`. There is no decimal type: without a precision, MariaDB casts to
+`DECIMAL(10,0)`, so `1.239` gives `1` and a number of more digits is cut to `9999999999` without an
+error, where PostgreSQL keeps every digit and SQLite gives a floating-point number. **SQLite has no date types**, and reads a `CAST` to `DATE` as a
+number, the year, so its dialect converts to a date or a time with `DATE()`, `DATETIME()` and
+`TIME()`. `concat()` gives NULL when any part is NULL, on every engine; a part that may be NULL goes
+through `COALESCE()` to count as empty. `random()` gives a number from 0, inclusive, to 1, exclusive,
+a new one for each row, which SQLite's dialect scales from the 64-bit integer SQLite's `RANDOM()`
+gives. `extract()` gives the part as a whole number, the second included, which PostgreSQL would
+give with its fraction.
+
+**A move by months or years that would pass the end of a month lands on its last day**, as MariaDB
+and PostgreSQL move a date: January 31, 2024 and one month is February 29. SQLite would carry the
+extra days into March, so its dialect steps back over them. That gave MariaDB's and PostgreSQL's
+answer for every day of five years, moved by up to 25 months or 3 years either way, on SQLite 3.40,
+3.46 and 3.54. A negative amount moves the date back, and the amount can be an expression, such as a
+column.
+
+**`Expr::stringAgg()` joins the values of a group into one text**, with a separator between each
+two. MariaDB and SQLite write it `GROUP_CONCAT()`, and it is aliased `STRING_AGG` unless it is given
+an alias, as `count()` is aliased `COUNT`, so the column has one name on every engine. `orderBy()`
+orders the values, each call appending, with a direction and a `NULLS` placement as
+`Select::orderBy()` takes them:
+
+```php
+Select::create()
+    ->select('user_id', Expr::stringAgg('tag', ', ', 'tags')->orderBy('tag'))
+    ->from('posts')
+    ->groupBy('user_id');
+// default: SELECT `user_id`, STRING_AGG(`tag`, ', ' ORDER BY `tag` ASC) AS `tags` FROM `posts` GROUP BY `user_id`
+// MariaDB: SELECT `user_id`, GROUP_CONCAT(`tag` ORDER BY `tag` ASC SEPARATOR ', ') AS `tags` FROM ...
+// PostgreSQL: SELECT "user_id", STRING_AGG(CAST("tag" AS TEXT), ', ' ORDER BY "tag" ASC) AS "tags" FROM ...
+// SQLite: SELECT `user_id`, GROUP_CONCAT(`tag`, ', ' ORDER BY `tag` ASC) AS `tags` FROM ...
+```
+
+The separator is always written as a literal, never bound, because MariaDB takes nothing else
+there. PostgreSQL's `STRING_AGG()` takes only text, so its dialect casts the value to `TEXT`. NULL
+values are skipped, and a group with no other value gives NULL. **SQLite takes an `ORDER BY` inside
+an aggregate from 3.44**, and an older SQLite rejects the ordered form as a syntax error; the
+unordered one runs from 3.39. MariaDB cuts the result at `group_concat_max_len`, 1 MiB by default,
+with a warning and no error.
+
+**An aggregate takes `filter()`**, which the `Filterable` trait gives `Func` and `StringAgg`, and
+then aggregates only the rows that meet its condition. A second call ANDs its condition with the
+first. MariaDB has no `FILTER`, so its dialect moves the condition into the argument, as a `CASE`
+that gives NULL for a row it leaves out, which `COUNT`, `SUM`, `AVG`, `MIN`, `MAX` and
+`stringAgg()` skip. Each then gives what its `FILTER` gives, 0 or NULL over no row. Any other
+function might not skip that NULL, so MariaDB's dialect refuses a filter on it:
+
+```php
+Expr::count('*', 'paid')->filter(Expr::eq('status', 'paid'));
+// default, SQLite: COUNT(*) FILTER (WHERE (`status` = 'paid')) AS `paid`
+// MariaDB: COUNT(CASE WHEN (`status` = 'paid') THEN 1 END) AS `paid`
+// PostgreSQL: COUNT(*) FILTER (WHERE ("status" = 'paid')) AS "paid"
+// parameters: ['paid']
+Expr::sum('amount', 'refunded')->filter(Expr::eq('kind', 'refund'));
+// MariaDB: SUM(CASE WHEN (`kind` = 'refund') THEN `amount` END) AS `refunded`
+Expr::func('JSON_ARRAYAGG', 'tag')->filter(Expr::eq('kind', 'note'));
+// MariaDB: UnsupportedFeatureException: MariaDB does not support FILTER; ...
+```
+
+**The SQL is portable; what each engine makes of the value it is given is its own.** Measured on
+MariaDB 10.4 and 13.1, PostgreSQL 17 and SQLite 3.40, 3.46 and 3.54:
+
+| Case | MariaDB | PostgreSQL | SQLite |
+|------|---------|------------|--------|
+| `cast()` of `3.7` and `-3.5` to `Integer` | `4` and `-4` | `4` and `-4` | `3` and `-3` |
+| `cast()` of the text `'12abc'` to `Integer` | `12` | an error | `12` |
+| `cast()` of the text `'2024-02-30'` to `Date` | NULL | an error | `'2024-03-01'` |
+| `cast()` of a value with a fraction of a second to `DateTime` or `Time` | the fraction dropped | the fraction kept | the fraction dropped |
+| `extract()` or `dateAdd()` of a date given as text, inline or bound | runs | an error, until it is cast | runs |
+| `extract()` of the hour of a `DATE` | `0` | an error | `0` |
+| `dateAdd()` of days, months or years to a `DATE` | a `DATE` | a timestamp | the text of a date and time |
+
+A date given as text is therefore cast first, with `Expr::cast($date, CastType::Date)`, which every
+engine reads. MariaDB and PostgreSQL round a number to an integer, a decimal half away from zero and
+a double half to even, where SQLite truncates. PostgreSQL's `EXTRACT()` gives a `numeric`, which PDO
+returns as a string.
 
 [↑ Back to top](#)
 

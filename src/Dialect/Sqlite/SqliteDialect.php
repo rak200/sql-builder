@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\Sqlite;
 
+use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as DefaultBinaryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\CastExpressionRenderer as DefaultCastExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\DateAddExpressionRenderer as DefaultDateAddExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\ExtractExpressionRenderer as DefaultExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer as DefaultGroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer as DefaultJoinRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer as DefaultNextValueExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\RandomExpressionRenderer as DefaultRandomExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer as DefaultRegexpExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\StringAggExpressionRenderer as DefaultStringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UnaryExpressionRenderer as DefaultUnaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ForeignKeyRenderer as DefaultForeignKeyRenderer;
@@ -29,8 +35,11 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer as DefaultSelectRender
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer as DefaultSetRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\BinaryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\CastExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\DateAddExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\DeleteRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\IndexRenderer;
@@ -38,11 +47,13 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JoinRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\NextValueExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\RandomExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SetRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\StringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\UnaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\UniqueKeyRenderer;
@@ -67,6 +78,9 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ViewRenderer;
  *   its kin, `ANY` and `ALL`, `ON DUPLICATE KEY UPDATE`, `DELETE … USING`, row locks (see
  *   {@see SelectRenderer}), `EXCEPT ALL` and `INTERSECT ALL` (see {@see SetRenderer}), and most of
  *   ALTER TABLE.
+ * - **Functions** take SQLite's forms: `DATE()`, `DATETIME()` and `TIME()` for a cast to a date or a
+ *   time, `STRFTIME()` for `EXTRACT`, `DATETIME()` for a moved date, held to the last day of a month
+ *   (see {@see DateAddExpressionRenderer}), a scaled `RANDOM()`, and `GROUP_CONCAT()`.
  *
  * Identifiers keep the default dialect's backticks. SQLite reads the standard double quotes too, but
  * it takes a double-quoted name that matches no column for a string, so a misspelled column would
@@ -76,7 +90,9 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ViewRenderer;
  * `rep.events` is the table `events` of the database attached as `rep`.
  *
  * The dialect gates nothing on its version. 3.39 is where the newest syntax it renders arrived, RIGHT
- * and FULL JOIN, and an older SQLite rejects what it lacks as a syntax error.
+ * and FULL JOIN, and an older SQLite rejects what it lacks as a syntax error. The one exception is an
+ * ordered {@see Expr::stringAgg()}, whose `ORDER BY` inside the aggregate SQLite takes from 3.44 (see
+ * {@see StringAggExpressionRenderer}).
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -85,7 +101,7 @@ class SqliteDialect extends DefaultDialect
     /**
      * The version of SQLite from which this dialect renders a feature, which is never a version.
      *
-     * What it renders runs from 3.39, and what it refuses no release measured runs, except a
+     * Every feature it renders runs from 3.39, and what it refuses no release measured runs, except a
      * regular-expression match that ignores case: `REGEXP` calls the application's `regexp()`
      * function, and only that function knows how a pattern says so.
      *
@@ -237,5 +253,30 @@ class SqliteDialect extends DefaultDialect
     protected function joinRenderer(): DefaultJoinRenderer
     {
         return $this->joinRenderer ??= new JoinRenderer($this);
+    }
+
+    protected function castExpressionRenderer(): DefaultCastExpressionRenderer
+    {
+        return $this->castExpressionRenderer ??= new CastExpressionRenderer($this);
+    }
+
+    protected function randomExpressionRenderer(): DefaultRandomExpressionRenderer
+    {
+        return $this->randomExpressionRenderer ??= new RandomExpressionRenderer($this);
+    }
+
+    protected function extractExpressionRenderer(): DefaultExtractExpressionRenderer
+    {
+        return $this->extractExpressionRenderer ??= new ExtractExpressionRenderer($this);
+    }
+
+    protected function dateAddExpressionRenderer(): DefaultDateAddExpressionRenderer
+    {
+        return $this->dateAddExpressionRenderer ??= new DateAddExpressionRenderer($this);
+    }
+
+    protected function stringAggExpressionRenderer(): DefaultStringAggExpressionRenderer
+    {
+        return $this->stringAggExpressionRenderer ??= new StringAggExpressionRenderer($this);
     }
 }

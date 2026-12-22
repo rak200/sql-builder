@@ -12,6 +12,8 @@ use PDOStatement;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Enum\CastType;
+use Rak200\SqlBuilder\Common\Enum\DatePart;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Operator\Math;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
@@ -422,6 +424,70 @@ final class PdoSmokeTest extends TestCase
         ;
 
         $this->assertSame(['e', 'n'], $this->column($query));
+    }
+
+    /**
+     * SQLite gives the portable functions the answers MariaDB and PostgreSQL give (#79): its cast
+     * to a date goes through `DATE()`, as `CAST(… AS DATE)` reads a number, and a move by months
+     * lands on the last day of a month, bound values included. It orders inside an aggregate from
+     * 3.44, and rejects that as a syntax error before.
+     */
+    public function testSqliteGivesThePortableFunctionsTheOtherEnginesAnswers(): void
+    {
+        $this->pdo->exec('CREATE TABLE `sqlb_fn` (`id` INTEGER PRIMARY KEY, `grp` INTEGER NOT NULL, `first_name` TEXT NOT NULL, `last_name` TEXT, `code` TEXT NOT NULL, `total` INTEGER NOT NULL, `status` TEXT NOT NULL, `at` TEXT NOT NULL, `at0` TEXT NOT NULL, `d` TEXT NOT NULL)');
+        $this->pdo->exec("INSERT INTO `sqlb_fn` VALUES (1, 1, 'Ann', 'Lee', '12', 5, 'paid', '2024-01-31 10:30:45.678', '2024-01-31 10:30:45', '2024-01-31'), (2, 1, 'Bob', NULL, '7', 7, 'open', '2024-02-29 23:59:59.999', '2024-02-29 23:59:59', '2024-02-29'), (3, 1, 'Al', 'Kim', '30', 9, 'paid', '2024-03-31 00:00:00', '2024-03-31 00:00:00', '2024-03-31'), (4, 2, 'Cy', 'Ng', '4', 1, 'open', '2023-12-31 12:00:00', '2023-12-31 12:00:00', '2023-12-31')");
+        $each = fn (ExpressionInterface $value): array => $this->column(Select::create()->select($value)->from('sqlb_fn')->orderBy('id'));
+        $bound = function (ExpressionInterface $value): array {
+            $prepared = Select::create()->select($value)->from('sqlb_fn')->orderBy('id')->prepare($this->dialect);
+            $statement = $this->pdo->prepare($prepared->sql);
+            $prepared->bindTo($statement);
+            $statement->execute();
+
+            return $statement->fetchAll(PDO::FETCH_COLUMN);
+        };
+        $paid = Expr::eq('status', 'paid');
+
+        $names = $each(Expr::concat('first_name', Expr::val(' '), 'last_name'));
+        $this->assertSame(['Ann Lee', null, 'Al Kim', 'Cy Ng'], $names);
+        $this->assertSame([4, 2, 1, 3], $this->column(Select::create()->select('id')->from('sqlb_fn')->orderBy(Expr::cast('code', CastType::Integer))));
+        $this->assertSame(['2024-01-31', '2024-02-29', '2024-03-31', '2023-12-31'], $each(Expr::cast('at', CastType::Date)));
+        $this->assertSame(['2024-01-31 10:30:45', '2024-02-29 23:59:59', '2024-03-31 00:00:00', '2023-12-31 12:00:00'], $each(Expr::cast('at', CastType::DateTime)));
+        $this->assertSame(['10:30:45', '23:59:59', '00:00:00', '12:00:00'], $each(Expr::cast('at', CastType::Time)));
+        $this->assertSame([1.5, 1.5, 1.5, 1.5], $each(Expr::cast(Expr::val('1.5'), CastType::Double)));
+        $this->assertSame([2024], $this->column("SELECT CAST('2024-01-15' AS DATE)"));
+        $integers = Select::create()->select(Expr::cast(Expr::val(3.7), CastType::Integer), Expr::cast(Expr::val(-3.5), CastType::Integer), Expr::cast(Expr::val('12abc'), CastType::Integer));
+        $this->assertSame([3, -3, 12], $this->query($integers->toSql($this->dialect))->fetch(PDO::FETCH_NUM));
+
+        foreach ($each(Expr::random()) as $random) {
+            $this->assertIsFloat($random);
+            $this->assertGreaterThanOrEqual(0, $random);
+            $this->assertLessThan(1, $random);
+        }
+
+        $this->assertSame([2024, 1, 31, 10, 30, 45], array_map(static fn (DatePart $part): mixed => $each(Expr::extract($part, 'at'))[0], DatePart::cases()));
+
+        $day = static fn (ExpressionInterface $moved): ExpressionInterface => Expr::cast($moved, CastType::Date);
+        $this->assertSame(['2024-02-29', '2024-03-29', '2024-04-30', '2024-01-31'], $each($day(Expr::dateAdd('d', 1, DatePart::Month))));
+        $this->assertSame(['2023-12-31', '2024-01-29', '2024-02-29', '2023-11-30'], $bound($day(Expr::dateAdd('d', Expr::param('n', -1), DatePart::Month))));
+        $this->assertSame(['2025-01-31', '2025-02-28', '2025-03-31', '2024-12-31'], $bound($day(Expr::dateAdd(Expr::ref('d'), 1, DatePart::Year))));
+        $this->assertSame(['2024-02-07', '2024-03-07', '2024-04-07', '2024-01-07'], $each($day(Expr::dateAdd('d', 7, DatePart::Day))));
+        $this->assertSame(['2024-01-31 10:32:15', '2024-03-01 00:01:29', '2024-03-31 00:01:30', '2023-12-31 12:01:30'], $each(Expr::dateAdd('at0', 90, DatePart::Second)));
+        $this->assertSame(['2024-01-31 12:30:45', '2024-03-01 01:59:59', '2024-03-31 02:00:00', '2023-12-31 14:00:00'], $each(Expr::dateAdd('at0', 2, DatePart::Hour)));
+
+        $groups = static fn (ExpressionInterface $value): Select => Select::create()->select($value)->from('sqlb_fn')->groupBy('grp')->orderBy('grp');
+        $this->assertSame(['Ann', null], $this->column($groups(Expr::stringAgg('first_name', ', ')->filter(Expr::eq('id', 1)))));
+        $this->assertSame([2, 14, null, 0, 7.0, 5], $this->query(Select::create()->select(Expr::count()->filter($paid), Expr::sum('total')->filter($paid), Expr::max('total')->filter(Expr::eq('status', 'none')), Expr::count('id')->filter(Expr::eq('status', 'none')), Expr::avg('total')->filter($paid), Expr::min('total')->filter($paid))->from('sqlb_fn')->toSql($this->dialect))->fetch(PDO::FETCH_NUM));
+        $this->assertSame([1, 1, 2, 2], $each(Expr::over(Expr::count()->filter($paid), Window::create()->orderBy('id'))));
+
+        $ordered = $groups(Expr::stringAgg('first_name', ', ')->orderBy('first_name')->filter($paid));
+        $version = $this->query('SELECT sqlite_version()')->fetchColumn();
+
+        if (is_string($version) && version_compare($version, '3.44', '>=')) {
+            $this->assertSame(['Al, Ann', null], $this->column($ordered));
+        } else {
+            $this->expectException(PDOException::class);
+            $this->column($ordered);
+        }
     }
 
     /**

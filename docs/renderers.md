@@ -96,6 +96,12 @@ the components under `Rak200\SqlBuilder\`.
 | `renderTruthExpression()` | `Common\Expression\Truth` | `Common\TruthExpressionRenderer` | `truthExpressionRenderer()` |
 | `renderRowExpression()` | `Common\Expression\Row` | `Common\RowExpressionRenderer` | `rowExpressionRenderer()` |
 | `renderFunctionExpression()` | `Common\Expression\Func` | `Common\FunctionExpressionRenderer` | `functionExpressionRenderer()` |
+| `renderConcatExpression()` | `Common\Expression\Concat` | `Common\ConcatExpressionRenderer` | `concatExpressionRenderer()` |
+| `renderCastExpression()` | `Common\Expression\Cast` | `Common\CastExpressionRenderer` | `castExpressionRenderer()` |
+| `renderRandomExpression()` | `Common\Expression\Random` | `Common\RandomExpressionRenderer` | `randomExpressionRenderer()` |
+| `renderExtractExpression()` | `Common\Expression\Extract` | `Common\ExtractExpressionRenderer` | `extractExpressionRenderer()` |
+| `renderDateAddExpression()` | `Common\Expression\DateAdd` | `Common\DateAddExpressionRenderer` | `dateAddExpressionRenderer()` |
+| `renderStringAggExpression()` | `Common\Expression\StringAgg` | `Common\StringAggExpressionRenderer` | `stringAggExpressionRenderer()` |
 | `renderGroupingExpression()` | `Common\Expression\Grouping` | `Common\GroupingExpressionRenderer` | `groupingExpressionRenderer()` |
 | `renderExistsExpression()` | `Common\Expression\Exists` | `Common\ExistsExpressionRenderer` | `existsExpressionRenderer()` |
 | `renderNextValueExpression()` | `Common\Expression\NextValue` | `Common\NextValueExpressionRenderer` | `nextValueExpressionRenderer()` |
@@ -139,9 +145,13 @@ Each extends the default renderer of the same name and changes only what its eng
 | Renderer | What it changes |
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `IS NOT DISTINCT FROM` as `a <=> b`, and `IS DISTINCT FROM` as `NOT (a <=> b)` |
+| `CastExpressionRenderer` | names the types as MariaDB's `CAST` takes them: `SIGNED`, `DOUBLE`, `CHAR` and `DATETIME` |
 | `ColumnRenderer` | stores `DataType::Uuid` as `BINARY(16)` |
+| `ConcatExpressionRenderer` | writes `CONCAT()`, as MariaDB reads the standard operator as a logical OR |
+| `DateAddExpressionRenderer` | writes `DATE_ADD(x, INTERVAL n unit)`, which keeps a `DATE` a `DATE` |
 | `DeleteRenderer` | refuses `USING`, and refuses an alias before 11.6 and `RETURNING` before 10.0.5 |
 | `ForeignKeyRenderer` | refuses `SET DEFAULT`, which MariaDB takes without an error and runs as `RESTRICT` |
+| `FunctionExpressionRenderer` | moves an aggregate's filter into its argument, as a `CASE` that gives NULL for a row it leaves out, and refuses it on any function but `COUNT`, `SUM`, `AVG`, `MIN` and `MAX` |
 | `GroupingExpressionRenderer` | refuses `CUBE`, `GROUPING SETS`, and a `ROLLUP` that `WITH ROLLUP` cannot express |
 | `IndexRenderer` | renders `DROP INDEX name ON table`, and refuses `CASCADE` |
 | `ExcludedExpressionRenderer` | writes the incoming row's column as `VALUES(column)`, as MariaDB has no `EXCLUDED` row |
@@ -149,11 +159,13 @@ Each extends the default renderer of the same name and changes only what its eng
 | `JoinRenderer` | refuses a `LATERAL` join and a `FULL` join |
 | `MergeRenderer` | refuses MERGE, which neither MariaDB nor MySQL implements |
 | `OrderRenderer` | emulates `NULLS FIRST` / `NULLS LAST` with `expr IS NULL DESC` / `ASC` |
+| `RandomExpressionRenderer` | writes `RAND()` |
 | `RegexpExpressionRenderer` | puts the pattern behind `(?-i)`, or `(?i)` to ignore case, so that `REGEXP` does not follow the collation |
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is a database |
 | `SelectRenderer` | renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and refuses it beside `ORDER BY`; writes a share lock as `LOCK IN SHARE MODE`, and refuses a lock that names its tables, and `SKIP LOCKED` before 10.6; refuses `DISTINCT ON` |
 | `SequenceRenderer` | writes `NOCACHE` and `NOCYCLE`, and refuses DROP SEQUENCE's `CASCADE` and `RESTRICT` |
 | `SetRenderer` | reads an operand with a `WITH` of its own from a named derived table, as MariaDB parses no `WITH` inside an operand in parentheses; refuses `EXCEPT ALL` and `INTERSECT ALL` before 10.5 |
+| `StringAggExpressionRenderer` | writes `GROUP_CONCAT(x ORDER BY … SEPARATOR ', ')`, with a filter as a `CASE` in its argument |
 | `TableRenderer` | refuses TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | refuses `FROM`, and refuses `RETURNING` before 13.0 |
@@ -175,7 +187,9 @@ overrides `unboundedLimit()`.
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `Binary::Regexp` as `~`, PostgreSQL's regular-expression match |
 | `ColumnRenderer` | renders `autoIncrement()` as an identity column, `NOT NULL` and without a `DEFAULT` |
+| `ConcatExpressionRenderer` | casts the first part to `TEXT`, as PostgreSQL concatenates no two operands of which neither is text |
 | `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
+| `ExtractExpressionRenderer` | rounds the second down, `FLOOR(EXTRACT(SECOND FROM x))`, to the whole second the other engines give |
 | `IndexRenderer` | writes the table's schema before the index's name on DROP, which names no table |
 | `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form, and `DO UPDATE` without a conflict target, its columns or a constraint |
 | `LikeExpressionRenderer` | spells a match that ignores case `ILIKE` |
@@ -185,6 +199,7 @@ overrides `unboundedLimit()`.
 | `SelectRenderer` | refuses a lock on a query with `GROUP BY`, `HAVING`, `DISTINCT` or `DISTINCT ON` |
 | `SequenceRenderer` | writes `noCache()` as `CACHE 1`, as PostgreSQL has no `NO CACHE` |
 | `SetRenderer` | refuses an operand that locks its rows |
+| `StringAggExpressionRenderer` | casts the value to `TEXT`, the one type PostgreSQL's `STRING_AGG()` takes |
 | `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for, and a rename beside another operation; translates `MODIFY COLUMN` into `ALTER COLUMN` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` before 15 |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
@@ -201,8 +216,11 @@ overrides `unboundedLimit()`.
 | Renderer | What it changes |
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `IS NOT DISTINCT FROM` as `IS`, and `IS DISTINCT FROM` as `IS NOT` |
+| `CastExpressionRenderer` | converts to a date or a time with `DATE()`, `DATETIME()` and `TIME()`, and names the other types `INTEGER`, `REAL` and `TEXT` |
 | `ColumnRenderer` | renders `autoIncrement()` as `AUTOINCREMENT`, and refuses it on a column that is not the whole primary key or that has a default; makes a primary key `NOT NULL`; puts a default that is not a literal in parentheses |
+| `DateAddExpressionRenderer` | moves the date with `DATETIME()`, and steps a move by months or years back to the last day of the month it would pass |
 | `DeleteRenderer` | refuses `USING`, `ORDER BY` and `LIMIT` |
+| `ExtractExpressionRenderer` | reads the part with `STRFTIME()`, cast to an integer |
 | `ForeignKeyRenderer` | refuses a parent table named with a schema |
 | `GroupingExpressionRenderer` | refuses `ROLLUP`, `CUBE` and `GROUPING SETS` |
 | `IndexRenderer` | moves the table's schema to the index name, and refuses DROP INDEX's `CASCADE` |
@@ -210,11 +228,13 @@ overrides `unboundedLimit()`.
 | `JoinRenderer` | refuses a `LATERAL` join |
 | `MergeRenderer` | refuses MERGE |
 | `NextValueExpressionRenderer` | refuses `nextVal()`, as SQLite has no sequences |
+| `RandomExpressionRenderer` | scales `RANDOM()`, a 64-bit integer, to the range from 0 to 1 the other engines give |
 | `RegexpExpressionRenderer` | refuses a `regexp()` that ignores case, which only the application's `regexp()` function can express |
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is an attached database |
 | `SelectRenderer` | refuses every lock, as SQLite has no row locks, and `DISTINCT ON` |
 | `SequenceRenderer` | refuses every sequence statement |
 | `SetRenderer` | renders each operand bare, and one with a `WITH`, `ORDER BY`, `LIMIT` or `OFFSET` as `SELECT * FROM (…)`; leaves the running result without parentheses before an `INTERSECT`, as SQLite already evaluates a chain left to right; refuses `EXCEPT ALL` and `INTERSECT ALL` |
+| `StringAggExpressionRenderer` | writes `GROUP_CONCAT(x, ', ' ORDER BY …)` |
 | `TableRenderer` | makes the columns of a primary key `NOT NULL` and moves a one-column key onto its auto-increment column; renders TRUNCATE as `DELETE FROM`; refuses an index inside CREATE or ALTER TABLE, more than one ALTER operation, `MODIFY COLUMN`, `ADD` and `DROP CONSTRAINT`, an added primary key, a new name with a schema, TRUNCATE's `RESTART IDENTITY`, and `CASCADE` and `RESTRICT` on DROP and TRUNCATE |
 | `UnaryExpressionRenderer` | refuses `ANY`, `SOME` and `ALL` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
@@ -228,6 +248,14 @@ overrides too, `SetRenderer::renderOperand()`,
 `renderSetOperand()`, `renderRunningResult()` and `renderOperator()`, which MariaDB's overrides too,
 `InsertRenderer::renderSource()`, `ColumnRenderer::renderDefault()`, and
 `IndexRenderer::renderName()` and `renderTable()`.
+
+The function renderers share one shape. Each default renderer appends the alias in `render()` and
+writes the call in a protected step, which is all an engine's renderer overrides:
+`ConcatExpressionRenderer::renderConcat()`, `CastExpressionRenderer::renderCast()` and `typeName()`,
+`RandomExpressionRenderer::renderRandom()`, `ExtractExpressionRenderer::renderExtract()`,
+`DateAddExpressionRenderer::renderDateAdd()`, `StringAggExpressionRenderer::renderAggregate()` and
+`renderValue()`, beside `renderOrderBy()` and `renderFilter()`, and
+`FunctionExpressionRenderer::renderCall()`.
 
 [↑ Back to top](#)
 

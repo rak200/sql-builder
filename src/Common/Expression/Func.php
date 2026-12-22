@@ -17,6 +17,8 @@ use Rak200\SqlBuilder\Common\Reference\Column as ColumnRef;
  */
 final class Func extends Expr
 {
+    use Filterable;
+
     /**
      * Uppercased function name.
      */

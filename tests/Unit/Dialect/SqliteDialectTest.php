@@ -21,8 +21,11 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer as BaseInsertRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer as BaseSetRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\BinaryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\CastExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\DateAddExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\DeleteRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\IndexRenderer;
@@ -30,11 +33,13 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JoinRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\NextValueExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\RandomExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SetRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\StringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\UnaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\UniqueKeyRenderer;
@@ -366,6 +371,11 @@ final class SqliteDialectTest extends TestCase
             'nextValueExpressionRenderer' => ['nextValueExpressionRenderer', NextValueExpressionRenderer::class],
             'joinRenderer' => ['joinRenderer', JoinRenderer::class],
             'selectRenderer' => ['selectRenderer', SelectRenderer::class],
+            'castExpressionRenderer' => ['castExpressionRenderer', CastExpressionRenderer::class],
+            'randomExpressionRenderer' => ['randomExpressionRenderer', RandomExpressionRenderer::class],
+            'extractExpressionRenderer' => ['extractExpressionRenderer', ExtractExpressionRenderer::class],
+            'dateAddExpressionRenderer' => ['dateAddExpressionRenderer', DateAddExpressionRenderer::class],
+            'stringAggExpressionRenderer' => ['stringAggExpressionRenderer', StringAggExpressionRenderer::class],
         ];
     }
 

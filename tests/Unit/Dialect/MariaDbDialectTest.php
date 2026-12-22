@@ -16,21 +16,27 @@ use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\BinaryExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\CastExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ConcatExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DateAddExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ExcludedExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ForeignKeyRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\FunctionExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JoinRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\RandomExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SetRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\StringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer;
@@ -252,6 +258,12 @@ final class MariaDbDialectTest extends TestCase
             'viewRenderer' => ['viewRenderer', ViewRenderer::class],
             'sequenceRenderer' => ['sequenceRenderer', SequenceRenderer::class],
             'foreignKeyRenderer' => ['foreignKeyRenderer', ForeignKeyRenderer::class],
+            'concatExpressionRenderer' => ['concatExpressionRenderer', ConcatExpressionRenderer::class],
+            'castExpressionRenderer' => ['castExpressionRenderer', CastExpressionRenderer::class],
+            'randomExpressionRenderer' => ['randomExpressionRenderer', RandomExpressionRenderer::class],
+            'dateAddExpressionRenderer' => ['dateAddExpressionRenderer', DateAddExpressionRenderer::class],
+            'stringAggExpressionRenderer' => ['stringAggExpressionRenderer', StringAggExpressionRenderer::class],
+            'functionExpressionRenderer' => ['functionExpressionRenderer', FunctionExpressionRenderer::class],
         ];
     }
 
