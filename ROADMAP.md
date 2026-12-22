@@ -18,18 +18,17 @@ dialects' answers.
 
 ### Composing queries
 
-1. **Pagination helpers** (#71). The `reset*()` methods drop the ORDER BY and LIMIT that a count
-   must not carry, and a count can wrap a set operation as it wraps a SELECT.
-2. **Rows from associative arrays** (#82). Columns taken from the keys, where positional
+1. **Rows from associative arrays** (#82). Columns taken from the keys, where positional
    `values()` depends on their order.
-3. **Debug rendering for logs** (#84). It shows each value as it is bound, now that every value
+2. **Debug rendering for logs** (#84). It shows each value as it is bound, now that every value
    is one PDO binds. The binder records where each value sits in the parameter list but not where
    its placeholder sits in the SQL, which this needs.
 
 ### Engine coverage
 
 1. **Row locking** (#69). `SKIP LOCKED` needs MariaDB 10.6, which 10.4 and 10.5 reject, so the
-   MariaDB dialect gates it on its version.
+   MariaDB dialect gates it on its version. `toCount()` and `toExists()` copy the query, so they
+   leave a lock out as they leave out the ORDER BY, LIMIT and OFFSET.
 2. **EXCEPT ALL and INTERSECT ALL** (#88). MariaDB 10.5 runs both, so no version gate is needed;
    SQLite rejects both, and its dialect refuses them.
 3. **DISTINCT ON** (#89). The first row per group on PostgreSQL; the other dialects refuse it.

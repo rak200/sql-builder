@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Dml;
 
 use InvalidArgumentException;
+use LogicException;
 use Rak200\Collections\Vector;
 use Rak200\SqlBuilder\Common\Composable;
 use Rak200\SqlBuilder\Common\Enum\JoinType;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Common\Expression\Row;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Join;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Common\Reference\Column as ColumnRef;
 use Rak200\SqlBuilder\Common\Reference\Table as TableReference;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Prepared\PreparedStatement;
@@ -32,6 +35,7 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
 final class Select implements ExpressionInterface
 {
     use Composable;
+    use Pageable;
 
     /**
      * Common Table Expressions declared via with()/withRecursive().
@@ -461,6 +465,98 @@ final class Select implements ExpressionInterface
     }
 
     /**
+     * Keep the rows that sort after a cursor in the `ORDER BY`, for keyset pagination: a page starts
+     * after the last row of the page before it, where an `OFFSET` reads every row before the page
+     * and discards them.
+     *
+     * The cursor holds that last row's value of each column the `ORDER BY` sorts on, keyed by the
+     * column and in the same order. When the columns all sort one way, the condition compares two
+     * rows, `((created_at, id) > (?, ?))`, with `<` for a descending order. A row comparison has a
+     * single direction, so when they do not, it compares column by column:
+     * `((a > ?) OR ((a = ?) AND (b < ?)))`. The condition AND-composes with the existing one.
+     *
+     * A value is read as a value predicate reads its own: an expression as it is, a `Select` or a
+     * `Set` as a subquery, and anything else bound under `prepare()`.
+     *
+     * It reads the `ORDER BY` as it stands, so it comes after {@see orderBy()}. The columns should be
+     * `NOT NULL`, as no comparison matches a `NULL`, and unique together, or the rows that tie with
+     * the cursor's row are skipped.
+     *
+     * @param array<string, mixed> $cursor the last row's value of each `ORDER BY` column, keyed by it
+     *
+     * @throws LogicException           when the query has no `ORDER BY`
+     * @throws InvalidArgumentException when a term sorts on an expression rather than a column or
+     *                                  places NULLs, when the cursor's keys are not the `ORDER BY`
+     *                                  columns in order, or when a value is null
+     */
+    public function seekAfter(array $cursor): static
+    {
+        if ($this->orderBy->isEmpty()) {
+            throw new LogicException('seekAfter() follows the ORDER BY, and the query has none: call orderBy() first.');
+        }
+
+        $columns = [];
+        $descending = [];
+        foreach ($this->orderBy as $order) {
+            if (!$order->expression instanceof ColumnRef) {
+                throw new InvalidArgumentException('seekAfter() keys the cursor by the columns the ORDER BY sorts on, and it sorts on an expression.');
+            }
+
+            if ($order->nullsPlacement !== null) {
+                throw new InvalidArgumentException(sprintf('The ORDER BY places the NULLs of %s, which seekAfter() cannot follow, as no comparison matches a NULL.', $order->expression->name));
+            }
+
+            $columns[] = $order->expression;
+            $descending[] = $order->direction === SortDirection::DESC;
+        }
+
+        $names = array_map(static fn (ColumnRef $column): string => $column->name, $columns);
+        if (array_keys($cursor) !== $names) {
+            throw new InvalidArgumentException(sprintf(
+                'The cursor is keyed by %s, and the ORDER BY sorts on %s: seekAfter() takes a value for each of those columns, keyed by it, in that order.',
+                $cursor === [] ? 'nothing' : implode(', ', array_keys($cursor)),
+                implode(', ', $names)
+            ));
+        }
+
+        $values = [];
+        foreach ($cursor as $column => $value) {
+            if ($value === null) {
+                throw new InvalidArgumentException(sprintf('The cursor holds a null for %s, which no comparison matches.', $column));
+            }
+
+            $values[] = match (true) {
+                $value instanceof Select, $value instanceof Set => Expression::subquery($value),
+                $value instanceof ExpressionInterface => $value,
+                default => Expression::val($value),
+            };
+        }
+
+        // The columns sort one way when some ascend or some descend, but not both.
+        $someDescend = in_array(true, $descending, true);
+        $someAscend = in_array(false, $descending, true);
+
+        if (count($columns) > 1 && $someDescend !== $someAscend) {
+            $row = new Row(...$columns);
+            $cursorRow = new Row(...$values);
+
+            return $this->where($someDescend ? Expression::lt($row, $cursorRow) : Expression::gt($row, $cursorRow));
+        }
+
+        $alternatives = [];
+        foreach ($columns as $index => $column) {
+            $terms = [];
+            for ($before = 0; $before < $index; ++$before) {
+                $terms[] = Expression::eq($columns[$before], $values[$before]);
+            }
+            $terms[] = $descending[$index] ? Expression::lt($column, $values[$index]) : Expression::gt($column, $values[$index]);
+            $alternatives[] = Expression::and(...$terms);
+        }
+
+        return $this->where(Expression::or(...$alternatives));
+    }
+
+    /**
      * Drop the projections, so that {@see select()} starts the list again. With none, the statement
      * selects `*`.
      */
@@ -541,6 +637,20 @@ final class Select implements ExpressionInterface
         $sql = $dialect->withBinder($binder)->renderSelect($this);
 
         return new PreparedStatement($sql, $binder->values(), $binder->positions(), $dialect);
+    }
+
+    /**
+     * A copy of the statement without its `ORDER BY`, `LIMIT` and `OFFSET`, which {@see Pageable}
+     * reads.
+     *
+     * A copy that selects `*` and is not `DISTINCT` selects `1` instead. It has the same rows, and
+     * MariaDB refuses a derived table with two columns of one name, which `*` over a join gives.
+     */
+    private function unpaged(): self
+    {
+        $copy = (clone $this)->resetOrderBy()->resetLimit()->resetOffset();
+
+        return $copy->columns->isEmpty() && !$copy->distinct ? $copy->select(Expression::raw('1')) : $copy;
     }
 
     /**

@@ -16,6 +16,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Operator\Math;
+use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
@@ -541,6 +542,51 @@ final class EngineTest extends TestCase
 
         $this->assertSame(['ayby'], $this->rows($query->prepare($this->dialect)));
         $this->assertSame(['ayby'], $this->rows(new PreparedStatement($query->toSql($this->dialect), [])));
+    }
+
+    /**
+     * A page, the count and the existence test come from one definition, and keyset pages walk the
+     * rows in their order, whichever way the columns sort (#71).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testPagesCountsAndSeeksRun(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec('CREATE TEMPORARY TABLE posts (id INT PRIMARY KEY, author INT NOT NULL, created INT NOT NULL)');
+        $this->pdo->exec('INSERT INTO posts VALUES (1, 1, 10), (2, 1, 20), (3, 2, 20), (4, 2, 30), (5, 3, 30), (6, 3, 30), (7, 1, 40)');
+        $this->pdo->exec('CREATE TEMPORARY TABLE authors (id INT PRIMARY KEY, name VARCHAR(10) NOT NULL)');
+        $this->pdo->exec("INSERT INTO authors VALUES (1, 'a'), (2, 'b'), (3, 'c')");
+        $created = [1 => 10, 2 => 20, 3 => 20, 4 => 30, 5 => 30, 6 => 30, 7 => 40];
+        $rows = fn (Select $query): array => $this->rows($query->prepare($this->dialect));
+        $newest = static fn (): Select => Select::create()->select('id')->from('posts')->orderBy('created', Direction::DESC)->orderBy('id', Direction::DESC);
+
+        $this->assertSame([4, 3, 2], $rows($newest()->page(2, 3)));
+        $this->assertSame([6], $rows($newest()->where(Expr::gt('created', 15))->page(2, 3)->toCount()));
+        $this->assertSame([3], $rows(Select::create()->select('author')->from('posts')->groupBy('author')->toCount()));
+        $this->assertSame([4], $rows(Select::create()->distinct()->select('created')->from('posts')->toCount()));
+        $this->assertSame([7], $rows(Select::create()->from('posts')->join('authors', null, Expr::eqColumn('authors.id', 'posts.author'))->toCount()));
+        $this->assertSame([3], $rows(Set::create(Select::create()->select('author')->from('posts')->where(Expr::eq('created', 30)))
+            ->union(Select::create()->select('id')->from('authors')->where(Expr::eq('name', 'a')))->orderBy('author')->limit(1)->toCount()));
+        $this->assertTrue((bool) $rows($newest()->where(Expr::gt('created', 35))->limit(0)->toExists())[0]);
+        $this->assertFalse((bool) $rows($newest()->where(Expr::gt('created', 40))->toExists())[0]);
+
+        $walk = function (Select $ordered) use ($created, $rows): array {
+            $seen = [];
+            $page = (clone $ordered)->limit(2);
+            while (($ids = $rows($page)) !== []) {
+                array_push($seen, ...$ids);
+                $last = $ids[array_key_last($ids)];
+                $this->assertIsInt($last);
+                $page = (clone $ordered)->limit(2)->seekAfter(['created' => $created[$last], 'id' => $last]);
+            }
+
+            return $seen;
+        };
+
+        $this->assertSame([7, 6, 5, 4, 3, 2, 1], $walk($newest()));
+        $this->assertSame([1, 3, 2, 6, 5, 4, 7], $walk(Select::create()->select('id')->from('posts')->orderBy('created')->orderBy('id', Direction::DESC)));
     }
 
     /**

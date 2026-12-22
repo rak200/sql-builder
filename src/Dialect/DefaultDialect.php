@@ -19,6 +19,7 @@ use Rak200\SqlBuilder\Common\Expression\NextValue as NextValueExpression;
 use Rak200\SqlBuilder\Common\Expression\Param as ParameterExpression;
 use Rak200\SqlBuilder\Common\Expression\Raw as RawExpression;
 use Rak200\SqlBuilder\Common\Expression\Regexp as RegexpExpression;
+use Rak200\SqlBuilder\Common\Expression\Row as RowExpression;
 use Rak200\SqlBuilder\Common\Expression\Sql as SqlExpression;
 use Rak200\SqlBuilder\Common\Expression\Subquery as SubqueryExpression;
 use Rak200\SqlBuilder\Common\Expression\Truth as TruthExpression;
@@ -58,6 +59,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ParameterExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RawExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\RowExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SimpleIdentifierRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SqlExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SubqueryExpressionRenderer;
@@ -120,6 +122,7 @@ class DefaultDialect extends Dialect
     protected ?RawExpressionRenderer $rawExpressionRenderer = null;
     protected ?SqlExpressionRenderer $sqlExpressionRenderer = null;
     protected ?TruthExpressionRenderer $truthExpressionRenderer = null;
+    protected ?RowExpressionRenderer $rowExpressionRenderer = null;
     protected ?FunctionExpressionRenderer $functionExpressionRenderer = null;
     protected ?GroupingExpressionRenderer $groupingExpressionRenderer = null;
     protected ?NextValueExpressionRenderer $nextValueExpressionRenderer = null;
@@ -380,6 +383,12 @@ class DefaultDialect extends Dialect
         return $this->truthExpressionRenderer()->render($component);
     }
 
+    /** Render a row value through {@see rowExpressionRenderer()}, which a dialect overrides to change it. */
+    public function renderRowExpression(RowExpression $component): string
+    {
+        return $this->rowExpressionRenderer()->render($component);
+    }
+
     /** Render a function call through {@see functionExpressionRenderer()}, which a dialect overrides to change it. */
     public function renderFunctionExpression(FunctionExpression $component): string
     {
@@ -636,6 +645,11 @@ class DefaultDialect extends Dialect
         return $this->truthExpressionRenderer ??= new TruthExpressionRenderer($this);
     }
 
+    protected function rowExpressionRenderer(): RowExpressionRenderer
+    {
+        return $this->rowExpressionRenderer ??= new RowExpressionRenderer($this);
+    }
+
     protected function functionExpressionRenderer(): FunctionExpressionRenderer
     {
         return $this->functionExpressionRenderer ??= new FunctionExpressionRenderer($this);
@@ -742,6 +756,7 @@ class DefaultDialect extends Dialect
         $this->rawExpressionRenderer = null;
         $this->sqlExpressionRenderer = null;
         $this->truthExpressionRenderer = null;
+        $this->rowExpressionRenderer = null;
         $this->functionExpressionRenderer = null;
         $this->groupingExpressionRenderer = null;
         $this->existsExpressionRenderer = null;

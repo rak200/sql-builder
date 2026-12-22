@@ -22,6 +22,7 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
 final class Set implements ExpressionInterface
 {
     use Composable;
+    use Pageable;
 
     /** UNION set operator. */
     public const string UNION = 'UNION';
@@ -161,6 +162,17 @@ final class Set implements ExpressionInterface
         $sql = $dialect->withBinder($binder)->renderSet($this);
 
         return new PreparedStatement($sql, $binder->values(), $binder->positions(), $dialect);
+    }
+
+    /** A copy of the statement without its `ORDER BY`, `LIMIT` and `OFFSET`, which {@see Pageable} reads. */
+    private function unpaged(): self
+    {
+        $copy = clone $this;
+        $copy->orderBy->clear();
+        $copy->limit = null;
+        $copy->offset = null;
+
+        return $copy;
     }
 
     /**

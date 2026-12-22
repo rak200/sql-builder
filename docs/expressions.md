@@ -16,6 +16,7 @@ use Rak200\SqlBuilder\Dml\Select;
 - [Literals and raw SQL](#literals-and-raw-sql)
 - [Binary operators (predicates and arithmetic)](#binary-operators-predicates-and-arithmetic)
 - [Value predicates](#value-predicates)
+- [Row values](#row-values)
 - [Searching text](#searching-text)
 - [Logical composition](#logical-composition)
 - [Arithmetic chains](#arithmetic-chains)
@@ -162,6 +163,21 @@ Expr::equals(['status' => 'open', 'role' => ['admin', 'editor'], 'deleted_at' =>
 // sql: (((`status` = ?) AND (`role` IN (?, ?))) AND (`deleted_at` IS NULL))
 // parameters: ['open', 'admin', 'editor']
 ```
+
+[↑ Back to top](#)
+
+## Row values
+
+`Expr::row()` builds a row value, `(a, b)`, which compares with another row item by item, in order. Its items are read as a function's arguments are: a string is a column and anything else a value, so a string value goes through `Expr::val()`:
+
+```php
+Expr::gt(Expr::row('created_at', 'id'), Expr::row(Expr::val('2026-12-01'), 4512));
+// ((`created_at`, `id`) > ('2026-12-01', 4512))
+Expr::in(Expr::row('country', 'city'), [Expr::row(Expr::val('BR'), Expr::val('Recife')), Expr::row(Expr::val('PT'), Expr::val('Porto'))]);
+// ((`country`, `city`) IN (('BR', 'Recife'), ('PT', 'Porto')))
+```
+
+PostgreSQL, MariaDB and SQLite compare two rows of one length with `=`, `<>`, `<`, `<=`, `>` and `>=`, and test a row against a list of rows with `IN`. A row of no items is refused. [`seekAfter()`](select.md#keyset-pagination--seekafter) builds its keyset condition from two rows.
 
 [↑ Back to top](#)
 

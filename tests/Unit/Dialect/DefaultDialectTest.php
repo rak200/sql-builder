@@ -28,6 +28,7 @@ use Rak200\SqlBuilder\Common\Expression\NextValue;
 use Rak200\SqlBuilder\Common\Expression\Param;
 use Rak200\SqlBuilder\Common\Expression\Raw;
 use Rak200\SqlBuilder\Common\Expression\Regexp;
+use Rak200\SqlBuilder\Common\Expression\Row;
 use Rak200\SqlBuilder\Common\Expression\Sql;
 use Rak200\SqlBuilder\Common\Expression\Subquery;
 use Rak200\SqlBuilder\Common\Expression\Truth;
@@ -72,6 +73,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ParameterExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RawExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\RowExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SimpleIdentifierRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SqlExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SubqueryExpressionRenderer;
@@ -372,6 +374,7 @@ final class DefaultDialectTest extends TestCase
             'raw expression' => [static fn (DefaultDialect $d): string => $d->renderRawExpression(new Raw('NOW()')), 'NOW()'],
             'sql expression' => [static fn (DefaultDialect $d): string => $d->renderSqlExpression(new Sql('NOW() - ?', [new Value(1)])), 'NOW() - 1'],
             'truth expression' => [static fn (DefaultDialect $d): string => $d->renderTruthExpression(new Truth(true)), '(1 = 1)'],
+            'row expression' => [static fn (DefaultDialect $d): string => $d->renderRowExpression(new Row(new Value(1), new ColumnReference('a'))), '(1, `a`)'],
             'function expression' => [static fn (DefaultDialect $d): string => $d->renderFunctionExpression(new Func('lower', 'email')), 'LOWER(`email`)'],
             'grouping expression' => [static fn (DefaultDialect $d): string => $d->renderGroupingExpression(new Grouping(GroupingMode::Rollup, 'a', 'b')), 'ROLLUP (`a`, `b`)'],
             'exists expression' => [static fn (DefaultDialect $d): string => $d->renderExistsExpression(new Exists(new Subquery($select))), 'EXISTS (SELECT `id` FROM `users`)'],
@@ -496,6 +499,7 @@ final class DefaultDialectTest extends TestCase
             'rawExpressionRenderer' => ['rawExpressionRenderer', RawExpressionRenderer::class],
             'sqlExpressionRenderer' => ['sqlExpressionRenderer', SqlExpressionRenderer::class],
             'truthExpressionRenderer' => ['truthExpressionRenderer', TruthExpressionRenderer::class],
+            'rowExpressionRenderer' => ['rowExpressionRenderer', RowExpressionRenderer::class],
             'functionExpressionRenderer' => ['functionExpressionRenderer', FunctionExpressionRenderer::class],
             'groupingExpressionRenderer' => ['groupingExpressionRenderer', GroupingExpressionRenderer::class],
             'existsExpressionRenderer' => ['existsExpressionRenderer', ExistsExpressionRenderer::class],
@@ -546,6 +550,7 @@ final class DefaultDialectTest extends TestCase
             'raw' => [new Raw('NOW()'), 'NOW()'],
             'sql' => [new Sql('? ?? ?', [new Value(1), new Value(2)]), '1 ? 2'],
             'truth' => [new Truth(false), '(1 = 0)'],
+            'row' => [new Row(new Value('x'), new Value(2)), "('x', 2)"],
             'function' => [new Func('lower', 'email'), 'LOWER("email")'],
             'grouping' => [new Grouping(GroupingMode::Cube, 'a'), 'CUBE ("a")'],
             'subquery' => [new Subquery($select, 'sq'), '(SELECT "id" FROM "users")'],

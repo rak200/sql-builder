@@ -27,6 +27,7 @@ use Rak200\SqlBuilder\Dml\Set;
 - [HAVING](#having)
 - [ORDER BY](#order-by)
 - [LIMIT and OFFSET](#limit-and-offset)
+- [Pagination](#pagination)
 - [Common Table Expressions (WITH)](#common-table-expressions-with)
 - [Window functions (OVER)](#window-functions-over)
 - [Subqueries](#subqueries)
@@ -264,6 +265,72 @@ Both reject negative values with `InvalidArgumentException`.
 
 [↑ Back to top](#)
 
+## Pagination
+
+One definition gives a page of its rows, the count of all of them, and whether there are any:
+
+```php
+$posts = Select::create()
+    ->select('id', 'title')
+    ->from('posts')
+    ->where(Expr::eq('published', true))
+    ->orderBy('created_at', Direction::DESC);
+
+$posts->page(3, perPage: 20);
+// ... ORDER BY `created_at` DESC LIMIT 20 OFFSET 40
+$posts->toCount();
+// SELECT COUNT(*) AS `COUNT` FROM (SELECT `id`, `title` FROM `posts` WHERE (`published` = TRUE)) AS `counted`
+$posts->toExists();
+// SELECT EXISTS (SELECT `id`, `title` FROM `posts` WHERE (`published` = TRUE)) AS `EXISTS`
+```
+
+`page()` sets the LIMIT and the OFFSET of a page counted from 1. It refuses a page or a page size below 1, and a page that would start past the largest offset an integer holds, with `InvalidArgumentException`.
+
+`toCount()` and `toExists()` each return a new `Select`, over a copy of the query without its ORDER BY, LIMIT and OFFSET: the rows every page together holds. Later changes to the query leave them alone.
+
+- **The count reads the query as a derived table**, so a `GROUP BY` counts its groups and a `DISTINCT` its distinct rows.
+- **A query that selects `*` is counted over `SELECT 1`**, unless it is DISTINCT. MariaDB refuses a derived table with two columns of one name, which `*` over a join gives. It refuses one that selects two columns of one name by hand too, so give one of them an alias.
+- **`toExists()` returns a boolean on PostgreSQL**, and `1` or `0` on MariaDB and SQLite, which `(bool)` reads alike.
+
+A `Set` takes all three, from the same trait, `Rak200\SqlBuilder\Dml\Pageable` ([Set operations](set-operations.md#order-by--limit--offset-on-the-combined-result)).
+
+### Keyset pagination — `seekAfter()`
+
+An OFFSET makes the database read and discard every row before the page, so deep pages grow slow, and a row added or removed meanwhile shifts every page after it. `seekAfter()` starts a page after the last row of the page before. It takes that row's value of each column the ORDER BY sorts on, keyed by the column and in the same order:
+
+```php
+$feed = Select::create()
+    ->select('id', 'title')
+    ->from('posts')
+    ->orderBy('created_at', Direction::DESC)
+    ->orderBy('id', Direction::DESC)
+    ->limit(20);
+
+$feed->seekAfter(['created_at' => '2026-12-01 10:00:00', 'id' => 4512]);
+// ... WHERE ((`created_at`, `id`) < ('2026-12-01 10:00:00', 4512)) ORDER BY `created_at` DESC, `id` DESC LIMIT 20
+```
+
+Columns that all sort one way compare as two [row values](expressions.md#row-values): `>` when they ascend, `<` when they descend. A row comparison has a single direction, so columns sorted both ways compare one by one:
+
+```php
+Select::create()->from('posts')->orderBy('score', Direction::DESC)->orderBy('id')->seekAfter(['score' => 90, 'id' => 7]);
+// ... WHERE ((`score` < 90) OR ((`score` = 90) AND (`id` > 7))) ORDER BY `score` DESC, `id` ASC
+```
+
+It reads the ORDER BY as it stands, so it comes after `orderBy()`. Every value binds under `prepare()`, and the condition AND-composes with the WHERE.
+
+The columns should be NOT NULL, as no comparison matches a NULL. They should also be unique together, which ending with the primary key gives, or the rows that tie with the cursor's row are skipped.
+
+It refuses the following with `InvalidArgumentException`:
+
+- a cursor whose keys are not the ORDER BY's columns, in its order;
+- a null value;
+- an ORDER BY term that sorts on an expression or places NULLs.
+
+A query with no ORDER BY throws `LogicException`. So a cursor decoded from a request can name no column the ORDER BY does not sort on, and its values bind.
+
+[↑ Back to top](#)
+
 ## Common Table Expressions (WITH)
 
 ```php
@@ -386,7 +453,7 @@ Select::create()->from('users')->where(Expr::and(...$filters));
 
 Each clause a method fills has a reset that empties it again: `resetSelect()`, `resetWhere()`,
 `resetGroupBy()`, `resetHaving()`, `resetOrderBy()`, `resetLimit()` and `resetOffset()`. With
-`clone`, one definition gives a page of rows and the count of all of them:
+`clone`, one definition gives a page of rows and another projection of all of them:
 
 ```php
 $base = Select::create()
@@ -396,11 +463,14 @@ $base = Select::create()
     ->orderBy('name')
     ->limit(20)
     ->offset(40);
-$count = (clone $base)->resetSelect()->select(Expr::count())->resetOrderBy()->resetLimit()->resetOffset();
-// SELECT COUNT(*) AS `COUNT` FROM `users` WHERE (`active` = TRUE)
+$emails = (clone $base)->resetSelect()->select('email')->resetLimit()->resetOffset();
+// SELECT `email` FROM `users` WHERE (`active` = TRUE) ORDER BY `name` ASC
 $base;
 // SELECT `id`, `name` FROM `users` WHERE (`active` = TRUE) ORDER BY `name` ASC LIMIT 20 OFFSET 40
 ```
+
+To count the rows a query pages through, `toCount()` is shorter, and keeps a `GROUP BY` or a
+`DISTINCT` right ([Pagination](#pagination)).
 
 With no `select()` after `resetSelect()`, the statement selects `*`. A reset changes the builder in
 place, as every method does, so reset a copy to keep the original.

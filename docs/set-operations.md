@@ -106,6 +106,15 @@ Set::create($customers)
 
 These clauses apply to the **combined** result, not to any individual operand. To order an operand internally, do it inside that `Select` itself.
 
+A set takes `page()`, `toCount()` and `toExists()` as a `Select` does ([Pagination](select.md#pagination)). The count and the test read the set without its own ORDER BY, LIMIT and OFFSET, and an operand keeps its own:
+
+```php
+$names = Set::create($customers)->union($suppliers)->orderBy('name')->page(2, perPage: 50);
+// (SELECT ...) UNION (SELECT ...) ORDER BY `name` ASC LIMIT 50 OFFSET 50
+$names->toCount();
+// SELECT COUNT(*) AS `COUNT` FROM ((SELECT `name` FROM `customers`) UNION (SELECT `name` FROM `suppliers`)) AS `counted`
+```
+
 [↑ Back to top](#)
 
 ## Set as a CTE body
