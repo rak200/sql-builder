@@ -75,9 +75,10 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ViewRenderer;
  *   key, parentheses around a DEFAULT that is not a literal, and `DELETE FROM` for TRUNCATE (see
  *   {@see ColumnRenderer} and {@see TableRenderer}).
  * - **What SQLite has no form of** is refused: MERGE, sequences, schemas, `LATERAL`, `ROLLUP` and
- *   its kin, `ANY` and `ALL`, `ON DUPLICATE KEY UPDATE`, `DELETE … USING`, row locks (see
- *   {@see SelectRenderer}), `EXCEPT ALL` and `INTERSECT ALL` (see {@see SetRenderer}), and most of
- *   ALTER TABLE.
+ *   its kin, `ANY` and `ALL`, `ON DUPLICATE KEY UPDATE`, row locks (see {@see SelectRenderer}),
+ *   `EXCEPT ALL` and `INTERSECT ALL` (see {@see SetRenderer}), and most of ALTER TABLE.
+ * - **`DELETE … USING`** becomes `WHERE EXISTS`, a subquery over the other tables that holds the
+ *   statement's WHERE (see {@see DeleteRenderer}).
  * - **Functions** take SQLite's forms: `DATE()`, `DATETIME()` and `TIME()` for a cast to a date or a
  *   time, `STRFTIME()` for `EXTRACT`, `DATETIME()` for a moved date, held to the last day of a month
  *   (see {@see DateAddExpressionRenderer}), a scaled `RANDOM()`, and `GROUP_CONCAT()`.
@@ -110,9 +111,9 @@ class SqliteDialect extends DefaultDialect
     public function supportedSince(Feature $feature): bool|string
     {
         return match ($feature) {
-            Feature::OnDuplicateKeyUpdate, Feature::OnConflictConstraint, Feature::DeleteUsing,
-            Feature::UpdateOrderByLimit, Feature::DeleteOrderByLimit, Feature::Merge, Feature::MergeReturning,
-            Feature::LateralJoin, Feature::Rollup, Feature::Cube, Feature::GroupingSets, Feature::CaseInsensitiveRegexp, Feature::IndexInTable,
+            Feature::OnDuplicateKeyUpdate, Feature::OnConflictConstraint, Feature::UpdateOrderByLimit, Feature::DeleteOrderByLimit,
+            Feature::UpdateFromOrderBy, Feature::DeleteUsingOrderByLimit, Feature::Merge, Feature::MergeReturning, Feature::LateralJoin,
+            Feature::Rollup, Feature::Cube, Feature::GroupingSets, Feature::CaseInsensitiveRegexp, Feature::IndexInTable,
             Feature::ModifyColumn, Feature::RenameWithOtherChanges, Feature::NullsDistinct, Feature::Schemas,
             Feature::Sequences, Feature::DropSequenceCascade, Feature::RowLocking, Feature::LockSkipLocked, Feature::LockOf,
             Feature::LockWithGrouping, Feature::LockInSetOperation, Feature::ExceptAll, Feature::IntersectAll,

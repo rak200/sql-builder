@@ -54,9 +54,9 @@ a connection is open to, at that server's version: [Versions](#versions).
 | `DefaultDialect` | backticks (`` ` ``) | Permissive baseline; accepts every feature the builders expose |
 | `PostgresDialect` | double quotes (`"`) | PostgreSQL, at the version it is given: `MERGE` and `NULLS [NOT] DISTINCT` from 15 and `RETURNING` on MERGE from 17, none of them without a version; rejects `ON DUPLICATE KEY UPDATE`, a targetless `ON CONFLICT DO UPDATE`, `CREATE VIEW IF NOT EXISTS`, a rename beside another `ALTER TABLE` operation, `ORDER BY` / `LIMIT` on UPDATE and DELETE, and a lock beside `GROUP BY`, `HAVING`, `DISTINCT` or `DISTINCT ON` or on a set operand; renders DDL with PostgreSQL's type names, identity columns and `ALTER COLUMN`; casts the first part of `Expr::concat()` and the value of `stringAgg()` to `TEXT`, and gives `extract()` the whole second; writes a date and time with its UTC offset, inline and bound |
 | `Postgres15Dialect` | double quotes (`"`) | A preset: `PostgresDialect` for 15, or for the later version it is given |
-| `MariaDbDialect` | backticks (`` ` ``) | MariaDB, at the version it is given: `RETURNING` on DELETE from 10.0.5, on INSERT from 10.5 and on UPDATE from 13.0, an alias on DELETE from 11.6, `SKIP LOCKED` from 10.6, and `EXCEPT ALL` and `INTERSECT ALL` from 10.5, none of them without a version; rejects `UPDATE ... FROM`, `DELETE ... USING`, `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`, `DISTINCT ON`, a lock that names its tables (`OF`), temporary views, and `SET DEFAULT` on a foreign key; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and a share lock as `LOCK IN SHARE MODE`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`, `doNothing()` included, `Expr::excluded()` → `VALUES()` and `defaultValues()` → `() VALUES ()`; rejects a constraint as the conflict target; rewrites null-safe operators to `<=>`; writes `Expr::concat()` as `CONCAT()`, `random()` as `RAND()`, `dateAdd()` as `DATE_ADD()` and `stringAgg()` as `GROUP_CONCAT()`, names `cast()`'s types as MariaDB's `CAST` takes them, and moves an aggregate's `filter()` into its argument as a `CASE`, refusing it on a function that might not skip NULL; reads a set operand with a `WITH` of its own from a derived table; simulates schemas via name-prefix flattening |
+| `MariaDbDialect` | backticks (`` ` ``) | MariaDB, at the version it is given: `RETURNING` on DELETE from 10.0.5, on INSERT from 10.5 and on UPDATE from 13.0, an alias on DELETE from 11.6, `SKIP LOCKED` from 10.6, `EXCEPT ALL` and `INTERSECT ALL` from 10.5, and `ORDER BY` / `LIMIT` on a multi-table DELETE from 11.8, none of them without a version; writes `Update::from()` and `Delete::using()` as its multi-table UPDATE and DELETE, refusing `RETURNING` beside both and `ORDER BY` beside the first; rejects `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`, `DISTINCT ON`, a lock that names its tables (`OF`), temporary views, and `SET DEFAULT` on a foreign key; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and a share lock as `LOCK IN SHARE MODE`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`, `doNothing()` included, `Expr::excluded()` → `VALUES()` and `defaultValues()` → `() VALUES ()`; rejects a constraint as the conflict target; rewrites null-safe operators to `<=>`; writes `Expr::concat()` as `CONCAT()`, `random()` as `RAND()`, `dateAdd()` as `DATE_ADD()` and `stringAgg()` as `GROUP_CONCAT()`, names `cast()`'s types as MariaDB's `CAST` takes them, and moves an aggregate's `filter()` into its argument as a `CASE`, refusing it on a function that might not skip NULL; reads a set operand with a `WITH` of its own from a derived table; simulates schemas via name-prefix flattening |
 | `MariaDb105Dialect` | backticks (`` ` ``) | A preset: `MariaDbDialect` for 10.5, or for the later version it is given |
-| `SqliteDialect` | backticks (`` ` ``) | SQLite 3.39+, and 3.44+ for an ordered `Expr::stringAgg()`; doubles only the single quote and writes a boolean as `1` / `0`; writes `cast()` to a date or a time, `extract()`, `dateAdd()`, `random()` and `stringAgg()` with SQLite's own functions; renders set operands bare, one that is a set of its own from a derived table, null-safe operators as `IS` / `IS NOT`, and DDL in SQLite's forms: `INTEGER PRIMARY KEY AUTOINCREMENT`, `NOT NULL` on a primary key, a non-literal `DEFAULT` in parentheses, TRUNCATE as `DELETE FROM`; rejects `ON DUPLICATE KEY UPDATE`, a constraint as the conflict target, an upsert after `DEFAULT VALUES`, `DELETE ... USING`, `ORDER BY` / `LIMIT` on UPDATE and DELETE, `MERGE`, `LATERAL`, `ROLLUP`, `CUBE`, `GROUPING SETS`, `ANY` / `SOME` / `ALL`, `DISTINCT ON`, row locks, `EXCEPT ALL` / `INTERSECT ALL`, sequences, schema DDL, an index inside `CREATE TABLE`, and every `ALTER TABLE` but one added, dropped or renamed column or a renamed table |
+| `SqliteDialect` | backticks (`` ` ``) | SQLite 3.39+, and 3.44+ for an ordered `Expr::stringAgg()`; doubles only the single quote and writes a boolean as `1` / `0`; writes `cast()` to a date or a time, `extract()`, `dateAdd()`, `random()` and `stringAgg()` with SQLite's own functions; renders set operands bare, one that is a set of its own from a derived table, null-safe operators as `IS` / `IS NOT`, and DDL in SQLite's forms: `INTEGER PRIMARY KEY AUTOINCREMENT`, `NOT NULL` on a primary key, a non-literal `DEFAULT` in parentheses, TRUNCATE as `DELETE FROM`; writes `DELETE ... USING` as `WHERE EXISTS` over its tables; rejects `ON DUPLICATE KEY UPDATE`, a constraint as the conflict target, an upsert after `DEFAULT VALUES`, `ORDER BY` / `LIMIT` on UPDATE and DELETE, `MERGE`, `LATERAL`, `ROLLUP`, `CUBE`, `GROUPING SETS`, `ANY` / `SOME` / `ALL`, `DISTINCT ON`, row locks, `EXCEPT ALL` / `INTERSECT ALL`, sequences, schema DDL, an index inside `CREATE TABLE`, and every `ALTER TABLE` but one added, dropped or renamed column or a renamed table |
 
 Every dialect quotes each part of a qualified name on its own and doubles its quote character inside
 a part, so ``quoteIdentifier('a`b')`` is ``` `a``b` ``` and `quoteIdentifier('t.*')` is `` `t`.* ``. A name
@@ -178,7 +178,10 @@ $dialect->supportedSince(Feature::LateralJoin);     // false — in no version
 
 A `Feature` is a capability that some dialect refuses. The table gives each dialect's answer, with
 the version where one brought the feature; a row with no `Feature` is one every dialect renders,
-and says how each writes it.
+and says how each writes it. A `Feature` that every dialect has come to render stays, deprecated,
+until a breaking release removes it, and every dialect supports it: `UpdateFrom` and `DeleteUsing`,
+since MariaDB writes them as its multi-table UPDATE and DELETE and SQLite writes `DeleteUsing` as
+`WHERE EXISTS`. What a dialect still refuses beside them has a `Feature` of its own.
 
 | Feature | `DefaultDialect` | `PostgresDialect` | `MariaDbDialect` | `SqliteDialect` |
 |---------|:-------:|:----------:|:-------:|:------:|
@@ -193,11 +196,15 @@ and says how each writes it.
 | `RETURNING` on INSERT — `Feature::InsertReturning` | ✅ | ✅ | ✅ *(from 10.5)* | ✅ |
 | `RETURNING` on UPDATE — `Feature::UpdateReturning` | ✅ | ✅ | ✅ *(from 13.0)* | ✅ |
 | `RETURNING` on DELETE — `Feature::DeleteReturning` | ✅ | ✅ | ✅ *(from 10.0.5)* | ✅ |
-| An alias on DELETE — `Feature::DeleteAlias` | ✅ | ✅ | ✅ *(from 11.6)* | ✅ |
-| `UPDATE ... FROM` (multi-table) — `Feature::UpdateFrom` | ✅ | ✅ | ❌ | ✅ |
-| `DELETE ... USING` (multi-table) — `Feature::DeleteUsing` | ✅ | ✅ | ❌ | ❌ |
+| An alias on a DELETE of one table — `Feature::DeleteAlias` | ✅ | ✅ | ✅ *(from 11.6)* | ✅ |
+| `UPDATE ... FROM` (multi-table) — `Feature::UpdateFrom`, deprecated | ✅ | ✅ | ✅ *(as a multi-table UPDATE)* | ✅ |
+| `DELETE ... USING` (multi-table) — `Feature::DeleteUsing`, deprecated | ✅ | ✅ | ✅ *(as a multi-table DELETE)* | ✅ *(as `WHERE EXISTS`)* |
 | `ORDER BY` / `LIMIT` on UPDATE — `Feature::UpdateOrderByLimit` | ✅ | ❌ | ✅ | ❌ |
 | `ORDER BY` / `LIMIT` on DELETE — `Feature::DeleteOrderByLimit` | ✅ | ❌ | ✅ | ❌ |
+| `ORDER BY` on a multi-table UPDATE — `Feature::UpdateFromOrderBy` | ✅ | ❌ | ❌ *(runs, with values from the wrong rows)* | ❌ |
+| `RETURNING` on a multi-table UPDATE — `Feature::UpdateFromReturning` | ✅ | ✅ | ❌ | ✅ |
+| `ORDER BY` / `LIMIT` on a multi-table DELETE — `Feature::DeleteUsingOrderByLimit` | ✅ | ❌ | ✅ *(from 11.8)* | ❌ |
+| `RETURNING` on a multi-table DELETE — `Feature::DeleteUsingReturning` | ✅ | ✅ | ❌ | ✅ |
 | `MERGE` (SQL:2003) — `Feature::Merge` | ✅ | ✅ *(from 15)* | ❌ | ❌ |
 | `RETURNING` on MERGE — `Feature::MergeReturning` | ✅ | ✅ *(from 17)* | ❌ | ❌ |
 | `LATERAL` joins — `Feature::LateralJoin` | ✅ | ✅ | ❌ | ❌ |
@@ -242,7 +249,7 @@ and says how each writes it.
 | `CASCADE` / `RESTRICT` on `DROP SEQUENCE` — `Feature::DropSequenceCascade` | ✅ | ✅ | ❌ | ❌ |
 
 **Each version is the first release measured to run the feature**, from MariaDB 10.4, 10.5, 10.6,
-10.11, 11.4, 11.5, 11.6, 11.8, 12.3, 13.0 and 13.1 and PostgreSQL 14, 15, 16 and 17, except
+10.11, 11.4, 11.5, 11.6, 11.7, 11.8, 12.3, 13.0 and 13.1 and PostgreSQL 14, 15, 16 and 17, except
 `RETURNING` on DELETE: MariaDB documents it from 10.0.5, and 10.4, the oldest measured, runs it.
 **An alias on DELETE is refused before 11.6 rather than rewritten.** MariaDB's multi-table form,
 ``DELETE `u` FROM `users` AS `u` ``, runs on every version measured, but through 10.11 it fails
@@ -283,6 +290,20 @@ which is text, `STRING_AGG()` of an integer, and an `EXTRACT()` or a date sum on
 type. SQLite has no `EXTRACT`, reads a `CAST` to `DATE` as a number, carries a month that runs past
 its end into the next, and gives an integer from `RANDOM()`. What each engine makes of the values
 it is given is in [Expressions](expressions.md#portable-functions).
+
+**The multi-table writes were measured on MariaDB 10.4 to 13.1, PostgreSQL 17 and SQLite 3.40, 3.46
+and 3.54.** MariaDB runs its multi-table UPDATE and DELETE on every version, an alias included, and
+takes `LIMIT` on the UPDATE throughout, counting rows of the join; 11.7 rejects `ORDER BY` and `LIMIT`
+on the DELETE and 11.8 runs both, and no version takes `RETURNING` on either, 13.1 included. MariaDB
+also runs a sorted multi-table UPDATE on every version, and whether the rows come out right depends
+on the plan it picks: sorted on a column of the other table, the UPDATE set each row from the last row
+the join read on 10.4, 10.5, 10.6, 10.11, 11.0, 11.4, 11.8 and 13.1
+([MDEV-41585](https://jira.mariadb.org/browse/MDEV-41585), open). Sorted on the target's own columns
+it came out right, but an `ORDER BY` does not say which table it reads, so the dialect refuses every
+one. Unqualified, a column the UPDATE sets that two of its tables share is ambiguous to MariaDB (error
+1052), and PostgreSQL and SQLite refuse it qualified, which is why only the MariaDB dialect qualifies
+it. SQLite runs the `WHERE EXISTS` form with an alias and without, over two tables
+and with no WHERE, and deletes the rows PostgreSQL's `USING` deletes.
 
 **The SQLite column was measured on SQLite 3.40, 3.46 and 3.54**, and the SQLite dialect refuses
 what the oldest of them rejects. `ORDER BY` and `LIMIT` on UPDATE and DELETE are refused although

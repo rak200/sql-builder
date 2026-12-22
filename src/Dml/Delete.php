@@ -81,7 +81,12 @@ final class Delete implements ExpressionInterface
         return $this;
     }
 
-    /** Append a table to the multi-table `USING` clause (PostgreSQL). */
+    /**
+     * Append a table the DELETE reads, which the WHERE joins to the target.
+     *
+     * PostgreSQL writes the tables as `DELETE … USING`, MariaDB as its multi-table DELETE, and
+     * SQLite as `WHERE EXISTS` over them, around the statement's WHERE.
+     */
     public function using(string $table, ?string $alias = null): static
     {
         $this->using[] = new TableReference($table, $alias);

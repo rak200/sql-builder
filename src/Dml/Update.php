@@ -127,7 +127,13 @@ final class Update implements ExpressionInterface
         return $this;
     }
 
-    /** Append a table to the multi-table `FROM` clause (PostgreSQL). */
+    /**
+     * Append a table the UPDATE reads, which the WHERE joins to the target.
+     *
+     * PostgreSQL and SQLite write the tables as `UPDATE … FROM`, and MariaDB lists them beside the
+     * target, as its multi-table UPDATE does, qualifying each column it sets with the target's alias,
+     * or with its name where it has none.
+     */
     public function from(string $table, ?string $alias = null): static
     {
         $this->from[] = new TableReference($table, $alias);

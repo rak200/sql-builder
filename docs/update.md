@@ -7,6 +7,7 @@ use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dml\Update;
 ```
 
@@ -15,7 +16,7 @@ use Rak200\SqlBuilder\Dml\Update;
 - [Basic UPDATE](#basic-update)
 - [Table alias](#table-alias)
 - [WHERE composition](#where-composition)
-- [Multi-table UPDATE (PostgreSQL FROM)](#multi-table-update-postgresql-from)
+- [Multi-table UPDATE](#multi-table-update)
 - [ORDER BY and LIMIT (MySQL extension)](#order-by-and-limit-mysql-extension)
 - [RETURNING](#returning)
 - [Prepared statements](#prepared-statements)
@@ -105,18 +106,46 @@ Update::create()
 
 [↑ Back to top](#)
 
-## Multi-table UPDATE (PostgreSQL FROM)
+## Multi-table UPDATE
+
+`from()` adds a table the UPDATE reads, which the WHERE joins to the target. It may be called more
+than once, and each dialect writes the tables its engine's way:
 
 ```php
-Update::create()
+$renamed = Update::create()
     ->table('users', 'u')
     ->set('name', Expr::ref('a.new_name'))
     ->from('audit', 'a')
     ->where(Expr::binary('u.id', Binary::Eq, Expr::ref('a.user_id')));
-// UPDATE `users` AS `u` SET `name` = `a`.`new_name` FROM `audit` AS `a` WHERE ...
+// default, SQLite: UPDATE `users` AS `u` SET `name` = `a`.`new_name` FROM `audit` AS `a` WHERE (`u`.`id` = `a`.`user_id`)
+// MariaDB: UPDATE `users` AS `u`, `audit` AS `a` SET `u`.`name` = `a`.`new_name` WHERE (`u`.`id` = `a`.`user_id`)
 ```
 
-`from()` may be called multiple times for additional reference tables. On `MariaDbDialect` (base) the FROM clause is rejected with `UnsupportedFeatureException`. SQLite takes it from 3.33.
+PostgreSQL and SQLite write `UPDATE … FROM`, which SQLite took in 3.33, before the oldest version its
+dialect renders for. MariaDB lists the tables beside the target, as its multi-table UPDATE does, and
+qualifies each column the statement sets with the target's alias, or with its name where it has
+none: unqualified, a column that two of the tables share is ambiguous to MariaDB, and PostgreSQL and
+SQLite refuse a qualified one. A column given qualified is written as it is on every dialect, so only
+MariaDB runs it, and there it may name another of the tables, which the UPDATE then sets too.
+
+**Where more than one row of the other tables meets the WHERE for one row of the target, which of
+them sets it is not defined.** With two rows of `audit` for one user, MariaDB and PostgreSQL took the
+first and SQLite the second. Make the WHERE meet one row, or take the value from a subquery that
+picks it.
+
+**MariaDB refuses `ORDER BY` and `RETURNING` beside `from()`.** It has no multi-table UPDATE with
+`RETURNING` in any version. It runs a sorted one, but where the sort goes through a temporary table it
+sets each row from the last row the join read instead of the row it updates, with no error and no
+warning ([MDEV-41585](https://jira.mariadb.org/browse/MDEV-41585), open): sorting on a column of
+`audit` was enough on every release measured, 10.4 to 13.1. `LIMIT` stays, and counts rows of the
+join, so a user that two rows of `audit` meet uses up two:
+
+```php
+(clone $renamed)->limit(100)->toSql(new MariaDbDialect());
+// UPDATE `users` AS `u`, `audit` AS `a` SET `u`.`name` = `a`.`new_name` WHERE (`u`.`id` = `a`.`user_id`) LIMIT 100
+(clone $renamed)->orderBy('a.id')->toSql(new MariaDbDialect());
+// UnsupportedFeatureException: MariaDB can take the values of a sorted multi-table UPDATE from the wrong rows of the join (MDEV-41585), so ORDER BY is refused beside from(); sort an UPDATE of one table that reads the others in a subquery.
+```
 
 [↑ Back to top](#)
 
@@ -132,7 +161,7 @@ Update::create()
 // UPDATE `users` SET `processed` = 1 WHERE ... ORDER BY `priority` DESC LIMIT 100
 ```
 
-Supported on MariaDB. PostgreSQL's UPDATE has neither clause, and its dialects refuse both. SQLite has them only in a build compiled with `SQLITE_ENABLE_UPDATE_DELETE_LIMIT`, so its dialect refuses both as well.
+Supported on MariaDB, but for `ORDER BY` beside `from()` ([Multi-table UPDATE](#multi-table-update)). PostgreSQL's UPDATE has neither clause, and its dialects refuse both. SQLite has them only in a build compiled with `SQLITE_ENABLE_UPDATE_DELETE_LIMIT`, so its dialect refuses both as well.
 
 [↑ Back to top](#)
 
@@ -149,7 +178,8 @@ Update::create()
 
 Supported on PostgreSQL, on SQLite from 3.35, and on MariaDB from 13.0, through a dialect given
 that version or a later one, as `Dialect::fromPdo()` gives; a MariaDB dialect for an earlier
-version, or for none, refuses it.
+version, or for none, refuses it. Beside `from()`, no MariaDB version takes it, and its dialect
+refuses it ([Multi-table UPDATE](#multi-table-update)).
 
 [↑ Back to top](#)
 

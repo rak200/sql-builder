@@ -272,6 +272,49 @@ final class SqliteDialectTest extends TestCase
         $this->assertSame($select->toSql($default), $select->toSql($sqlite));
     }
 
+    /** The tables of a DELETE ... USING go into an EXISTS that holds the WHERE (#80). */
+    public function testADeleteThatReadsOtherTablesDeletesWhereARowOfThemExists(): void
+    {
+        $delete = Delete::create()->from('users', 'u')->using('audit', 'a')->using('logs')
+            ->where(Expression::eq('a.user_id', Expression::ref('u.id')))->returning('id')
+        ;
+
+        $this->assertSame(
+            'DELETE FROM `users` AS `u` WHERE EXISTS (SELECT 1 FROM `audit` AS `a`, `logs` WHERE (`a`.`user_id` = `u`.`id`)) RETURNING `id`',
+            $delete->toSql(new SqliteDialect())
+        );
+    }
+
+    /** Without a WHERE the EXISTS asks only that the other tables have a row, as USING does. */
+    public function testADeleteThatReadsOtherTablesWithoutAWhereNeedsOnlyTheirRows(): void
+    {
+        $this->assertSame('DELETE FROM `t` WHERE EXISTS (SELECT 1 FROM `s`)', Delete::create()->from('t')->using('s')->toSql(new SqliteDialect()));
+    }
+
+    public function testTheValuesOfADeleteThatReadsOtherTablesBindInOrder(): void
+    {
+        $prepared = Delete::create()->from('t')->using('s')->where(Expression::eq('s.id', 1))->returning(Expression::val('x'))->prepare(new SqliteDialect());
+
+        $this->assertSame('DELETE FROM `t` WHERE EXISTS (SELECT 1 FROM `s` WHERE (`s`.`id` = ?)) RETURNING ?', $prepared->sql);
+        $this->assertSame([1, 'x'], $prepared->parameters);
+    }
+
+    /** The tables inside the EXISTS are written by the dialect in use, so one that extends SQLite's resolves their names. */
+    public function testADeleteThatReadsOtherTablesResolvesTheirNamesThroughTheDialect(): void
+    {
+        $dialect = new class extends SqliteDialect {
+            public function resolveTableName(string $name): string
+            {
+                return 'app_' . $name;
+            }
+        };
+
+        $this->assertSame(
+            'DELETE FROM `app_users` WHERE EXISTS (SELECT 1 FROM `app_audit` AS `a` WHERE (`a`.`user_id` = `users`.`id`))',
+            Delete::create()->from('users')->using('audit', 'a')->where(Expression::eqColumn('a.user_id', 'users.id'))->toSql($dialect)
+        );
+    }
+
     /** @param Closure(Dialect): string $render */
     #[DataProvider('refusalProvider')]
     public function testWhatSqliteHasNoFormOfIsRefused(Closure $render, string $message): void
@@ -300,7 +343,7 @@ final class SqliteDialectTest extends TestCase
             'LIMIT on UPDATE' => [static fn (Dialect $d): string => $update()->limit(1)->toSql($d), sprintf($limited, 'UPDATE')],
             'ORDER BY on DELETE' => [static fn (Dialect $d): string => $delete()->orderBy('id')->toSql($d), sprintf($limited, 'DELETE')],
             'LIMIT on DELETE' => [static fn (Dialect $d): string => $delete()->limit(1)->toSql($d), sprintf($limited, 'DELETE')],
-            'DELETE USING' => [static fn (Dialect $d): string => $delete()->using('s')->toSql($d), 'SQLite does not support DELETE ... USING; use a subquery in WHERE.'],
+            'ORDER BY on DELETE ... USING' => [static fn (Dialect $d): string => $delete()->using('s')->orderBy('id')->toSql($d), sprintf($limited, 'DELETE')],
             'MERGE' => [
                 static fn (Dialect $d): string => Merge::create()->into('t')->using('s')->on(Expression::raw('TRUE'))->whenMatchedDelete()->toSql($d),
                 'SQLite does not support MERGE; use Insert::onConflict() instead.',

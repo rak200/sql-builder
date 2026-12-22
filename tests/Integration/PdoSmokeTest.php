@@ -207,6 +207,40 @@ final class PdoSmokeTest extends TestCase
         $this->assertSame(1, $affected);
     }
 
+    /** An UPDATE that reads another table runs as SQLite's own UPDATE ... FROM (#80). */
+    public function testAnUpdateThatReadsAnotherTableExecutes(): void
+    {
+        $update = Update::create()->table('users', 'u')->set('active', 0)->from('orders', 'o')
+            ->where(Expr::and(Expr::eqColumn('o.user_id', 'u.id'), Expr::gt('o.amount', 20)))
+        ;
+
+        $this->assertSame(1, $this->pdo->exec($update->toSql($this->dialect)));
+        $this->assertSame([0, 1, 0], $this->column(Select::create()->select('active')->from('users')->orderBy('id')));
+    }
+
+    /** A DELETE that reads another table runs as `WHERE EXISTS`, deleting a user with two orders once (#80). */
+    public function testADeleteThatReadsAnotherTableExecutes(): void
+    {
+        $delete = Delete::create()->from('users', 'u')->using('orders', 'o')->where(Expr::eqColumn('o.user_id', 'u.id'));
+
+        $this->assertSame(2, $this->pdo->exec($delete->toSql($this->dialect)));
+        $this->assertSame([3], $this->column(Select::create()->select('id')->from('users')->orderBy('id')));
+    }
+
+    /** Its values bind inside the EXISTS, and RETURNING gives the rows it deleted (#80). */
+    public function testAPreparedDeleteThatReadsAnotherTableReturnsItsRows(): void
+    {
+        $prepared = Delete::create()->from('users')->using('orders', 'o')
+            ->where(Expr::and(Expr::eqColumn('o.user_id', 'users.id'), Expr::gt('o.amount', 20)))->returning('name')
+            ->prepare($this->dialect)
+        ;
+        $statement = $this->pdo->prepare($prepared->sql);
+        $statement->execute($prepared->parameters);
+
+        $this->assertSame(['alice'], $statement->fetchAll(PDO::FETCH_COLUMN));
+        $this->assertSame([2, 3], $this->column(Select::create()->select('id')->from('users')->orderBy('id')));
+    }
+
     public function testSetOperationsExecute(): void
     {
         // SQLite rejects the parenthesised operands other engines take, and its dialect renders none.

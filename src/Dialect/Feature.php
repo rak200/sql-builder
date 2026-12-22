@@ -9,6 +9,8 @@ namespace Rak200\SqlBuilder\Dialect;
  *
  * Each case is a builder call that at least one dialect refuses, for every version of its engine or
  * until the version that brought it. What every dialect renders, as it is or translated, has no case.
+ * A case that every dialect has come to render stays until a breaking release, deprecated, and
+ * {@see Dialect::supports()} answers true for it everywhere, so that code which asks still runs.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -35,13 +37,28 @@ enum Feature
     /** `RETURNING` on a DELETE, from `Delete::returning()`. */
     case DeleteReturning;
 
-    /** An alias on the table a DELETE deletes from, the second argument of `Delete::from()`. */
+    /**
+     * An alias on the table a DELETE deletes from, the second argument of `Delete::from()`, where the
+     * DELETE reads no other table: MariaDB's multi-table DELETE takes one in every version.
+     */
     case DeleteAlias;
 
-    /** `UPDATE … FROM`, from `Update::from()`. */
+    /**
+     * `UPDATE … FROM`, from `Update::from()`.
+     *
+     * @deprecated every dialect renders it, MariaDB's as a multi-table UPDATE; the clauses beside it
+     *             that a dialect refuses are {@see self::UpdateFromOrderBy} and
+     *             {@see self::UpdateFromReturning}
+     */
     case UpdateFrom;
 
-    /** `DELETE … USING`, from `Delete::using()`. */
+    /**
+     * `DELETE … USING`, from `Delete::using()`.
+     *
+     * @deprecated every dialect renders it, MariaDB's as a multi-table DELETE and SQLite's as
+     *             `WHERE EXISTS`; the clauses beside it that a dialect refuses are
+     *             {@see self::DeleteUsingOrderByLimit} and {@see self::DeleteUsingReturning}
+     */
     case DeleteUsing;
 
     /** `ORDER BY` and `LIMIT` on an UPDATE, from `Update::orderBy()` and `Update::limit()`. */
@@ -49,6 +66,21 @@ enum Feature
 
     /** `ORDER BY` and `LIMIT` on a DELETE, from `Delete::orderBy()` and `Delete::limit()`. */
     case DeleteOrderByLimit;
+
+    /** `ORDER BY` on an UPDATE that reads other tables, from `Update::orderBy()` beside `Update::from()`. */
+    case UpdateFromOrderBy;
+
+    /** `RETURNING` on an UPDATE that reads other tables, from `Update::returning()` beside `Update::from()`. */
+    case UpdateFromReturning;
+
+    /**
+     * `ORDER BY` and `LIMIT` on a DELETE that reads other tables, from `Delete::orderBy()` and
+     * `Delete::limit()` beside `Delete::using()`.
+     */
+    case DeleteUsingOrderByLimit;
+
+    /** `RETURNING` on a DELETE that reads other tables, from `Delete::returning()` beside `Delete::using()`. */
+    case DeleteUsingReturning;
 
     /** The `MERGE` statement, which `Merge` builds. */
     case Merge;

@@ -10,8 +10,8 @@ For a package overview, see the [top-level README](../README.md).
 2. [Expressions](expressions.md) — the `Expr` factory: columns, values, operators, value predicates, row values, searching text, raw SQL with values, functions, aggregates, portable functions (`concat()`, `cast()`, `random()`, `extract()`, `dateAdd()`, `stringAgg()`) and `filter()`, CASE WHEN, UUID, parameters, grouping extensions
 3. [DML — SELECT](select.md) — `Select` builder: projections, DISTINCT ON, FROM, JOIN family (incl. NATURAL, USING, LATERAL), WHERE / AND / OR, `whereEquals()`, GROUP BY with ROLLUP/CUBE/GROUPING SETS, HAVING and `orHaving()`, ORDER BY, LIMIT/OFFSET, CTEs, window functions, conditional building with `when()` / `unless()` / `tap()`, resetting clauses, pagination with `page()`, `toCount()`, `toExists()` and keyset `seekAfter()`, row locks with `forUpdate()`, `forShare()`, `noWait()` and `skipLocked()`
 4. [DML — INSERT](insert.md) — `Insert` builder: VALUES, rows from keyed records and `chunk()`, INSERT … SELECT, portable `onConflict()`, MariaDB `onDuplicateKeyUpdate()`, RETURNING
-5. [DML — UPDATE](update.md) — `Update` builder: SET and `setAll()`, multi-table FROM (Postgres), WHERE, ORDER BY / LIMIT (MySQL), RETURNING
-6. [DML — DELETE](delete.md) — `Delete` builder: multi-table USING (Postgres), WHERE, ORDER BY / LIMIT (MySQL), RETURNING
+5. [DML — UPDATE](update.md) — `Update` builder: SET and `setAll()`, multi-table UPDATE with `from()` on every dialect, WHERE, ORDER BY / LIMIT (MariaDB), RETURNING
+6. [DML — DELETE](delete.md) — `Delete` builder: multi-table DELETE with `using()` on every dialect, WHERE, ORDER BY / LIMIT (MariaDB), RETURNING
 7. [DML — MERGE](merge.md) — SQL:2003 `Merge` builder with WHEN MATCHED / NOT MATCHED branches
 8. [DML — Set operations](set-operations.md) — `Set` builder: UNION, EXCEPT and INTERSECT, each with or without ALL, and a set wherever a SELECT goes
 9. [DDL](ddl.md) — `Table`, `Column`, `View`, `Sequence`, `Index`, `Schema`, and constraints (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`); CREATE / ALTER / DROP / TRUNCATE

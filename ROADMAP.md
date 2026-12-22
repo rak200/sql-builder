@@ -18,9 +18,7 @@ dialects' answers.
 
 ### Engine coverage
 
-1. **Multi-table UPDATE and DELETE on MariaDB** (#80). The MariaDB dialects refuse `from()` and
-   `using()`, and point at a JOIN form that no builder can express.
-2. **JSON access** (#81). Last of the stage, as its largest.
+1. **JSON access** (#81). Last of the stage, as its largest.
 
 ### DDL
 

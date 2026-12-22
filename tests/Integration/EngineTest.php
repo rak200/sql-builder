@@ -1052,20 +1052,6 @@ final class EngineTest extends TestCase
     }
 
     /**
-     * Each engine with PDO preparing on the server, then emulating the prepare.
-     *
-     * @return iterable<string, array{'mariadb'|'postgres', bool}>
-     */
-    public static function engines(): iterable
-    {
-        foreach (['mariadb' => 'MariaDB', 'postgres' => 'PostgreSQL'] as $engine => $name) {
-            yield "{$name}, native prepares" => [$engine, false];
-
-            yield "{$name}, emulated prepares" => [$engine, true];
-        }
-    }
-
-    /**
      * Each feature a version of its engine brought, on the server the case runs on: the dialect at the
      * server's version renders it exactly where the server runs it (#73).
      *
@@ -1119,6 +1105,12 @@ final class EngineTest extends TestCase
             ['mariadb', Feature::UpdateReturning, static fn (Dialect $d): string => Update::create()->table('users')->set('email', 'eve@example.test')->where(Expr::eq('id', 1))->returning('id')->toSql($d)],
             ['mariadb', Feature::DeleteReturning, static fn (Dialect $d): string => Delete::create()->from('users')->where(Expr::eq('id', 3))->returning('id')->toSql($d)],
             ['mariadb', Feature::DeleteAlias, static fn (Dialect $d): string => Delete::create()->from('users', 'u')->where(Expr::eq('u.id', 3))->toSql($d)],
+            [
+                'mariadb',
+                Feature::DeleteUsingOrderByLimit,
+                static fn (Dialect $d): string => Delete::create()->from('users', 'u')->using('users', 'v')->where(Expr::eq('v.id', Expr::ref('u.id')))
+                    ->orderBy('u.id', Direction::DESC)->limit(1)->toSql($d),
+            ],
             ['mariadb', Feature::LockSkipLocked, static fn (Dialect $d): string => Select::create()->select('id')->from('users')->forUpdate()->skipLocked()->toSql($d)],
             ['mariadb', Feature::ExceptAll, static fn (Dialect $d): string => Set::create(Select::create()->select('id')->from('users'))->except(Select::create()->select('id')->from('users')->where(Expr::eq('id', 1)), all: true)->toSql($d)],
             ['mariadb', Feature::IntersectAll, static fn (Dialect $d): string => Set::create(Select::create()->select('id')->from('users'))->intersect(Select::create()->select('id')->from('users')->where(Expr::eq('id', 1)), all: true)->toSql($d)],
@@ -1152,6 +1144,81 @@ final class EngineTest extends TestCase
                 }
             }
         }
+    }
+
+    /**
+     * An UPDATE and a DELETE that read another table run on both engines, as each dialect writes
+     * them: PostgreSQL's `FROM` and `USING`, and MariaDB's multi-table forms (#80). The column the
+     * UPDATE sets is one both tables have, which MariaDB reads as ambiguous unless it is qualified.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testAWriteThatReadsAnotherTableRunsOnBothEngines(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec('CREATE TEMPORARY TABLE sqlb_audit (id INT PRIMARY KEY, user_id INT NOT NULL, backup VARCHAR(32) NOT NULL)');
+        $this->pdo->exec("INSERT INTO sqlb_audit (id, user_id, backup) VALUES (10, 1, 'ana@new.test'), (11, 2, 'bia@new.test')");
+        $joined = Expr::eq('a.user_id', Expr::ref('u.id'));
+
+        $update = Update::create()->table('users', 'u')->set('backup', Expr::ref('a.backup'))->from('sqlb_audit', 'a')->where($joined);
+        $this->assertSame(2, $this->change($update->prepare($this->dialect)));
+        $this->assertSame(['ana@new.test', 'bia@new.test', null], $this->rows(Select::create()->select('backup')->from('users')->orderBy('id')->prepare($this->dialect)));
+
+        $delete = Delete::create()->from('users', 'u')->using('sqlb_audit', 'a')->where($joined)->andWhere(Expr::gt('a.id', 10));
+        $this->assertSame(1, $this->change($delete->prepare($this->dialect)));
+        $this->assertSame([1, 3], $this->rows(Select::create()->select('id')->from('users')->orderBy('id')->prepare($this->dialect)));
+    }
+
+    /**
+     * Each engine with PDO preparing on the server, then emulating the prepare.
+     *
+     * @return iterable<string, array{'mariadb'|'postgres', bool}>
+     */
+    public static function engines(): iterable
+    {
+        foreach (['mariadb' => 'MariaDB', 'postgres' => 'PostgreSQL'] as $engine => $name) {
+            yield "{$name}, native prepares" => [$engine, false];
+
+            yield "{$name}, emulated prepares" => [$engine, true];
+        }
+    }
+
+    /**
+     * MariaDB's multi-table UPDATE takes a LIMIT, and the sorted one the dialect refuses is one it
+     * gets wrong: sorted on the other table's column, it sets each row from the last row the join
+     * read (MDEV-41585). Where the last assertion fails, MariaDB sets those rows right, and the
+     * refusal of ORDER BY beside `from()` can become a version gate (#80).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('mariadb')]
+    public function testASortedMultiTableUpdateIsRefusedForTheRowsMariaDbWouldSet(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $backups = fn (): array => $this->rows(Select::create()->select('backup')->from('users')->orderBy('id')->prepare($this->dialect));
+        $update = Update::create()->table('users', 'u')->set('backup', Expr::ref('v.email'))->from('users', 'v')
+            ->where(Expr::eq('v.id', Expr::add(Expr::ref('u.id'), 1)))
+        ;
+        $right = ['bia@example.test', 'cris@example.test', null];
+
+        $this->assertSame(1, $this->change((clone $update)->limit(1)->prepare($this->dialect)));
+        $this->execute($update->toSql($this->dialect));
+        $this->assertSame($right, $backups());
+
+        $refused = false;
+
+        try {
+            (clone $update)->orderBy('v.id', Direction::DESC)->toSql($this->dialect);
+        } catch (UnsupportedFeatureException) {
+            $refused = true;
+        }
+
+        $this->assertTrue($refused, 'ORDER BY rendered beside from() on MariaDB.');
+        $this->pdo->exec('UPDATE users SET backup = NULL');
+        // The statement the dialect writes without its ORDER BY, sorted by hand.
+        $this->execute($update->toSql($this->dialect) . ' ORDER BY `v`.`id` DESC');
+        $this->assertNotSame($right, $backups(), 'MariaDB now sets a sorted multi-table UPDATE from the rows it updates.');
     }
 
     /**
