@@ -7,6 +7,12 @@
          failOnWarning="true"
          failOnRisky="true"
          requireCoverageMetadata="true">
+    <php>
+        <!-- The analyser rule's test boots PHPStan's container, which takes more memory than the
+             rest of the suite together, and the two outgrow the 128M of the production php.ini
+             that CI runs under. 512M is what `composer analyse` gives the same analyser. -->
+        <ini name="memory_limit" value="512M"/>
+    </php>
     <testsuites>
         <testsuite name="Unit">
             <directory>tests/Unit</directory>

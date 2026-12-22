@@ -21,8 +21,9 @@ class Check extends Constraint
     /**
      * Define a CHECK constraint, named or not.
      *
-     * @param string                     $name      name of the check constraint
-     * @param ExpressionInterface|string $condition the check condition
+     * @param string                             $name      name of the check constraint
+     * @param ExpressionInterface|literal-string $condition the check condition: SQL, which the analyser
+     *                                                      holds to text written in the code, or an expression
      */
     public function __construct(
         string $name = '',
@@ -38,7 +39,12 @@ class Check extends Constraint
         return new static($name ?? '');
     }
 
-    /** Set the boolean condition the constraint enforces. */
+    /**
+     * Set the boolean condition the constraint enforces.
+     *
+     * @param ExpressionInterface|literal-string $condition SQL, which the analyser holds to text written
+     *                                                      in the code, or an expression
+     */
     public function condition(ExpressionInterface|string $condition): static
     {
         $this->condition = $condition;

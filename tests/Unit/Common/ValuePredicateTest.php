@@ -132,7 +132,7 @@ final class ValuePredicateTest extends TestCase
     }
 
     #[DataProvider('keywordProvider')]
-    public function testIsKeepsItsKeywordUnderPrepare(BinaryOperator $operator, mixed $value, string $where): void
+    public function testIsKeepsItsKeywordUnderPrepare(BinaryOperator $operator, ?bool $value, string $where): void
     {
         $prepared = Select::create()->from('t')->where(Expression::binary('a', $operator, $value))->prepare(new MariaDbDialect());
 
@@ -140,7 +140,7 @@ final class ValuePredicateTest extends TestCase
         $this->assertSame([], $prepared->parameters);
     }
 
-    /** @return array<string, array{BinaryOperator, mixed, string}> */
+    /** @return array<string, array{BinaryOperator, ?bool, string}> */
     public static function keywordProvider(): array
     {
         return [
@@ -262,5 +262,52 @@ final class ValuePredicateTest extends TestCase
 
         // @phpstan-ignore argument.type (a list's key is exactly what the guard refuses)
         Expression::equals(['a' => 1, 1 => 'b']);
+    }
+
+    /** A choice the list allows stands for its column or expression, a string key or an integer one (#85). */
+    public function testPickTakesWhatAnAllowedChoiceStandsFor(): void
+    {
+        $total = Expression::raw('SUM(`amount`)');
+        $allowed = ['name' => 'u.name', 'total' => $total, 7 => 'u.id'];
+
+        $this->assertSame('u.name', Expression::pick('name', $allowed));
+        $this->assertSame($total, Expression::pick('total', $allowed));
+        $this->assertSame('u.id', Expression::pick(7, $allowed));
+        $this->assertSame('u.id', Expression::pick('7', $allowed));
+    }
+
+    /**
+     * Any other input stands for the default: a key the list lacks, or no string or integer at all.
+     */
+    #[DataProvider('unchosen')]
+    public function testPickGivesTheDefaultForAnyOtherInput(mixed $input): void
+    {
+        $this->assertSame('u.id', Expression::pick($input, ['name' => 'u.name'], 'u.id'));
+    }
+
+    /**
+     * Each input that is no choice of `['name' => …]`.
+     *
+     * @return iterable<string, array{mixed}>
+     */
+    public static function unchosen(): iterable
+    {
+        yield 'a key the list lacks' => ['password_hash'];
+
+        yield 'no input' => [null];
+
+        yield 'a list' => [['name']];
+
+        yield 'a float' => [1.5];
+
+        yield 'a column the list stands for' => ['u.name'];
+    }
+
+    public function testPickRefusesAnyOtherInputWithNoDefault(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The input is none of the choices allowed: name, joined.');
+
+        Expression::pick('password_hash', ['name' => 'u.name', 'joined' => 'u.created_at']);
     }
 }

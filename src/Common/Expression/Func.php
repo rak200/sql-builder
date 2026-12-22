@@ -32,9 +32,10 @@ final class Func extends Expr
     /**
      * Call a SQL function by name, normalising each argument to an expression.
      *
-     * @param string $name         function name (will be uppercased)
-     * @param mixed  ...$arguments Arguments — `ExpressionInterface` instances pass through,
-     *                             strings become column references, other scalars become literal values.
+     * @param literal-string $name         function name (will be uppercased), which the analyser holds to
+     *                                     text written in the code
+     * @param mixed          ...$arguments Arguments — `ExpressionInterface` instances pass through,
+     *                                     strings become column references, other scalars become literal values.
      */
     public function __construct(string $name, mixed ...$arguments)
     {

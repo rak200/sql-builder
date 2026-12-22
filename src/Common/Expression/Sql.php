@@ -51,7 +51,7 @@ final class Sql extends Expr
     /**
      * Read the template's placeholders, and match each with its value.
      *
-     * @param string                                 $template the SQL, with a `?` for each positional value and a `{name}` for each named one
+     * @param literal-string                         $template the SQL, with a `?` for each positional value and a `{name}` for each named one
      * @param array<int|string, ExpressionInterface> $values   the positional values in order, and each named one under its name
      *
      * @throws InvalidArgumentException when a quote or a comment is never closed, quoted text holds
