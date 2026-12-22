@@ -18,6 +18,8 @@ use Rak200\SqlBuilder\Dml\Set;
 
 - [Basic INSERT … VALUES](#basic-insert--values)
 - [Multi-row](#multi-row)
+- [Rows from keyed records — `rows()`](#rows-from-keyed-records--rows)
+- [Splitting a large insert — `chunk()`](#splitting-a-large-insert--chunk)
 - [INSERT … SELECT](#insert--select)
 - [A row of defaults — `defaultValues()`](#a-row-of-defaults--defaultvalues)
 - [Portable upsert — `onConflict()`](#portable-upsert--onconflict)
@@ -56,6 +58,60 @@ Insert::create()
 ```
 
 Each row must have the same arity as the declared columns (or as the first row when `columns()` is omitted).
+
+[↑ Back to top](#)
+
+## Rows from keyed records — `rows()`
+
+Data that arrives keyed, as a decoded request or a fetched row does, goes in with `rows()`. It takes the columns from the keys rather than from the order of the values:
+
+```php
+Insert::create()
+    ->into('users')
+    ->rows([
+        ['name' => 'Alice', 'email' => 'alice@example.com'],
+        ['email' => 'bob@example.com', 'name' => 'Bob'],
+    ]);
+// INSERT INTO `users` (`name`, `email`) VALUES ('Alice', 'alice@example.com'), ('Bob', 'bob@example.com')
+```
+
+The first record sets the column list when `columns()` has not, in the order of its keys. Every record must then hold exactly those columns, in any order, and its values go in the list's order.
+
+A record with other columns is refused, and the call with it, so the statement is left as it was. `rows()` takes any iterable, a generator included, and reads each value as `values()` does.
+
+The keys are names, which a request may not choose: a record built from one inserts whatever columns it names ([Security](security.md#names)).
+
+[↑ Back to top](#)
+
+## Splitting a large insert — `chunk()`
+
+A prepared statement binds one placeholder for each value, and an engine takes only so many in one statement. `chunk()` splits the rows into statements of at most the rows it is given, each a copy with every other clause:
+
+```php
+$insert = Insert::create()
+    ->into('events')
+    ->rows([['id' => 1], ['id' => 2], ['id' => 3]])
+    ->onConflict('id')
+    ->doNothing();
+
+$chunks = $insert->chunk(2);
+$chunks[0];
+// INSERT INTO `events` (`id`) VALUES (1), (2) ON CONFLICT (`id`) DO NOTHING
+$chunks[1];
+// INSERT INTO `events` (`id`) VALUES (3) ON CONFLICT (`id`) DO NOTHING
+```
+
+Run them in turn. Each chunk is a statement of its own, so run them in one transaction when the rows must land together. A statement with no row gives no chunk, and one that inserts the rows of a SELECT, or DEFAULT VALUES, is refused.
+
+| Engine | Placeholders in one statement |
+| --- | --- |
+| PostgreSQL | 65,535 |
+| MariaDB | 65,535 |
+| SQLite | as many as it was built for: 32,766 upstream, 250,000 in the Debian and Alpine builds measured |
+
+PostgreSQL and MariaDB count placeholders when PDO prepares on the server, which is PDO's default for PostgreSQL. PDO's emulated prepares, its default for MariaDB, send the values inline, and the size of the statement bounds them instead.
+
+Each value that is not an expression binds one placeholder, so 1,000 rows of 20 columns bind 20,000.
 
 [↑ Back to top](#)
 

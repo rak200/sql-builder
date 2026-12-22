@@ -309,4 +309,151 @@ final class InsertTest extends TestCase
 
         Insert::create()->into('t')->columns('b', 'a')->values(...['a' => 1, 'b' => 2]);
     }
+
+    /** The columns come from the keys, and each row follows the list whatever its own order (#82). */
+    public function testRowsTakeTheColumnsFromTheKeys(): void
+    {
+        $insert = Insert::create()->into('users');
+
+        $this->assertSame($insert, $insert->rows([['id' => 1, 'email' => 'a@x'], ['email' => 'b@x', 'id' => 2]]));
+        $this->assertSame('INSERT INTO `users` (`id`, `email`) VALUES (1, \'a@x\'), (2, \'b@x\')', (string) $insert);
+        $this->assertSame(['id', 'email'], $insert->columns);
+    }
+
+    /** Named columns set the order the rows follow, and positional rows may come before. */
+    public function testRowsFollowTheColumnsNamedBefore(): void
+    {
+        $insert = Insert::create()->into('users')->columns('email', 'id')->values('a@x', 1)
+            ->rows((static function (): iterable {
+                yield ['id' => 2, 'email' => 'b@x'];
+
+                yield ['email' => 'c@x', 'id' => 3];
+            })())
+        ;
+
+        $this->assertSame('INSERT INTO `users` (`email`, `id`) VALUES (\'a@x\', 1), (\'b@x\', 2), (\'c@x\', 3)', (string) $insert);
+    }
+
+    public function testRowsBindEachValueAndKeepAnExpression(): void
+    {
+        $prepared = Insert::create()->into('users')->rows([['id' => 1, 'created_at' => Expression::raw('NOW()')]])->prepare(new PostgresDialect());
+
+        $this->assertSame('INSERT INTO "users" ("id", "created_at") VALUES (?, NOW())', $prepared->sql);
+        $this->assertSame([1], $prepared->parameters);
+    }
+
+    public function testNoRecordAddsNoRow(): void
+    {
+        $insert = Insert::create()->into('users')->rows([]);
+
+        $this->assertSame([], $insert->columns);
+        $this->assertSame([], $insert->rows);
+    }
+
+    /**
+     * A refused record leaves the statement as it was, the records before it included.
+     *
+     * @param callable(): Insert     $build
+     * @param iterable<array<mixed>> $records
+     */
+    #[DataProvider('recordsRefused')]
+    public function testARecordTheStatementCannotTakeIsRefused(callable $build, iterable $records, string $message): void
+    {
+        $insert = $build();
+        $before = [$insert->columns, $insert->rows];
+
+        try {
+            // @phpstan-ignore argument.type (a record keyed by position is one of the cases refused)
+            $insert->rows($records);
+            $this->fail('The records were taken.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame($message, $exception->getMessage());
+        }
+
+        $this->assertSame($before, [$insert->columns, $insert->rows]);
+    }
+
+    /**
+     * @return iterable<string, array{callable(): Insert, iterable<array<mixed>>, string}>
+     */
+    public static function recordsRefused(): iterable
+    {
+        $blank = static fn (): Insert => Insert::create()->into('t');
+
+        yield 'an empty record' => [$blank, [[]], "rows() takes each record as a map of column to value, and one is empty: defaultValues() inserts a row of every column's default."];
+
+        yield 'a key that is a position' => [$blank, [['a' => 1, 0 => 2]], "rows() takes each record as a map of column to value, and key 0 is not a column's name."];
+
+        yield 'a column missing' => [$blank, [['a' => 1, 'b' => 2], ['b' => 3]], 'A record holds b, and the statement inserts a, b: rows() takes every record with exactly those columns, in any order.'];
+
+        yield 'a column more' => [
+            static fn (): Insert => Insert::create()->into('t')->columns('b', 'a'),
+            [['a' => 1, 'b' => 2, 'c' => 3]],
+            'A record holds a, b, c, and the statement inserts b, a: rows() takes every record with exactly those columns, in any order.',
+        ];
+
+        yield 'a column for another' => [$blank, [['a' => 1, 'b' => 2], ['a' => 3, 'c' => 4]], 'A record holds a, c, and the statement inserts a, b: rows() takes every record with exactly those columns, in any order.'];
+
+        yield 'rows by position with no column list' => [
+            static fn (): Insert => Insert::create()->into('t')->values(1, 2),
+            [['a' => 1, 'b' => 2]],
+            'rows() takes the columns from the keys, and the statement already has rows given by position with no column list: name the columns with columns() first.',
+        ];
+
+        yield 'a SELECT source' => [static fn (): Insert => Insert::create()->into('t')->select(Select::create()->from('s')), [['a' => 1]], 'INSERT cannot mix VALUES and SELECT.'];
+
+        yield 'DEFAULT VALUES' => [static fn (): Insert => Insert::create()->into('t')->defaultValues(), [['a' => 1]], 'INSERT DEFAULT VALUES takes no columns, VALUES or SELECT.'];
+    }
+
+    /** Each chunk is a copy with its share of the rows, in order, and every other clause (#82). */
+    public function testAChunkIsACopyWithItsShareOfTheRows(): void
+    {
+        $insert = Insert::create()->into('t')->rows([['a' => 1], ['a' => 2], ['a' => 3], ['a' => 4], ['a' => 5]])->onConflict('a')->doNothing()->returning('a');
+
+        $chunks = $insert->chunk(2);
+
+        $this->assertSame([
+            'INSERT INTO `t` (`a`) VALUES (1), (2) ON CONFLICT (`a`) DO NOTHING RETURNING `a`',
+            'INSERT INTO `t` (`a`) VALUES (3), (4) ON CONFLICT (`a`) DO NOTHING RETURNING `a`',
+            'INSERT INTO `t` (`a`) VALUES (5) ON CONFLICT (`a`) DO NOTHING RETURNING `a`',
+        ], array_map(strval(...), $chunks));
+        $this->assertSame('INSERT INTO `t` (`a`) VALUES (1), (2), (3), (4), (5) ON CONFLICT (`a`) DO NOTHING RETURNING `a`', (string) $insert);
+        $this->assertNotSame($insert, $chunks[0]);
+        $this->assertNotSame($chunks[0], $chunks[1]);
+    }
+
+    public function testAChunkHoldsAtMostItsRows(): void
+    {
+        $insert = Insert::create()->into('t')->rows([['a' => 1], ['a' => 2]]);
+
+        $this->assertSame(['INSERT INTO `t` (`a`) VALUES (1)', 'INSERT INTO `t` (`a`) VALUES (2)'], array_map(strval(...), $insert->chunk(1)));
+        $this->assertSame(['INSERT INTO `t` (`a`) VALUES (1), (2)'], array_map(strval(...), $insert->chunk(2)));
+        $this->assertSame(['INSERT INTO `t` (`a`) VALUES (1), (2)'], array_map(strval(...), $insert->chunk(1000)));
+        $this->assertSame([], Insert::create()->into('t')->columns('a')->chunk(10), 'a statement with no row gives none');
+    }
+
+    #[DataProvider('chunksRefused')]
+    public function testAChunkWithNoRowsToSplitIsRefused(Insert $insert, int $rows, string $message): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        $insert->chunk($rows);
+    }
+
+    /**
+     * @return iterable<string, array{Insert, int, string}>
+     */
+    public static function chunksRefused(): iterable
+    {
+        $rows = static fn (): Insert => Insert::create()->into('t')->rows([['a' => 1]]);
+
+        yield 'no row in a chunk' => [$rows(), 0, 'A chunk holds 1 row or more.'];
+
+        yield 'a negative chunk' => [$rows(), -1, 'A chunk holds 1 row or more.'];
+
+        yield 'a SELECT source' => [Insert::create()->into('t')->select(Select::create()->from('s')), 10, 'chunk() splits VALUES rows, and the statement inserts the rows of a SELECT.'];
+
+        yield 'DEFAULT VALUES' => [Insert::create()->into('t')->defaultValues(), 10, 'chunk() splits VALUES rows, and the statement inserts DEFAULT VALUES.'];
+    }
 }

@@ -179,6 +179,73 @@ final class Insert implements ExpressionInterface
     }
 
     /**
+     * Append one `VALUES` row for each record, a map of column to value, taking the columns from
+     * the keys rather than from the order of the values.
+     *
+     * The first record sets the column list when the statement has none, in the order of its keys.
+     * Every record must then hold exactly the listed columns, in any order, and its values go in
+     * the list's order, so that two records whose keys come in different orders still fill the same
+     * columns. Each value is read as {@see values()} reads one. No record adds no row, and a record
+     * it refuses leaves the statement as it was, the records before it included.
+     *
+     * The keys are names, which a request may not choose: a record built from one inserts
+     * whatever columns it names.
+     *
+     * @param iterable<array<string, mixed>> $records each row to insert, keyed by column
+     *
+     * @throws InvalidArgumentException when a record is empty, has a key that is not a column's
+     *                                  name, or holds other columns than the list; when earlier rows
+     *                                  were given by position with no column list; or wherever
+     *                                  {@see values()} refuses a row
+     */
+    public function rows(iterable $records): static
+    {
+        $columns = $this->columns;
+        $rows = [];
+
+        foreach ($records as $record) {
+            if ($record === []) {
+                throw new InvalidArgumentException('rows() takes each record as a map of column to value, and one is empty: defaultValues() inserts a row of every column\'s default.');
+            }
+
+            foreach (array_keys($record) as $key) {
+                if (!is_string($key)) {
+                    throw new InvalidArgumentException("rows() takes each record as a map of column to value, and key {$key} is not a column's name.");
+                }
+            }
+
+            if ($columns === []) {
+                if ($this->rows !== []) {
+                    throw new InvalidArgumentException('rows() takes the columns from the keys, and the statement already has rows given by position with no column list: name the columns with columns() first.');
+                }
+
+                $columns = array_keys($record);
+            }
+
+            $held = array_keys($record);
+            $listed = $columns;
+            sort($held);
+            sort($listed);
+            if ($held !== $listed) {
+                throw new InvalidArgumentException(sprintf(
+                    'A record holds %s, and the statement inserts %s: rows() takes every record with exactly those columns, in any order.',
+                    implode(', ', array_keys($record)),
+                    implode(', ', $columns)
+                ));
+            }
+
+            $rows[] = array_map(static fn (string $column): mixed => $record[$column], $columns);
+        }
+
+        foreach ($rows as $row) {
+            $this->values(...$row);
+        }
+        $this->columns = $columns;
+
+        return $this;
+    }
+
+    /**
      * Set a SELECT statement, or a set operation, as the row source (`INSERT INTO ... SELECT ...`).
      *
      * @throws InvalidArgumentException when the statement already has VALUES rows or DEFAULT VALUES
@@ -339,6 +406,47 @@ final class Insert implements ExpressionInterface
         }
 
         return $this;
+    }
+
+    /**
+     * Split the `VALUES` rows into statements of at most `$rows` rows each, for an insert too large
+     * for one: each is a copy of this statement with its share of the rows, in order, and a statement
+     * with no row gives none.
+     *
+     * A prepared statement binds one placeholder for each value, and an engine takes only so many
+     * in one: 65,535 on PostgreSQL and on MariaDB when PDO prepares on the server, and as many as
+     * SQLite was built for. PDO's emulated prepares send the values inline, which bounds them by the
+     * size of the statement instead.
+     *
+     * @param int $rows the most rows a statement holds, from 1
+     *
+     * @return list<static>
+     *
+     * @throws InvalidArgumentException when `$rows` is below 1, or when the statement inserts the
+     *                                  rows of a SELECT or DEFAULT VALUES, which hold no rows to split
+     */
+    public function chunk(int $rows): array
+    {
+        if ($rows < 1) {
+            throw new InvalidArgumentException('A chunk holds 1 row or more.');
+        }
+
+        if ($this->select !== null) {
+            throw new InvalidArgumentException('chunk() splits VALUES rows, and the statement inserts the rows of a SELECT.');
+        }
+
+        if ($this->defaultValues) {
+            throw new InvalidArgumentException('chunk() splits VALUES rows, and the statement inserts DEFAULT VALUES.');
+        }
+
+        $chunks = [];
+        foreach (array_chunk($this->rows, $rows) as $share) {
+            $chunk = clone $this;
+            $chunk->rows = $share;
+            $chunks[] = $chunk;
+        }
+
+        return $chunks;
     }
 
     /**
