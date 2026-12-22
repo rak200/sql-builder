@@ -145,9 +145,9 @@ holds everything its `DROP` needs, and an `ALTER TABLE` operation holds its oppo
 given the definition: an added column holds the column, while a column dropped by its name holds
 only the name. So a reverse is derived from the statement alone, never from the database, and a
 statement only the database could undo is refused with an `IrreversibleException` before anything
-renders: a drop by name, a `DROP TABLE`, or `modifyColumn()`, which holds a column as it will be and
-not as it was. Reading the old definition from the catalog would make `reverse()` a query, and the
-library runs none.
+renders: a drop by name, a `DROP TABLE`, or `modifyColumn()` given no `from`, which holds a column
+as it will be and not as it was. Reading the old definition from the catalog would make `reverse()`
+a query, and the library runs none.
 
 **A `Migration` derives `down()` and runs nothing.** `down()` reverses `up()` the last first, so that
 what depends on what came before it goes first, and a migration with a statement that cannot be
@@ -166,6 +166,30 @@ holds, and [Migrations](docs/migrations.md#on-each-engine) says what each engine
 `ALTER TABLE` that rebuilds the table, so its dialect drops the one with `DROP PRIMARY KEY` and the
 other with `DROP FOREIGN KEY`, which it can do only when the drop holds the constraint. A drop by
 name renders as `DROP CONSTRAINT` on every dialect, as a name does not say what it names.
+
+## A diff compares definitions, and guesses no rename
+
+**`Schema::diff()` reads two definitions, never the database.** The table as it is comes from the
+application, as a `Table::create()`, rather than from the catalog. Reading the catalog would make
+the diff a query, and the library runs none. It would also mean reading each engine's description
+of a table back into the builder's terms, which no two engines write alike. So a diff is as right as
+its first definition: one that does not match the table gives an `ALTER TABLE` that fails, or that
+changes what it did not mean to.
+
+**A rename is given, never guessed.** A column that only the first definition has, beside one that
+only the second has, may be one column renamed, or one dropped and another added. The two keep
+different data, and nothing in the definitions tells them apart. A diff that guessed would one day
+keep a column's data under the wrong name, or drop data it was meant to keep. So it drops and adds,
+unless `renamedColumns` says the column was renamed.
+
+**A diff holds what undoing it takes.** Each change it makes carries the definition as it was, as
+`from`, so `reverse()` gives the diff back, and a migration that returns a diff writes no `down()`.
+
+**Where an engine refuses two of a diff's operations in one statement, the dialect splits them.**
+MariaDB refuses a change to a column beside its rename, and before 12.1 a foreign key added again
+beside its drop. The diff orders its operations once, for every engine, and `toStatements()` starts
+a new `ALTER TABLE` where MariaDB needs one. That keeps the diff one description of the change,
+which each dialect renders as its engine takes it.
 
 ## A value is quoted or refused
 

@@ -430,10 +430,10 @@ final class TableTest extends TestCase
     }
 
     /**
-     * The three steps toStatements() splits a table by are reachable from a subclass, and the
-     * default renderer answers each with the table whole.
+     * The four steps toStatements() splits a table by are reachable from a subclass, and the
+     * default renderer answers each with the table whole, a change beside its rename included.
      *
-     * PostgreSQL's and SQLite's renderers override them, so they stay protected.
+     * PostgreSQL's, SQLite's and MariaDB's renderers override them, so they stay protected.
      */
     public function testEachProtectedSplitStepKeepsTheTableWholeByDefault(): void
     {
@@ -447,6 +447,7 @@ final class TableTest extends TestCase
         $this->assertFalse($renderer->call('indexesApart'));
         $this->assertFalse($renderer->call('commentsApart'));
         $this->assertFalse($renderer->call('standsAlone', ['type' => 'RENAME TO', 'name' => 'u']));
+        $this->assertFalse($renderer->call('apartFrom', [['type' => 'RENAME COLUMN', 'old' => 'a', 'new' => 'b']], ['type' => 'MODIFY COLUMN', 'column' => Column::create('b', DataType::Int)]));
     }
 
     /**
@@ -500,6 +501,38 @@ final class TableTest extends TestCase
         $this->assertSame(
             ["ALTER TABLE `t` COMMENT 'x'", 'ALTER TABLE `t` DROP COLUMN `a`'],
             $renderer->renderStatements(Table::alter('t')->comment('x')->dropColumn('a'))
+        );
+    }
+
+    /**
+     * A statement split off holds each operation as it was given, what a change and a comment were
+     * and a dropped column's definition included, so that a renderer reads the same operation in
+     * a statement of its own as beside others.
+     */
+    public function testAStatementSplitOffHoldsEachOperationAsItWasGiven(): void
+    {
+        $renderer = new class(new DefaultDialect()) extends TableRenderer {
+            protected function standsAlone(array $operation): bool
+            {
+                return true;
+            }
+
+            protected function renderAlterOperation(Table $table, array $operation): string
+            {
+                return parent::renderAlterOperation($table, $operation) . ' -- ' . implode(', ', array_keys($operation));
+            }
+        };
+
+        $this->assertSame(
+            [
+                "ALTER TABLE `t` COMMENT 'New' -- type, comment, from",
+                'ALTER TABLE `t` MODIFY COLUMN `a` BIGINT NULL -- type, column, from',
+                'ALTER TABLE `t` DROP COLUMN `b` -- type, name, column',
+            ],
+            $renderer->renderStatements(Table::alter('t')
+                ->comment('New', 'Old')
+                ->modifyColumn(Column::create('a', DataType::BigInt), Column::create('a', DataType::Int))
+                ->dropColumn(Column::create('b', DataType::Int)))
         );
     }
 
@@ -834,6 +867,45 @@ final class TableTest extends TestCase
         $this->assertSame('rep.t', $index->table);
     }
 
+    /**
+     * A change given what it was reverses to the change back, which holds what it undoes, so that
+     * reversed again it is the change it was: a column's definition, and the table's comment.
+     */
+    public function testAChangeGivenWhatItWasReversesToTheChangeBack(): void
+    {
+        $table = Table::alter('t')
+            ->modifyColumn(Column::create('a', DataType::BigInt)->nullable(false), Column::create('a', DataType::Int))
+            ->comment('Sales', 'Orders')
+            ->renameTo('u')
+        ;
+        $sql = (string) $table;
+
+        $this->assertSame("ALTER TABLE `u` RENAME TO `t`, COMMENT 'Orders', MODIFY COLUMN `a` INT NULL", (string) $table->reverse());
+        $this->assertSame($sql, (string) $table->reverse()->reverse());
+    }
+
+    /** The reverse of a change holds copies of both definitions, so a change to either leaves it alone. */
+    public function testTheReverseOfAChangeHoldsCopiesOfBothDefinitions(): void
+    {
+        $to = Column::create('a', DataType::BigInt);
+        $from = Column::create('a', DataType::Int);
+        $operation = Table::alter('t')->modifyColumn($to, $from)->reverse()->alterOperations[0];
+
+        $this->assertSame('MODIFY COLUMN', $operation['type']);
+        $this->assertEquals([$from, $to], [$operation['column'] ?? null, $operation['from'] ?? null]);
+        $this->assertNotSame($from, $operation['column'] ?? null);
+        $this->assertNotSame($to, $operation['from'] ?? null);
+    }
+
+    /** A change is to a column by its name, so what it was is a definition by the same name. */
+    public function testAChangeIsGivenWhatTheColumnWasUnderItsName(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('modifyColumn() changes a by its name, and the definition it had is named b.');
+
+        Table::alter('t')->modifyColumn(Column::create('a', DataType::Int), Column::create('b', DataType::Int));
+    }
+
     /** A table is renamed back to the name it had: with its schema where the rename gave one, and without where it did not. */
     public function testARenameReversesToTheNameTheTableHad(): void
     {
@@ -861,11 +933,11 @@ final class TableTest extends TestCase
         return [
             'a modified column' => [
                 static fn (): Table => Table::alter('t')->modifyColumn(Column::create('a', DataType::BigInt)),
-                'modifyColumn() holds a as it will be, not as it was, so it cannot be reversed.',
+                'modifyColumn() holds a as it will be, not as it was, so it cannot be reversed; give it the Column it was, as from.',
             ],
             'a changed comment, after a rename' => [
                 static fn (): Table => Table::alter('t')->renameTo('u')->comment('x'),
-                'comment() holds the comment of u as it will be, not as it was, so it cannot be reversed.',
+                'comment() holds the comment of u as it will be, not as it was, so it cannot be reversed; give it the comment it was, as from.',
             ],
             'a column dropped by name' => [
                 static fn (): Table => Table::alter('t')->addColumn(Column::create('b', DataType::Int))->dropColumn('a'),

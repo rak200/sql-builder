@@ -7,6 +7,7 @@ namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Table;
+use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as BaseTableRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
@@ -30,6 +31,12 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * (MDEV-28904, MDEV-32270), and 10.4 keeps one in its dictionary, under the old name, when the
  * statement renames the table too. A constraint dropped by its name keeps `DROP CONSTRAINT`, as
  * nothing says what kind it is.
+ *
+ * An operation MariaDB refuses beside one before it in the same ALTER TABLE starts the next one, which
+ * {@see Table::toStatements()} gives it, and `toSql()` refuses: a change to a column, or its drop,
+ * beside its rename, which MariaDB refuses by either name and in either order, from 10.5 to 13.1;
+ * and, before 12.1, a foreign key added by the name of one the statement drops, which MariaDB holds
+ * until the statement ends (MDEV-30416).
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  *
@@ -72,6 +79,39 @@ class TableRenderer extends BaseTableRenderer
         };
     }
 
+    /**
+     * Whether MariaDB refuses the operation beside one queued before it in the same ALTER TABLE: a
+     * change to a column, or its drop, beside its rename, and, before 12.1, a foreign key added by the
+     * name of one dropped.
+     *
+     * @param list<AlterOperation> $queued
+     * @param AlterOperation       $operation
+     */
+    protected function apartFrom(array $queued, array $operation): bool
+    {
+        return $this->refusal($queued, $operation) !== null;
+    }
+
+    /**
+     * Render ALTER TABLE, refusing an operation MariaDB takes only apart from one before it.
+     *
+     * @throws UnsupportedFeatureException for an operation MariaDB refuses beside one before it
+     */
+    protected function renderAlter(Table $component): string
+    {
+        $queued = [];
+        foreach ($component->alterOperations as $operation) {
+            $refusal = $this->refusal($queued, $operation);
+            if ($refusal !== null) {
+                throw new UnsupportedFeatureException($refusal . ' Table::toStatements() gives it an ALTER TABLE of its own.');
+            }
+
+            $queued[] = $operation;
+        }
+
+        return parent::renderAlter($component);
+    }
+
     protected function renderTruncate(Table $component): string
     {
         if ($component->restartIdentity || $component->continueIdentity) {
@@ -91,5 +131,67 @@ class TableRenderer extends BaseTableRenderer
             'TRUNCATE TABLE %s',
             $this->dialect->quoteIdentifier($this->dialect->resolveTableName($component->name))
         );
+    }
+
+    /**
+     * Why MariaDB refuses the operation beside one queued before it in the same ALTER TABLE, or null
+     * where it takes it.
+     *
+     * @param list<AlterOperation> $queued
+     * @param AlterOperation       $operation
+     */
+    private function refusal(array $queued, array $operation): ?string
+    {
+        foreach ($queued as $before) {
+            $column = self::changedBesideRename($before, $operation);
+            if ($column !== null) {
+                return "MariaDB takes no change to column {$column} beside its rename in one ALTER TABLE.";
+            }
+
+            $key = self::redefined($before, $operation);
+            if ($key !== null && !$this->dialect->supports(Feature::RedefineForeignKey)) {
+                return UnsupportedFeatureException::forVersion($this->dialect, Feature::RedefineForeignKey, 'MariaDB', "foreign key {$key} dropped and added again in one ALTER TABLE")->getMessage();
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The column one of two operations changes or drops, where the other renames it, by either name
+     * and whichever comes first; null where it does not, or the two are not a rename and a change.
+     *
+     * @param AlterOperation $one
+     * @param AlterOperation $other
+     */
+    private static function changedBesideRename(array $one, array $other): ?string
+    {
+        [$rename, $change] = $one['type'] === 'RENAME COLUMN' ? [$one, $other] : [$other, $one];
+        if ($rename['type'] !== 'RENAME COLUMN') {
+            return null;
+        }
+
+        $column = match ($change['type']) {
+            'MODIFY COLUMN' => $change['column']->name,
+            'DROP COLUMN' => $change['name'],
+            default => null,
+        };
+
+        return in_array($column, [$rename['old'], $rename['new']], true) ? $column : null;
+    }
+
+    /**
+     * The name of the foreign key the operation adds, where the drop before it drops a constraint by
+     * that name; null where it does not.
+     *
+     * @param AlterOperation $drop
+     * @param AlterOperation $add
+     */
+    private static function redefined(array $drop, array $add): ?string
+    {
+        return $drop['type'] === 'DROP CONSTRAINT' && $add['type'] === 'ADD CONSTRAINT'
+            && $add['constraint'] instanceof ForeignKey && $add['constraint']->name === $drop['name']
+            ? $drop['name']
+            : null;
     }
 }

@@ -1,0 +1,284 @@
+[← Docs index](README.md)
+
+# Schema diff — `Schema::diff()`
+
+**`Schema::diff()` compares two definitions of a table and gives the `ALTER TABLE` that turns the
+first into the second.** Both are `Table::create()` builders, one for the table as it is and one for
+the table as it will be. The diff is a `Table::alter()` on the first one's name. It renders like any
+other, through `toStatements()` where an engine takes it in more than one statement. Its
+[`reverse()`](migrations.md) turns the table back, so a [migration](#in-a-migration) whose `up()`
+returns a diff derives its own `down()`.
+
+```php
+use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
+use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\ForeignKey;
+use Rak200\SqlBuilder\Ddl\Index;
+use Rak200\SqlBuilder\Ddl\Migration;
+use Rak200\SqlBuilder\Ddl\PrimaryKey;
+use Rak200\SqlBuilder\Ddl\Schema;
+use Rak200\SqlBuilder\Ddl\Table;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
+```
+
+## Contents
+
+- [What it compares](#what-it-compares)
+- [Renamed columns](#renamed-columns)
+- [Reversing a diff](#reversing-a-diff)
+- [In a migration](#in-a-migration)
+- [On each engine](#on-each-engine)
+- [What it refuses](#what-it-refuses)
+
+[↑ Back to top](#)
+
+## What it compares
+
+**A column, an index or a constraint is the same one in both definitions when it has the same
+name.** The table's comment is compared too. The diff drops what only the first definition has and
+adds what only the second has. It changes a column, or the comment, that both have but define
+differently. An index or a constraint that differs is dropped and added again, as no engine changes
+one in place:
+
+| In the definitions | The diff |
+|--------------------|----------|
+| a column only the first has | `dropColumn()`, given the column |
+| a column only the second has | `addColumn()`, which puts it last |
+| a column both define differently | `modifyColumn()`, given the column as it was |
+| an index or a constraint only one has | `dropIndex()` or `dropConstraint()`, or `index()` or `constraint()` |
+| an index or a constraint both define differently | dropped and added again, by its name |
+| a different comment | `comment()`, given the comment as it was |
+| a different name | `renameTo()`, within the table's schema |
+
+```php
+$before = Table::create('orders')
+    ->column(Column::create('id', DataType::Int)->nullable(false))
+    ->column(Column::create('user_id', DataType::Int))
+    ->column(Column::create('legacy', DataType::Int))
+    ->constraint(PrimaryKey::create('pk_orders')->columns(['id']))
+    ->constraint(ForeignKey::create('fk_orders_user')->columns(['user_id'])->references('users', ['id']))
+    ->index(Index::create('ix_orders_legacy')->columns(['legacy']));
+
+$after = Table::create('orders')
+    ->column(Column::create('id', DataType::BigInt)->nullable(false))
+    ->column(Column::create('user_id', DataType::Int))
+    ->column(Column::create('status', DataType::VarChar)->length(10)->nullable(false)->default('new'))
+    ->constraint(PrimaryKey::create('pk_orders')->columns(['id']))
+    ->constraint(ForeignKey::create('fk_orders_user')->columns(['user_id'])->references('users', ['id'])->onDelete(ForeignKeyAction::CASCADE))
+    ->index(Index::create('ix_orders_status')->columns(['status']))
+    ->comment('One row per order');
+
+$diff = Schema::diff($before, $after);
+// ALTER TABLE `orders` DROP INDEX `ix_orders_legacy`, DROP CONSTRAINT `fk_orders_user`, DROP COLUMN `legacy`,
+//   MODIFY COLUMN `id` BIGINT NOT NULL, ADD COLUMN `status` VARCHAR(10) NOT NULL DEFAULT 'new',
+//   ADD CONSTRAINT `fk_orders_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+//   ADD INDEX `ix_orders_status` (`status`), COMMENT 'One row per order'
+```
+
+**The operations run in an order that lets each one find what it names**:
+
+1. What goes is dropped, under the names it had: indexes, then constraints, then columns. That way
+   no key still holds a column when the column goes.
+2. The table and its columns are renamed.
+3. The columns both definitions have are changed, under their new names.
+4. What comes is added: columns, then constraints, then indexes, so that a key finds its columns.
+5. The comment comes last.
+
+**A difference is what the engine would keep differently**, and the default dialect's rendering is
+what the diff compares:
+
+- **A column compares by its whole definition, its comment included.** An empty comment counts as
+  none.
+- **A column of the primary key compares as `NOT NULL`**, which every engine makes it whether the
+  definition says so or not. It also compares without its `primaryKey()` mark. A change to such a
+  column renders without the mark, which would otherwise add the key a second time.
+- **An index compares by what it is, not by how its statement runs.** `table()`, `ifNotExists()`
+  and `concurrently()` make no difference.
+- **A constraint with no name is the same as one that renders alike**, as no name tells them apart.
+
+**A column keeps its place.** The diff compares columns by name, so two definitions that list the
+same columns in another order give no operation. A column the diff adds goes last. Two definitions
+of the same table give an `ALTER TABLE` with no operation, whose `alterOperations` is empty. Like
+any `ALTER TABLE` without one, it throws when rendered:
+
+```php
+Schema::diff($before, $before)->toSql(new MariaDbDialect());
+// InvalidArgumentException: No ALTER TABLE operations defined.
+```
+
+[↑ Back to top](#)
+
+## Renamed columns
+
+**The diff never guesses a rename.** A column that only the first definition has is dropped, and
+one that only the second has is added. A column renamed between them therefore loses its data,
+unless the diff is told about it. `renamedColumns` maps each old name to its new one. The diff then
+renames those columns, and changes whatever else differs about them:
+
+```php
+$mail = Table::create('users')
+    ->column(Column::create('id', DataType::Int)->nullable(false)->primaryKey())
+    ->column(Column::create('mail', DataType::VarChar)->length(100))
+    ->index(Index::create('ix_users_mail')->columns(['mail'])->unique());
+
+$email = Table::create('users')
+    ->column(Column::create('id', DataType::Int)->nullable(false)->primaryKey())
+    ->column(Column::create('email', DataType::VarChar)->length(320))
+    ->index(Index::create('ix_users_mail')->columns(['email'])->unique());
+
+Schema::diff($mail, $email, renamedColumns: ['mail' => 'email']);
+// ALTER TABLE `users` RENAME COLUMN `mail` TO `email`, MODIFY COLUMN `email` VARCHAR(320) NULL
+
+Schema::diff($mail, $email);
+// ALTER TABLE `users` DROP INDEX `ix_users_mail`, DROP COLUMN `mail`, ADD COLUMN `email` VARCHAR(320) NULL,
+//   ADD UNIQUE INDEX `ix_users_mail` (`email`) — what mail held is gone
+```
+
+**A key on a renamed column follows the rename.** An index, a primary key, a unique key or a
+foreign key is the same key in both definitions if it names the column by its old name in the first
+and by its new name in the second. Such a key stays. The same holds for a foreign key that
+references its own table, when the table or the column it references is renamed. **A key over an
+expression, and a `CHECK`, are dropped and added again around the rename.** They hold the column
+inside an expression, and the diff does not rewrite expressions.
+
+**The table needs no map for its own rename.** The second definition's name is the table's new
+name. A definition in another schema is refused, as `renameTo()` renames a table within its schema.
+
+[↑ Back to top](#)
+
+## Reversing a diff
+
+**Each operation of a diff holds what undoing it takes.** A dropped column, index or constraint is
+held by its definition. A changed column, and the comment, hold what they were, through the `from`
+of [`modifyColumn()`](ddl.md#alter-table) and [`comment()`](ddl.md#comments--comment). So the
+diff's `reverse()` runs from the second definition back to the first:
+
+```php
+$diff->reverse();
+// ALTER TABLE `orders` COMMENT '', DROP INDEX `ix_orders_status`, DROP CONSTRAINT `fk_orders_user`, DROP COLUMN `status`,
+//   MODIFY COLUMN `id` INT NOT NULL, ADD COLUMN `legacy` INT NULL,
+//   ADD CONSTRAINT `fk_orders_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`), ADD INDEX `ix_orders_legacy` (`legacy`)
+```
+
+**The reverse gives the definition back, not the data.** A dropped column comes back empty, and
+last. A constraint added with no name cannot be dropped by one, so a diff that adds one runs
+forward, and its `reverse()` refuses with an `IrreversibleException`.
+
+[↑ Back to top](#)
+
+## In a migration
+
+**A migration whose `up()` returns a diff derives its own `down()`**, which reverses the diff:
+
+```php
+final class AddOrderStatus extends Migration
+{
+    public function __construct(private readonly Table $before, private readonly Table $after) {}
+
+    public function up(): array
+    {
+        return [Schema::diff($this->before, $this->after)];
+    }
+}
+
+(new AddOrderStatus($before, $after))->upStatements(new PostgresDialect());
+// ['DROP INDEX "ix_orders_legacy"', 'ALTER TABLE "orders" DROP CONSTRAINT "fk_orders_user", DROP COLUMN "legacy", ...',
+//   'CREATE INDEX "ix_orders_status" ON "orders" ("status")', 'COMMENT ON TABLE "orders" IS \'One row per order\'']
+
+(new AddOrderStatus($before, $after))->downStatements(new PostgresDialect());
+// ['COMMENT ON TABLE "orders" IS \'\'', 'DROP INDEX "ix_orders_status"', 'ALTER TABLE "orders" DROP CONSTRAINT "fk_orders_user", ...',
+//   'CREATE INDEX "ix_orders_legacy" ON "orders" ("legacy")']
+```
+
+[↑ Back to top](#)
+
+## On each engine
+
+**MariaDB takes some operations of a diff only in an `ALTER TABLE` of their own.** `toStatements()`
+splits the diff there and keeps the operations in their order. `toSql()` renders one statement, so
+it refuses either case:
+
+- **A change to a column, or its drop, beside the column's rename.** MariaDB refuses it whichever
+  name the change uses and whichever operation comes first, on every release measured from 10.5 to
+  13.1.
+- **Before 12.1, a foreign key added under the name of one the same statement drops.** MariaDB
+  keeps the dropped key's name until the statement ends
+  ([MDEV-30416](https://jira.mariadb.org/browse/MDEV-30416), open). 12.1 names foreign keys per
+  table rather than per database ([MDEV-28933](https://jira.mariadb.org/browse/MDEV-28933)), and
+  takes the drop and the add in one statement.
+
+```php
+$diff->toStatements(new MariaDbDialect('11.8'));
+// ['ALTER TABLE `orders` DROP INDEX `ix_orders_legacy`, DROP FOREIGN KEY `fk_orders_user`, DROP COLUMN `legacy`, MODIFY COLUMN `id` BIGINT NOT NULL, ADD COLUMN `status` VARCHAR(10) NOT NULL DEFAULT \'new\'',
+//   'ALTER TABLE `orders` ADD CONSTRAINT `fk_orders_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE, ADD INDEX `ix_orders_status` (`status`), COMMENT \'One row per order\'']
+
+$diff->toSql(new MariaDbDialect('11.8'));
+// UnsupportedFeatureException: MariaDB supports foreign key fk_orders_user dropped and added again in one ALTER TABLE from 12.1,
+//   and this dialect renders for 11.8. Table::toStatements() gives it an ALTER TABLE of its own.
+
+Schema::diff($mail, $email, renamedColumns: ['mail' => 'email'])->toStatements(new MariaDbDialect('13.1'));
+// ['ALTER TABLE `users` RENAME COLUMN `mail` TO `email`', 'ALTER TABLE `users` MODIFY COLUMN `email` VARCHAR(320) NULL']
+```
+
+**PostgreSQL** splits a diff as it splits any `ALTER TABLE` ([DDL](ddl.md#alter-table)): a rename
+alone, and an index or a comment apart. It changes a column through `ALTER COLUMN`. An identity
+column that a diff changes, and that was an identity before, stays one, and the change leaves out
+its default, which PostgreSQL refuses to set or drop on an identity. A diff that makes a column an
+identity, or ends one, is refused, as either is an operation of its own there.
+
+**SQLite** runs a diff that adds, drops and renames, one operation per statement. Its dialect
+refuses a diff that changes a column or a constraint, as SQLite changes neither without building a
+new table:
+
+```php
+$users = Table::create('users')
+    ->column(Column::create('id', DataType::Int)->nullable(false)->primaryKey())
+    ->column(Column::create('mail', DataType::VarChar)->length(100))
+    ->column(Column::create('legacy', DataType::Int));
+
+$accounts = Table::create('accounts')
+    ->column(Column::create('id', DataType::Int)->nullable(false)->primaryKey())
+    ->column(Column::create('email', DataType::VarChar)->length(100))
+    ->column(Column::create('plan', DataType::VarChar)->length(10));
+
+Schema::diff($users, $accounts, renamedColumns: ['mail' => 'email'])->toStatements(new SqliteDialect());
+// ['ALTER TABLE `users` DROP COLUMN `legacy`', 'ALTER TABLE `users` RENAME TO `accounts`',
+//   'ALTER TABLE `accounts` RENAME COLUMN `mail` TO `email`', 'ALTER TABLE `accounts` ADD COLUMN `plan` VARCHAR(10) NULL']
+
+$diff->toStatements(new SqliteDialect());
+// UnsupportedFeatureException: SQLite has no ALTER TABLE ... DROP CONSTRAINT; build a new table and copy the rows instead.
+```
+
+[↑ Back to top](#)
+
+## What it refuses
+
+**`Schema::diff()` throws an `InvalidArgumentException` for what no `ALTER TABLE` can do from the
+definitions it is given**:
+
+- a definition that is not from `Table::create()`, such as a `Table::alter()`, which holds changes
+  rather than a table;
+- a second definition in another schema than the first;
+- a rename of a column the first definition does not have, to one the second does not have, to a
+  name the first already has, or to a name another column is renamed to;
+- a constraint with no name that the second definition does not have, as no name drops it; name it
+  in both definitions;
+- a column that gains or loses its `primaryKey()` mark. That mark names no key to drop, so give the
+  table a `PrimaryKey` with a name.
+
+```php
+Schema::diff($mail, $email, renamedColumns: ['email' => 'mail']);
+// InvalidArgumentException: diff() renames email to mail, and users has no column email.
+
+Schema::diff(
+    Table::create('users')->column(Column::create('id', DataType::Int)),
+    Table::create('users')->column(Column::create('id', DataType::Int)->primaryKey()),
+);
+// InvalidArgumentException: diff() would change the primary key of id through its primaryKey() mark, which names no key to drop;
+//   give the table a PrimaryKey with a name.
+```
+
+[↑ Back to top](#)

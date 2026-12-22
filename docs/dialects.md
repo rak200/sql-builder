@@ -249,7 +249,8 @@ since MariaDB writes them as its multi-table UPDATE and DELETE and SQLite writes
 | A stored generated column, `Column::generatedAs(…, stored: true)` | ✅ | ✅ | ✅ | ✅ |
 | A virtual generated column, `Column::generatedAs()` — `Feature::VirtualGeneratedColumn` | ✅ | ✅ *(from 18)* | ✅ | ✅ |
 | A generated column's expression changed by `modifyColumn()` — `Feature::ModifyGeneratedColumn` | ✅ | ✅ *(from 17)*, as `SET EXPRESSION` | ✅ | ❌ |
-| A rename beside another `ALTER TABLE` operation — `Feature::RenameWithOtherChanges` | ✅ | ❌ | ✅ | ❌ |
+| A rename beside another `ALTER TABLE` operation — `Feature::RenameWithOtherChanges` | ✅ | ❌ | ✅ *(but a change to the column it renames, which `toStatements()` gives an ALTER TABLE of its own)* | ❌ |
+| A foreign key dropped and added again by its name in one `ALTER TABLE` — `Feature::RedefineForeignKey` | ✅ | ✅ | ✅ *(from 12.1)* | ❌ |
 | A comment on a table or a column, `comment()` — `Feature::Comments` | ✅ | ✅ *(as `COMMENT ON`, through `toStatements()`)* | ✅ *(up to 1024 characters on a column and 2048 on a table, none beyond U+FFFF)* | ❌ |
 | A comment inside `CREATE TABLE`, `ALTER TABLE` or a column definition — `Feature::CommentInTable` | ✅ | ❌ | ✅ | ❌ |
 | `SET DEFAULT` on a foreign key — `Feature::ForeignKeySetDefault` | ✅ | ✅ | ❌ | ✅ |
@@ -271,7 +272,18 @@ That boundary was measured on 10.7 and 10.8 as well as the rest.
 **An alias on DELETE is refused before 11.6 rather than rewritten.** MariaDB's multi-table form,
 ``DELETE `u` FROM `users` AS `u` ``, runs on every version measured, but through 10.11 it fails
 with error 1093 once a subquery reads the same table, which is the one statement that needs the
-alias; without one, a column is qualified with the table's own name. The pipeline runs every
+alias; without one, a column is qualified with the table's own name.
+**A foreign key dropped and added again by its name is split before 12.1 rather than refused.**
+Until the `ALTER TABLE` ends, MariaDB before 12.1 keeps the name of a foreign key the statement
+drops, and refuses to add one by it with error 121
+([MDEV-30416](https://jira.mariadb.org/browse/MDEV-30416), open). 12.1 names foreign keys per table
+rather than per database ([MDEV-28933](https://jira.mariadb.org/browse/MDEV-28933)), and takes the
+drop and the add in one statement. Before it, `toStatements()` gives the add an `ALTER TABLE` of its
+own, and `toSql()` refuses it. That boundary was measured on 10.4, 10.5, 10.6, 10.11, 11.0, 11.4,
+11.8, 12.0, 12.1 and 13.1, where a `CHECK` or an index dropped and added again by its name runs in
+one statement on every version. **No version takes a change to a column, or its drop, beside its
+rename**: 10.5 to 13.1 report the column unknown by either name and in either order, so the dialect
+splits that on every version. The pipeline runs every
 version gate against the servers of its database job, MariaDB 11.8 and PostgreSQL 17, rendered by
 the dialect `fromPdo()` gives each, and the test suite renders a statement for each `Feature` on
 every dialect, so that the table, the dialects' answers and the renderers cannot disagree.

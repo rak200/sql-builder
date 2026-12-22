@@ -104,7 +104,7 @@ class TableRenderer extends BaseTableRenderer
     protected function renderAlterOperation(Table $table, array $operation): string
     {
         return $operation['type'] === 'MODIFY COLUMN'
-            ? $this->renderColumnChange($operation['column'])
+            ? $this->renderColumnChange($operation['column'], $operation['from'] ?? null)
             : parent::renderAlterOperation($table, $operation);
     }
 
@@ -114,7 +114,11 @@ class TableRenderer extends BaseTableRenderer
      * set or dropped, and the default set or dropped, as MODIFY COLUMN drops a default it does not
      * restate. A type PostgreSQL cannot cast to automatically needs a `USING` clause, which this
      * does not render. Making the column an identity or a primary key is refused, as each is an
-     * operation of its own there.
+     * operation of its own there. A column that is an identity, and was one by the definition the
+     * change holds of it as it was, stays one: its change sets NOT NULL, as an identity is whatever
+     * the column declares, and leaves out the default, which PostgreSQL refuses to set or drop on
+     * an identity. One that was an identity and is not is refused, as ending one is an operation of
+     * its own too.
      *
      * A generated column has no default, and PostgreSQL rejects `DROP DEFAULT` on one, so its third
      * change is `SET EXPRESSION AS (expr)`, which PostgreSQL has from 17. It changes the expression
@@ -125,13 +129,18 @@ class TableRenderer extends BaseTableRenderer
      * PostgreSQL keeps it, as it keeps a comment apart from the definition: {@see Table::toStatements()}
      * gives the column's a `COMMENT ON` after the ALTER TABLE, and here it is refused.
      *
-     * @throws UnsupportedFeatureException for an identity, a primary key, a comment, or a generated column the dialect's version cannot change
+     * @throws UnsupportedFeatureException for an identity made or ended, a primary key, a comment, or a generated column the dialect's version cannot change
      * @throws InvalidArgumentException    for a generated column with a default
      */
-    private function renderColumnChange(Column $column): string
+    private function renderColumnChange(Column $column, ?Column $from): string
     {
-        if ($column->autoIncrement || $column->primaryKey) {
+        $identity = $column->autoIncrement && $from?->autoIncrement === true;
+        if (($column->autoIncrement && !$identity) || $column->primaryKey) {
             throw new UnsupportedFeatureException("PostgreSQL cannot make {$column->name} an identity or a primary key through ALTER COLUMN.");
+        }
+
+        if (!$column->autoIncrement && $from?->autoIncrement === true) {
+            throw new UnsupportedFeatureException("PostgreSQL cannot end the identity of {$column->name} through ALTER COLUMN.");
         }
 
         if ($column->comment !== null) {
@@ -140,15 +149,17 @@ class TableRenderer extends BaseTableRenderer
 
         $alter = 'ALTER COLUMN ' . $this->dialect->quoteIdentifier($column->name);
 
-        return implode(', ', [
+        $changes = [
             $alter . ' TYPE ' . $this->dialect->columnType($column),
-            $alter . ($column->nullable ? ' DROP NOT NULL' : ' SET NOT NULL'),
-            match (true) {
-                $column->generatedAs !== null => $alter . $this->renderExpressionChange($column, $column->generatedAs),
-                $column->default === null => $alter . ' DROP DEFAULT',
-                default => $alter . ' SET DEFAULT ' . $this->dialect->renderExpression($column->default),
-            },
-        ]);
+            $alter . ($column->nullable && !$identity ? ' DROP NOT NULL' : ' SET NOT NULL'),
+        ];
+
+        return implode(', ', match (true) {
+            $column->generatedAs !== null => [...$changes, $alter . $this->renderExpressionChange($column, $column->generatedAs)],
+            $identity => $changes,
+            $column->default === null => [...$changes, $alter . ' DROP DEFAULT'],
+            default => [...$changes, $alter . ' SET DEFAULT ' . $this->dialect->renderExpression($column->default)],
+        });
     }
 
     /**

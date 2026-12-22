@@ -33,13 +33,14 @@ class TableRenderer implements ComponentRenderer
      *
      * One, here and on any dialect whose engine takes an index and a comment inside the table and an
      * ALTER TABLE operation beside any other. A dialect whose engine does not says so through
-     * {@see indexesApart()}, {@see commentsApart()} and {@see standsAlone()}. An index then becomes a
+     * {@see indexesApart()}, {@see commentsApart()}, {@see standsAlone()} and {@see apartFrom()}. An index then becomes a
      * `CREATE INDEX` of its own, after the table it is part of, or in its place among the operations of
      * an ALTER TABLE, and it carries the table's `IF NOT EXISTS`; an index dropped there becomes a
      * `DROP INDEX` of its own, in its place. A comment becomes a `COMMENT ON` of its own, after the
      * statement that defines what it describes, and before the indexes of a new table. An operation
-     * that stands alone gets an ALTER TABLE of its own, and the operations keep their order. A
-     * statement after a rename of the table names it as renamed, in the schema it was in.
+     * that stands alone gets an ALTER TABLE of its own, one the engine takes only apart from an
+     * operation before it starts the next, and the operations keep their order. A statement after a
+     * rename of the table names it as renamed, in the schema it was in.
      *
      * @return list<string>
      *
@@ -157,6 +158,18 @@ class TableRenderer implements ComponentRenderer
      * @param AlterOperation $operation
      */
     protected function standsAlone(array $operation): bool
+    {
+        return false;
+    }
+
+    /**
+     * Whether the engine refuses the operation in one ALTER TABLE beside an operation queued before it
+     * there, so that it starts the next ALTER TABLE, which the operations after it join.
+     *
+     * @param list<AlterOperation> $queued    the operations of the ALTER TABLE so far, in order
+     * @param AlterOperation       $operation
+     */
+    protected function apartFrom(array $queued, array $operation): bool
     {
         return false;
     }
@@ -334,7 +347,7 @@ class TableRenderer implements ComponentRenderer
             } elseif ($this->standsAlone($operation)) {
                 $pieces[] = $this->queue(Table::alter($name), $operation);
                 $group = null;
-            } elseif ($group === null) {
+            } elseif ($group === null || $this->apartFrom($group->alterOperations, $operation)) {
                 $group = $this->queue(Table::alter($name), $operation);
                 $pieces[] = $group;
             } else {
@@ -408,7 +421,7 @@ class TableRenderer implements ComponentRenderer
     {
         return match ($operation['type']) {
             'ADD COLUMN' => ['type' => 'ADD COLUMN', 'column' => self::uncommented($operation['column'])],
-            'MODIFY COLUMN' => ['type' => 'MODIFY COLUMN', 'column' => self::uncommented($operation['column'])],
+            'MODIFY COLUMN' => [...$operation, 'column' => self::uncommented($operation['column'])],
             default => $operation,
         };
     }
@@ -439,7 +452,7 @@ class TableRenderer implements ComponentRenderer
     {
         return match ($operation['type']) {
             'ADD COLUMN' => $table->addColumn($operation['column']),
-            'MODIFY COLUMN' => $table->modifyColumn($operation['column']),
+            'MODIFY COLUMN' => $table->modifyColumn($operation['column'], $operation['from'] ?? null),
             'ADD INDEX' => $table->index($operation['index']),
             'ADD CONSTRAINT' => $table->constraint($operation['constraint']),
             'DROP COLUMN' => $table->dropColumn($operation['column'] ?? $operation['name']),
@@ -447,7 +460,7 @@ class TableRenderer implements ComponentRenderer
             'DROP INDEX' => $table->dropIndex($operation['index'] ?? $operation['name']),
             'RENAME TO' => $table->renameTo($operation['name']),
             'RENAME COLUMN' => $table->renameColumn($operation['old'], $operation['new']),
-            'COMMENT' => $table->comment($operation['comment']),
+            'COMMENT' => $table->comment($operation['comment'], $operation['from'] ?? null),
         };
     }
 
