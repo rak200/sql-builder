@@ -62,11 +62,11 @@ class InsertRenderer implements ComponentRenderer
         );
     }
 
-    /** The rows to insert: the SELECT that yields them, a row of defaults, or a VALUES list. */
+    /** The rows to insert: the SELECT or set operation that yields them, a row of defaults, or a VALUES list. */
     protected function renderSource(Insert $component): string
     {
         return match (true) {
-            $component->select !== null => $this->dialect->renderSelect($component->select),
+            $component->select !== null => $this->dialect->renderExpression($component->select),
             $component->defaultValues => 'DEFAULT VALUES',
             default => 'VALUES ' . $this->renderRows($component),
         };

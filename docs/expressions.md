@@ -77,7 +77,7 @@ Expr::raw('CURRENT_TIMESTAMP - INTERVAL 1 DAY');
 
 > ⚠️ **Never interpolate user input into `raw()`** — that's a SQL injection vulnerability. Pass it as a value of `Expr::sql()`, below, or as a [parameter](#prepared-statement-parameters), instead.
 
-`Expr::sql()` is the escape hatch that takes values. Each `?` in its template takes the next positional value and each `{name}` the value given under that name. A value binds under `prepare()` and is quoted inline, a string included; an expression is used as it is, and a `Select` becomes a subquery:
+`Expr::sql()` is the escape hatch that takes values. Each `?` in its template takes the next positional value and each `{name}` the value given under that name. A value binds under `prepare()` and is quoted inline, a string included; an expression is used as it is, and a `Select` or a `Set` becomes a subquery:
 
 ```php
 Expr::sql('ts_rank(doc, plainto_tsquery(?)) > ?', 'cat', 0.1);
@@ -150,7 +150,7 @@ Expr::isNotNull('verified_at');            // sql: (`verified_at` IS NOT NULL)
 Expr::eqColumn('o.user_id', 'u.id');       // sql: (`o`.`user_id` = `u`.`id`) — both sides columns
 ```
 
-- **An expression on the value side is used as it is.** `Expr::eq('a', Expr::ref('b'))` compares two columns, `Expr::eq('id', Expr::param('id'))` keeps a key to rebind, and a `Select` becomes a subquery.
+- **An expression on the value side is used as it is.** `Expr::eq('a', Expr::ref('b'))` compares two columns, `Expr::eq('id', Expr::param('id'))` keeps a key to rebind, and a `Select` or a `Set` becomes a subquery.
 - **`eq()` and `ne()` with `null`** render `IS NULL` and `IS NOT NULL`, the comparisons that can match: `= NULL` matches no row.
 - **An empty list** renders `(1 = 0)` for `in()`, which matches no row, and `(1 = 1)` for `notIn()`, which matches every row. MariaDB and PostgreSQL reject `IN ()`; only SQLite parses it.
 - **An array is a list only on the right of `IN` and `NOT IN`.** Anywhere else it is refused, bound or inline, since no placeholder can carry one.

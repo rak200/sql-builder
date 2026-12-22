@@ -77,6 +77,8 @@ Select::create()->from($sub, 'recent_orders');
 // ... FROM (SELECT `id` FROM `orders`) AS `recent_orders`
 ```
 
+A set operation goes there as well, and in a join: `from(Set::create($a)->union($b), 'u')` ([A set as a relation](set-operations.md#a-set-as-a-relation)).
+
 [↑ Back to top](#)
 
 ## JOIN family
@@ -322,7 +324,7 @@ See [Expressions — Window functions](expressions.md#window-functions-over) for
 
 ## Subqueries
 
-Anywhere `string|Select` is accepted (`from()`, joins) you can pass a `Select`. For scalar subqueries in projections or predicates use `Expr::subquery()` or `Expr::exists()`.
+Anywhere `string|Select` is accepted (`from()`, joins) you can pass a `Select`, or a `Set`. For scalar subqueries in projections or predicates use `Expr::subquery()` or `Expr::exists()`, which take a `Set` too.
 
 ```php
 $activeIds = Select::create()->select('id')->from('users')

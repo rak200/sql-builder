@@ -11,6 +11,7 @@ use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Set;
 ```
 
 ## Contents
@@ -73,7 +74,7 @@ Insert::create()
 // INSERT INTO `users` (`id`, `name`) SELECT ...
 ```
 
-`values()` and `select()` are mutually exclusive — mixing them throws.
+`select()` takes a set operation as well, whose rows it inserts ([A set as a relation](set-operations.md#a-set-as-a-relation)). `values()` and `select()` are mutually exclusive — mixing them throws.
 
 [↑ Back to top](#)
 
@@ -122,6 +123,20 @@ Insert::create()
     ->toSql(new SqliteDialect());
 // INSERT INTO `users` (`id`, `email`) SELECT `id`, `email` FROM `staging_users` WHERE TRUE
 //   ON CONFLICT (`id`) DO UPDATE SET `email` = EXCLUDED.`email`
+```
+
+A set operation cannot take that `WHERE`, so the dialect reads it from a derived table that does:
+
+```php
+Insert::create()
+    ->into('users')
+    ->columns('id')
+    ->select(Set::create(Select::create()->select('id')->from('staging_users'))->union(Select::create()->select('id')->from('invites')))
+    ->onConflict('id')
+    ->doNothing()
+    ->toSql(new SqliteDialect());
+// INSERT INTO `users` (`id`) SELECT * FROM (SELECT `id` FROM `staging_users` UNION SELECT `id` FROM `invites`) WHERE TRUE
+//   ON CONFLICT (`id`) DO NOTHING
 ```
 
 ### `DO NOTHING`

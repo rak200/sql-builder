@@ -32,6 +32,7 @@ use Rak200\SqlBuilder\Common\Reference\Column as ColumnRef;
 use Rak200\SqlBuilder\Common\Reference\Identifier;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Set;
 use Rak200\SqlBuilder\Prepared\PreparedStatement;
 
 /**
@@ -114,7 +115,7 @@ abstract class Expr implements ExpressionInterface
      * `Expr::sql('{col} @> {val}::jsonb', col: Expr::ref('tags'), val: $json)`.
      *
      * A value binds under `prepare()` and is quoted inline, a string included; an expression is
-     * used as it is, and a `Select` becomes a subquery. The template is SQL, written as it is, so it
+     * used as it is, and a `Select` or a `Set` becomes a subquery. The template is SQL, written as it is, so it
      * must not hold request data, and {@see Sql} says where a placeholder is read: `??` is a
      * literal question mark, and quoted text or a comment is text.
      *
@@ -214,7 +215,7 @@ abstract class Expr implements ExpressionInterface
     }
 
     /** Create a subquery expression. */
-    public static function subquery(Select $query, ?string $alias = null): Subquery
+    public static function subquery(Select|Set $query, ?string $alias = null): Subquery
     {
         return new Subquery($query, $alias);
     }
@@ -229,7 +230,7 @@ abstract class Expr implements ExpressionInterface
      * Compare a column with a value: `column = value`.
      *
      * The value is always a value, bound under `prepare()` and quoted inline, a string included;
-     * pass an expression, such as `Expr::ref()`, to compare with something else. A `Select` becomes a
+     * pass an expression, such as `Expr::ref()`, to compare with something else. A `Select` or a `Set` becomes a
      * subquery. A null value renders `column IS NULL`, the comparison that can match.
      *
      * @param ExpressionInterface|string $column a column name, or any expression
@@ -351,7 +352,7 @@ abstract class Expr implements ExpressionInterface
      * Test a column for membership: `column IN (…)`.
      *
      * A PHP array is a list of values, one placeholder per item under `prepare()`, strings included;
-     * an empty one renders `(1 = 0)`, which matches no row. A `Select` becomes a subquery, and any
+     * an empty one renders `(1 = 0)`, which matches no row. A `Select` or a `Set` becomes a subquery, and any
      * other expression is used as it is.
      *
      * @param array<mixed>|ExpressionInterface $values
@@ -498,7 +499,7 @@ abstract class Expr implements ExpressionInterface
     }
 
     /** Create an EXISTS expression for subqueries. */
-    public static function exists(Select $query): Exists
+    public static function exists(Select|Set $query): Exists
     {
         return new Exists(new Subquery($query));
     }
@@ -684,12 +685,12 @@ abstract class Expr implements ExpressionInterface
     }
 
     /**
-     * Normalize the value side of a value predicate: an expression stays as it is, a `Select`
+     * Normalize the value side of a value predicate: an expression stays as it is, a `Select` or a `Set`
      * becomes a subquery, and anything else becomes a value, a string included.
      */
     private static function operand(mixed $value): ExpressionInterface
     {
-        if ($value instanceof Select) {
+        if ($value instanceof Select || $value instanceof Set) {
             return new Subquery($value);
         }
 

@@ -183,11 +183,11 @@ final class Select implements ExpressionInterface
     }
 
     /**
-     * Set the FROM source — either a table name or a subquery.
+     * Set the FROM source — either a table name or a subquery, which is a SELECT or a set operation.
      *
      * Subqueries must carry an alias (`from($sub, 'alias')`).
      */
-    public function from(Select|string $table, ?string $alias = null): static
+    public function from(Select|Set|string $table, ?string $alias = null): static
     {
         $this->from = new TableReference($table, $alias);
 
@@ -195,7 +195,7 @@ final class Select implements ExpressionInterface
     }
 
     /** Append an `INNER JOIN`. */
-    public function join(Select|string $table, ?string $alias = null, ?ExpressionInterface $on = null): static
+    public function join(Select|Set|string $table, ?string $alias = null, ?ExpressionInterface $on = null): static
     {
         $this->joins[] = new Join(JoinType::INNER, $table, $alias, $on);
 
@@ -203,7 +203,7 @@ final class Select implements ExpressionInterface
     }
 
     /** Append a `LEFT JOIN`. */
-    public function leftJoin(Select|string $table, ?string $alias = null, ?ExpressionInterface $on = null): static
+    public function leftJoin(Select|Set|string $table, ?string $alias = null, ?ExpressionInterface $on = null): static
     {
         $this->joins[] = new Join(JoinType::LEFT, $table, $alias, $on);
 
@@ -211,7 +211,7 @@ final class Select implements ExpressionInterface
     }
 
     /** Append a `RIGHT JOIN`. */
-    public function rightJoin(Select|string $table, ?string $alias = null, ?ExpressionInterface $on = null): static
+    public function rightJoin(Select|Set|string $table, ?string $alias = null, ?ExpressionInterface $on = null): static
     {
         $this->joins[] = new Join(JoinType::RIGHT, $table, $alias, $on);
 
@@ -219,7 +219,7 @@ final class Select implements ExpressionInterface
     }
 
     /** Append a `FULL JOIN`. */
-    public function fullJoin(Select|string $table, ?string $alias = null, ?ExpressionInterface $on = null): static
+    public function fullJoin(Select|Set|string $table, ?string $alias = null, ?ExpressionInterface $on = null): static
     {
         $this->joins[] = new Join(JoinType::FULL, $table, $alias, $on);
 
@@ -227,7 +227,7 @@ final class Select implements ExpressionInterface
     }
 
     /** Append a `CROSS JOIN` (Cartesian product; no `ON` allowed). */
-    public function crossJoin(Select|string $table, ?string $alias = null): static
+    public function crossJoin(Select|Set|string $table, ?string $alias = null): static
     {
         $this->joins[] = new Join(JoinType::CROSS, $table, $alias);
 
@@ -235,7 +235,7 @@ final class Select implements ExpressionInterface
     }
 
     /** Append a `NATURAL INNER JOIN` (auto-pairs columns of the same name). */
-    public function naturalJoin(Select|string $table, ?string $alias = null): static
+    public function naturalJoin(Select|Set|string $table, ?string $alias = null): static
     {
         $this->joins[] = new Join(JoinType::INNER, $table, $alias)->natural();
 
@@ -243,7 +243,7 @@ final class Select implements ExpressionInterface
     }
 
     /** Append a `NATURAL LEFT JOIN`. */
-    public function naturalLeftJoin(Select|string $table, ?string $alias = null): static
+    public function naturalLeftJoin(Select|Set|string $table, ?string $alias = null): static
     {
         $this->joins[] = new Join(JoinType::LEFT, $table, $alias)->natural();
 
@@ -251,7 +251,7 @@ final class Select implements ExpressionInterface
     }
 
     /** Append a `NATURAL RIGHT JOIN`. */
-    public function naturalRightJoin(Select|string $table, ?string $alias = null): static
+    public function naturalRightJoin(Select|Set|string $table, ?string $alias = null): static
     {
         $this->joins[] = new Join(JoinType::RIGHT, $table, $alias)->natural();
 
@@ -259,7 +259,7 @@ final class Select implements ExpressionInterface
     }
 
     /** Append a `NATURAL FULL JOIN`. */
-    public function naturalFullJoin(Select|string $table, ?string $alias = null): static
+    public function naturalFullJoin(Select|Set|string $table, ?string $alias = null): static
     {
         $this->joins[] = new Join(JoinType::FULL, $table, $alias)->natural();
 
@@ -271,7 +271,7 @@ final class Select implements ExpressionInterface
      *
      * @param array<ExpressionInterface|string> $columns strings become identifiers
      */
-    public function joinUsing(Select|string $table, array $columns, ?string $alias = null): static
+    public function joinUsing(Select|Set|string $table, array $columns, ?string $alias = null): static
     {
         $this->joins[] = new Join(JoinType::INNER, $table, $alias)->using(...$columns);
 
@@ -283,7 +283,7 @@ final class Select implements ExpressionInterface
      *
      * @param array<ExpressionInterface|string> $columns strings become identifiers
      */
-    public function leftJoinUsing(Select|string $table, array $columns, ?string $alias = null): static
+    public function leftJoinUsing(Select|Set|string $table, array $columns, ?string $alias = null): static
     {
         $this->joins[] = new Join(JoinType::LEFT, $table, $alias)->using(...$columns);
 
@@ -295,7 +295,7 @@ final class Select implements ExpressionInterface
      *
      * @param array<ExpressionInterface|string> $columns strings become identifiers
      */
-    public function rightJoinUsing(Select|string $table, array $columns, ?string $alias = null): static
+    public function rightJoinUsing(Select|Set|string $table, array $columns, ?string $alias = null): static
     {
         $this->joins[] = new Join(JoinType::RIGHT, $table, $alias)->using(...$columns);
 
@@ -307,7 +307,7 @@ final class Select implements ExpressionInterface
      *
      * @param array<ExpressionInterface|string> $columns strings become identifiers
      */
-    public function fullJoinUsing(Select|string $table, array $columns, ?string $alias = null): static
+    public function fullJoinUsing(Select|Set|string $table, array $columns, ?string $alias = null): static
     {
         $this->joins[] = new Join(JoinType::FULL, $table, $alias)->using(...$columns);
 
@@ -318,7 +318,7 @@ final class Select implements ExpressionInterface
      * INNER JOIN LATERAL — the joined relation may reference columns from
      * earlier FROM items. Typically used with subquery joins.
      */
-    public function lateralJoin(Select|string $table, ?string $alias = null, ?ExpressionInterface $on = null): static
+    public function lateralJoin(Select|Set|string $table, ?string $alias = null, ?ExpressionInterface $on = null): static
     {
         $this->joins[] = new Join(JoinType::INNER, $table, $alias, $on)->lateral();
 
@@ -326,7 +326,7 @@ final class Select implements ExpressionInterface
     }
 
     /** LEFT JOIN LATERAL — see {@see lateralJoin()}. */
-    public function leftLateralJoin(Select|string $table, ?string $alias = null, ?ExpressionInterface $on = null): static
+    public function leftLateralJoin(Select|Set|string $table, ?string $alias = null, ?ExpressionInterface $on = null): static
     {
         $this->joins[] = new Join(JoinType::LEFT, $table, $alias, $on)->lateral();
 
@@ -337,7 +337,7 @@ final class Select implements ExpressionInterface
      * CROSS JOIN LATERAL — common with set-returning functions where no `ON`
      * predicate is needed.
      */
-    public function crossLateralJoin(Select|string $table, ?string $alias = null): static
+    public function crossLateralJoin(Select|Set|string $table, ?string $alias = null): static
     {
         $this->joins[] = new Join(JoinType::CROSS, $table, $alias)->lateral();
 

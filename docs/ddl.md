@@ -306,6 +306,8 @@ View::drop('active_users')->ifExists();
 
 `orReplace()` and `ifNotExists()` are mutually exclusive. `temporary()` emits `CREATE TEMPORARY VIEW`, which the MariaDB dialects refuse, as MariaDB has no temporary views. The PostgreSQL dialects refuse `ifNotExists()` on a view, which PostgreSQL has no form of; `orReplace()` is the form it takes. The SQLite dialect refuses `orReplace()`, which SQLite has no form of, `withCheckOption()`, as a view there cannot be written through, and `cascade()` and `restrict()` on DROP VIEW.
 
+The body is a `Select`, or a set operation ([A set as a relation](set-operations.md#a-set-as-a-relation)).
+
 [↑ Back to top](#)
 
 ## SEQUENCE

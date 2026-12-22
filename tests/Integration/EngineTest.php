@@ -544,6 +544,36 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A set operation runs wherever a SELECT does: read as a table, inside `IN` and `EXISTS`, as an
+     * operand of another set operation, before and after it, and as the rows of an upsert (#87).
+     *
+     * Each statement reads a table once, as MariaDB cannot open a temporary table twice in one.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testASetOperationRunsWhereverASelectDoes(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        foreach (['a' => '1), (2), (3', 'b' => '3), (4', 'c' => '1), (4', 't' => '1'] as $table => $rows) {
+            $this->pdo->exec("CREATE TEMPORARY TABLE {$table} (id INT PRIMARY KEY)");
+            $this->pdo->exec("INSERT INTO {$table} VALUES ({$rows})");
+        }
+        $ids = static fn (string $table, ?ExpressionInterface $where = null): Select => Select::create()->select('id')->from($table)->when($where !== null, static fn (Select $q): Select => $q->where($where ?? Expr::and()));
+        $ab = static fn (): Set => Set::create($ids('a'))->union($ids('b'));
+        $rows = fn (Insert|Select|Set $query): array => $this->rows($query->prepare($this->dialect));
+
+        $this->assertSame([1, 2, 3, 4], $rows(Select::create()->select('id')->from($ab(), 'u')->orderBy('id')));
+        $this->assertSame([1, 4], $rows($ids('c')->where(Expr::in('id', $ab()))->orderBy('id')));
+        $this->assertSame([1, 4], $rows($ids('c', Expr::exists(Set::create($ids('a', Expr::eq('id', 9)))->union($ids('b', Expr::eq('id', 4)))))->orderBy('id')));
+        $this->assertSame([1, 4], $rows(Set::create($ab())->intersect($ids('c'))->orderBy('id')));
+        $this->assertSame([2], $rows(Set::create($ids('a'))->except(Set::create($ids('b'))->union($ids('c')))));
+
+        $this->prepare(Insert::create()->into('t')->columns('id')->select($ab())->onConflict('id')->doNothing()->prepare($this->dialect))->execute();
+        $this->assertSame([1, 2, 3, 4], $rows(Select::create()->select('id')->from('t')->orderBy('id')));
+    }
+
+    /**
      * Each engine with PDO preparing on the server, then emulating the prepare.
      *
      * @return iterable<string, array{'mariadb'|'postgres', bool}>

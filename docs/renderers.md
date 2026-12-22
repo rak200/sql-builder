@@ -212,8 +212,8 @@ overrides `unboundedLimit()`.
 | `ViewRenderer` | refuses `orReplace()`, `WITH CHECK OPTION`, and DROP VIEW's `CASCADE` and `RESTRICT` |
 
 `SqliteDialect` also overrides `quoteValue()` and `columnType()`. Four default renderers keep each
-step it changes in a protected method of its own: `SetRenderer::renderOperand()` and
-`renderRunningResult()`, `InsertRenderer::renderSource()`, `ColumnRenderer::renderDefault()`, and
+step it changes in a protected method of its own: `SetRenderer::renderOperand()`,
+`renderSetOperand()` and `renderRunningResult()`, `InsertRenderer::renderSource()`, `ColumnRenderer::renderDefault()`, and
 `IndexRenderer::renderName()` and `renderTable()`.
 
 [↑ Back to top](#)

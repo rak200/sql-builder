@@ -6,6 +6,7 @@ namespace Rak200\SqlBuilder\Dialect\Sqlite\Renderer;
 
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer as BaseSetRenderer;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Set;
 
 /**
  * SQLite set operation renderer.
@@ -14,6 +15,9 @@ use Rak200\SqlBuilder\Dml\Select;
  * error. An operand with a WITH, an ORDER BY, a LIMIT or an OFFSET of its own needs something in
  * their place, as SQLite takes those only once, around the whole set: it becomes
  * `SELECT * FROM (…)`.
+ *
+ * An operand that is a set operation of its own becomes `SELECT * FROM (…)` as well. Written bare, it
+ * would join the chain around it and be evaluated as part of it.
  *
  * SQLite gives the three operators one precedence and evaluates a chain left to right, so the running
  * result needs no parentheses before an `INTERSECT`, and SQLite would reject them.
@@ -29,6 +33,12 @@ class SetRenderer extends BaseSetRenderer
         $bare = $query->ctes->isEmpty() && $query->orderBy->isEmpty() && $query->limit === null && $query->offset === null;
 
         return $bare ? $sql : 'SELECT * FROM (' . $sql . ')';
+    }
+
+    /** An operand that is a set operation of its own, inside a SELECT that keeps it one operand. */
+    protected function renderSetOperand(Set $query): string
+    {
+        return 'SELECT * FROM (' . $this->dialect->renderSet($query) . ')';
     }
 
     /** The running result as it is, as SQLite already evaluates the chain left to right. */

@@ -13,7 +13,7 @@ use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 ```
 
-`Set` wraps two or more `Select` queries with set operators. Start with `Set::create($first)` and chain `union()` / `except()` / `intersect()` for each additional operand.
+`Set` wraps two or more queries with set operators, each a `Select` or a `Set` of its own. Start with `Set::create($first)` and chain `union()` / `except()` / `intersect()` for each additional operand. A `Set` goes wherever a `Select` does ([A set as a relation](#a-set-as-a-relation)).
 
 ## Contents
 
@@ -23,6 +23,7 @@ use Rak200\SqlBuilder\Dml\Set;
 - [Chaining](#chaining)
 - [ORDER BY / LIMIT / OFFSET on the combined result](#order-by--limit--offset-on-the-combined-result)
 - [Set as a CTE body](#set-as-a-cte-body)
+- [A set as a relation](#a-set-as-a-relation)
 - [On MariaDB](#on-mariadb)
 - [On SQLite](#on-sqlite)
 - [Prepared statements](#prepared-statements)
@@ -127,6 +128,33 @@ Select::create()
 
 [↑ Back to top](#)
 
+## A set as a relation
+
+A set operation yields rows as a `SELECT` does, and each place that takes a `Select` takes a `Set`:
+
+```php
+use Rak200\SqlBuilder\Ddl\View;
+use Rak200\SqlBuilder\Dml\Insert;
+
+$names = Set::create(Select::create()->select('name')->from('customers'))
+    ->union(Select::create()->select('name')->from('suppliers'));
+
+Select::create()->select('name')->from($names, 'n');
+// SELECT `name` FROM ((SELECT `name` FROM `customers`) UNION (SELECT `name` FROM `suppliers`)) AS `n`
+Select::create()->from('mailings')->where(Expr::in('name', $names));
+// ... WHERE (`name` IN ((SELECT `name` FROM `customers`) UNION (SELECT `name` FROM `suppliers`)))
+Insert::create()->into('contacts')->columns('name')->select($names);
+// INSERT INTO `contacts` (`name`) (SELECT `name` FROM `customers`) UNION (SELECT `name` FROM `suppliers`)
+View::create('contacts')->query($names);
+// CREATE VIEW `contacts` AS (SELECT `name` FROM `customers`) UNION (SELECT `name` FROM `suppliers`)
+Set::create(Select::create()->select('name')->from('leads'))->except($names);
+// (SELECT `name` FROM `leads`) EXCEPT ((SELECT `name` FROM `customers`) UNION (SELECT `name` FROM `suppliers`))
+```
+
+The places are `from()` and every join, where it needs an alias as a `Select` does; `Expr::subquery()`, `Expr::exists()` and the value side of a value predicate such as `Expr::in()`; `Insert::select()`; `View::query()`; `Merge::using()`; and `create()`, `union()`, `except()` and `intersect()` of another set. There, the parentheses around it keep it one operand: the operators around it apply to its result, whatever precedence they have.
+
+[↑ Back to top](#)
+
 ## On MariaDB
 
 MariaDB parses no `WITH` inside an operand in parentheses, wherever the operand stands in the set. The MariaDB dialects read an operand with a `WITH` of its own from a derived table instead, which MariaDB requires to be named:
@@ -158,6 +186,13 @@ $newest = Select::create()->select('id')->from('users')->orderBy('created_at', D
 
 Set::create($newest)->union($inactive)->toSql(new SqliteDialect());
 // SELECT * FROM (SELECT `id` FROM `users` ORDER BY `created_at` DESC LIMIT 10) UNION SELECT `id` FROM ...
+```
+
+An operand that is a set operation of its own becomes a subquery too. Bare, it would join the chain around it, and SQLite would evaluate it as part of the chain:
+
+```php
+Set::create($active)->except(Set::create($inactive)->union($banned))->toSql(new SqliteDialect());
+// SELECT `id` FROM `users` WHERE (`active` = 1) EXCEPT SELECT * FROM (SELECT `id` FROM ... UNION SELECT `user_id` FROM `bans`)
 ```
 
 Bare, the operators apply strictly left to right: SQLite gives `INTERSECT` no precedence over `UNION` and `EXCEPT`. So the dialect also leaves out the parentheses other engines need before an `INTERSECT`, which SQLite would reject, and a chain returns the same rows as on the others.

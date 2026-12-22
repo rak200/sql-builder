@@ -10,6 +10,7 @@ use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Reference\Table as TableReference;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dml\Select;
+use Rak200\SqlBuilder\Dml\Set;
 
 /**
  * SQL JOIN clause builder supporting INNER, LEFT, RIGHT, FULL, CROSS and NATURAL variants.
@@ -49,7 +50,7 @@ final class Join implements ExpressionInterface
      * Join a table or a subquery with one of the JOIN types.
      *
      * @param JoinType                               $type    JOIN type
-     * @param Select|string                          $table   table name or SELECT subquery to join
+     * @param Select|Set|string                      $table   table name, or a SELECT or a set operation to join
      * @param null|string                            $alias   optional alias for the joined table
      * @param null|ExpressionInterface               $on      optional ON condition
      * @param bool                                   $natural whether this is a NATURAL JOIN
@@ -59,7 +60,7 @@ final class Join implements ExpressionInterface
     public function __construct(
         /** The JOIN type. */
         public readonly JoinType $type,
-        Select|string $table,
+        Select|Set|string $table,
         ?string $alias = null,
         ?ExpressionInterface $on = null,
         bool $natural = false,

@@ -38,7 +38,7 @@ final class Set implements ExpressionInterface
     /**
      * Registered set operations.
      *
-     * @var array<int, array{type: null|string, query: Select}>
+     * @var array<int, array{type: null|string, query: Select|Set}>
      */
     public private(set) array $operations = [];
 
@@ -65,7 +65,7 @@ final class Set implements ExpressionInterface
     }
 
     /** Start a new set with the given query as the first operand. */
-    public static function create(Select $query): self
+    public static function create(Select|Set $query): self
     {
         $set = new self();
         $set->operations[] = ['type' => null, 'query' => $query];
@@ -74,7 +74,7 @@ final class Set implements ExpressionInterface
     }
 
     /** Append `UNION` (or `UNION ALL` when `$all` is true). */
-    public function union(Select $query, bool $all = false): static
+    public function union(Select|Set $query, bool $all = false): static
     {
         $this->operations[] = [
             'type' => $all ? self::UNION_ALL : self::UNION,
@@ -85,7 +85,7 @@ final class Set implements ExpressionInterface
     }
 
     /** Append `EXCEPT` — rows in the running result that are not in `$query`. */
-    public function except(Select $query): static
+    public function except(Select|Set $query): static
     {
         $this->operations[] = ['type' => self::EXCEPT, 'query' => $query];
 
@@ -93,7 +93,7 @@ final class Set implements ExpressionInterface
     }
 
     /** Append `INTERSECT` — rows that are in both the running result and `$query`. */
-    public function intersect(Select $query): static
+    public function intersect(Select|Set $query): static
     {
         $this->operations[] = ['type' => self::INTERSECT, 'query' => $query];
 

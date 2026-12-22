@@ -46,7 +46,9 @@ class SetRenderer implements ComponentRenderer
         $loose = false; // whether the running result has a UNION or an EXCEPT outside parentheses
 
         foreach ($component->operations as $index => $operation) {
-            $query = $this->renderOperand($operation['query']);
+            $query = $operation['query'] instanceof Set
+                ? $this->renderSetOperand($operation['query'])
+                : $this->renderOperand($operation['query']);
 
             if ($index === 0) {
                 $sql = $query;
@@ -77,6 +79,15 @@ class SetRenderer implements ComponentRenderer
     protected function renderOperand(Select $query): string
     {
         return '(' . $this->dialect->renderSelect($query) . ')';
+    }
+
+    /**
+     * An operand that is a set operation of its own, in parentheses, which keep it one operand: the
+     * operators around it apply to its result, whatever precedence they have.
+     */
+    protected function renderSetOperand(Set $query): string
+    {
+        return '(' . $this->dialect->renderSet($query) . ')';
     }
 
     protected function renderOrderBy(Set $component): string
