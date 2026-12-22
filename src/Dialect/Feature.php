@@ -136,6 +136,27 @@ enum Feature
     /** An index inside `CREATE TABLE` or `ALTER TABLE`, from `Table::index()`. */
     case IndexInTable;
 
+    /** An expression as an index's key, from `Index::columns()`. */
+    case IndexExpression;
+
+    /** A descending index key, an `Order` with `Direction::DESC` in `Index::columns()`. */
+    case DescendingIndex;
+
+    /** `NULLS FIRST` or `NULLS LAST` on an index key, an `Order` that places them in `Index::columns()`. */
+    case IndexNullsPlacement;
+
+    /** A partial index, which indexes the rows that match its `WHERE`, from `Index::where()`. */
+    case PartialIndex;
+
+    /** Columns an index stores beside its keys without sorting on them, `INCLUDE`, from `Index::include()`. */
+    case IndexInclude;
+
+    /** An index built as a structure other than a B-tree, from `Index::using()`. */
+    case NonBTreeIndex;
+
+    /** An index built or dropped while the table takes writes, from `Index::concurrently()`. */
+    case ConcurrentIndex;
+
     /** A column's definition changed in place, from `Table::modifyColumn()`. */
     case ModifyColumn;
 

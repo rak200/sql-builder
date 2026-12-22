@@ -18,11 +18,9 @@ dialects' answers.
 
 ### DDL
 
-1. **Index definitions** (#86). `Index` already has `ifNotExists()`, and `Table::toStatements()`
-   creates an index after its table where the engine takes none inside it.
-2. **Generated columns** (#90). MariaDB rejects an index on an expression, from 10.5 to 13.1, and
-   an index on a generated column is how it gets one.
-3. **Comments on tables and columns** (#91). PostgreSQL takes a comment as a statement of its own,
+1. **Generated columns** (#90). MariaDB rejects an index on an expression, from 10.4 to 13.1, so
+   its dialect refuses one, and an index on a generated column is how it gets one.
+2. **Comments on tables and columns** (#91). PostgreSQL takes a comment as a statement of its own,
    which `Table::toStatements()` can emit.
-4. **Reversible DDL** (#93). A migration written once, with its `down()` derived.
-5. **Schema diff** (#94). Last, as the largest entry.
+3. **Reversible DDL** (#93). A migration written once, with its `down()` derived.
+4. **Schema diff** (#94). Last, as the largest entry.

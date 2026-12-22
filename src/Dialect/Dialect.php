@@ -448,6 +448,12 @@ abstract class Dialect
     /** Render a CREATE or DROP INDEX statement. */
     abstract public function renderIndex(Index $component): string;
 
+    /**
+     * Render an index as part of its table's definition, `[UNIQUE] INDEX name (keys)`, the form
+     * `CREATE TABLE` and `ALTER TABLE ... ADD` share.
+     */
+    abstract public function renderIndexDefinition(Index $component, Table $table): string;
+
     /** Render a CREATE, ALTER or DROP SCHEMA statement. */
     abstract public function renderSchema(Schema $component): string;
 

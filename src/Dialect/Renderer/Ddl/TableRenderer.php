@@ -88,14 +88,12 @@ class TableRenderer implements ComponentRenderer
     }
 
     /**
-     * Render an index as part of a table definition: `[UNIQUE] INDEX name (columns)`, the name quoted
-     * whole as one identifier.
+     * Render an index as part of a table definition, through {@see Dialect::renderIndexDefinition()},
+     * which renders it as the dialect renders its CREATE INDEX.
      *
      * `CREATE TABLE` and `ALTER TABLE ... ADD` share this form, so a table renders as one statement
      * and its indexes need no `table()` of their own. An index that is not a CREATE, or that names
-     * another table, cannot be part of this one. The index's `ifNotExists()` writes `IF NOT EXISTS`
-     * in ALTER TABLE, where MariaDB takes it, and nothing in CREATE TABLE, which MariaDB rejects it in
-     * and where an index is as new as its table.
+     * another table, cannot be part of this one.
      *
      * @throws InvalidArgumentException if the index drops, or belongs to another table
      */
@@ -103,13 +101,7 @@ class TableRenderer implements ComponentRenderer
     {
         $this->checkIndex($table, $index);
 
-        return sprintf(
-            '%sINDEX%s %s (%s)',
-            $index->unique ? 'UNIQUE ' : '',
-            $index->ifNotExists && $table->mode === Table::MODE_ALTER ? ' IF NOT EXISTS' : '',
-            $this->dialect->quoteSingleIdentifier($index->name),
-            implode(', ', array_map(fn (string $column) => $this->dialect->quoteIdentifier($column), $index->columns))
-        );
+        return $this->dialect->renderIndexDefinition($index, $table);
     }
 
     /** Whether the engine creates an index only with a `CREATE INDEX` of its own, never inside a table. */
@@ -128,6 +120,13 @@ class TableRenderer implements ComponentRenderer
         return false;
     }
 
+    /**
+     * Render ALTER TABLE, its operations in the order they were queued.
+     *
+     * A statement that adds an index `concurrently()` ends with `, LOCK=NONE`, the form MariaDB takes
+     * it in, as it takes the index inside the table. It holds for the whole statement: MariaDB makes
+     * every change of it while the table takes writes, or fails rather than lock the table.
+     */
     protected function renderAlter(Table $component): string
     {
         if ($component->alterOperations === []) {
@@ -143,7 +142,7 @@ class TableRenderer implements ComponentRenderer
             $component->alterOperations
         );
 
-        return $sql . ' ' . implode(', ', $operations);
+        return $sql . ' ' . implode(', ', $operations) . (self::addsConcurrently($component) ? ', LOCK=NONE' : '');
     }
 
     /**
@@ -216,6 +215,9 @@ class TableRenderer implements ComponentRenderer
     /**
      * CREATE TABLE, followed by a CREATE INDEX for each index where the engine takes none inside it.
      *
+     * Each index is as new as its table, so it is built as it would be inside it: without
+     * `CONCURRENTLY`, which PostgreSQL refuses inside a transaction, where the statements may run.
+     *
      * @return list<string>
      */
     private function createStatements(Table $table): array
@@ -226,7 +228,9 @@ class TableRenderer implements ComponentRenderer
 
         $statements = [$this->render(new Table($table->name, $table->columns, null, $table->constraints)->ifNotExists($table->ifNotExists))];
         foreach ($table->indexes as $index) {
-            $statements[] = $this->dialect->renderIndex($this->indexOn($table, $table->name, $index)->ifNotExists($index->ifNotExists || $table->ifNotExists));
+            $statements[] = $this->dialect->renderIndex(
+                $this->indexOn($table, $table->name, $index)->ifNotExists($index->ifNotExists || $table->ifNotExists)->concurrently(false)
+            );
         }
 
         return $statements;
@@ -312,6 +316,18 @@ class TableRenderer implements ComponentRenderer
         $this->checkIndex($table, $index);
 
         return (clone $index)->table($name);
+    }
+
+    /** Whether an ALTER TABLE adds an index while the table takes writes. */
+    private static function addsConcurrently(Table $table): bool
+    {
+        foreach ($table->alterOperations as $operation) {
+            if ($operation['type'] === 'ADD INDEX' && $operation['index']->concurrently) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

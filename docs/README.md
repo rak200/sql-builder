@@ -15,7 +15,7 @@ For a package overview, see the [top-level README](../README.md).
 7. [DML — DELETE](delete.md) — `Delete` builder: multi-table DELETE with `using()` on every dialect, WHERE, ORDER BY / LIMIT (MariaDB), RETURNING
 8. [DML — MERGE](merge.md) — SQL:2003 `Merge` builder with WHEN MATCHED / NOT MATCHED branches
 9. [DML — Set operations](set-operations.md) — `Set` builder: UNION, EXCEPT and INTERSECT, each with or without ALL, and a set wherever a SELECT goes
-10. [DDL](ddl.md) — `Table`, `Column`, `View`, `Sequence`, `Index`, `Schema`, and constraints (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`); CREATE / ALTER / DROP / TRUNCATE
+10. [DDL](ddl.md) — `Table`, `Column`, `View`, `Sequence`, `Index`, `Schema`, and constraints (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`); CREATE / ALTER / DROP / TRUNCATE, and indexes on expressions, partial, and built concurrently
 11. [Dialects](dialects.md) — `Dialect` abstraction, `DefaultDialect`, MariaDB / PostgreSQL and their versions, `SqliteDialect`, `Dialect::fromPdo()`, `Dialect::fromDsn()`, vendor-specific feature gates and `Feature`, writing your own dialect
 12. [Renderers](renderers.md) — the extension API: the `Dialect` contract, every renderer and the accessor that wires it in, the MariaDB, PostgreSQL and SQLite overrides, writing a renderer
 13. [Prepared statements](prepared-statements.md) — `prepare(Dialect)`, `Expr::param()`, one `?` per value on every dialect, rebinding a key with `bind()`, and reading a statement with its values written in, `toDebugSql()`

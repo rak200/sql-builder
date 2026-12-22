@@ -77,6 +77,9 @@ error of its own rather than running something else.
 lock on a query with GROUP BY or DISTINCT, which its dialect refuses, and beside an aggregate, which
 it does not: an aggregate is a function, and nothing in a function's name says whether it aggregates.
 A partial check would read as complete, so the documentation names what PostgreSQL reports itself.
+An index's method is the same case: whether a method takes a column depends on the column's type,
+which an `Index` does not hold, so PostgreSQL reports a unique or a sorted hash index as it reports a
+GIN index on a type with no operator class for it.
 
 **What a version brought is refused below it, never rewritten.** MariaDB's multi-table DELETE takes
 an alias in every version measured, but through 10.11 it fails once a subquery reads the same
@@ -110,9 +113,12 @@ renderer moved, copied or dropped a piece, and the values would bind to the wron
 ## A builder renders one statement
 
 **A table renders as a single statement, its indexes included.** Inside `CREATE TABLE` and
-`ALTER TABLE ... ADD`, an index is `[UNIQUE] INDEX name (columns)`, which MariaDB accepts.
-PostgreSQL and SQLite have no such syntax, so their dialects refuse an index there and point at
-`Index::create()`, which renders the index as a statement of its own.
+`ALTER TABLE ... ADD`, an index is `[UNIQUE] INDEX name (keys)`, which MariaDB accepts, rendered by
+the dialect's index renderer as its `CREATE INDEX` is, so that a part of an index is refused alike
+in both. PostgreSQL and SQLite have no such syntax, so their dialects refuse an index there and point
+at `Table::toStatements()`, which renders the index as a statement of its own. An index created with
+its table is as new as the table, so `concurrently()` writes nothing in either form: PostgreSQL
+refuses `CONCURRENTLY` inside a transaction, and a table and its indexes are often created in one.
 
 ## A value is quoted or refused
 

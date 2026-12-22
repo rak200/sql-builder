@@ -21,9 +21,11 @@ use Rak200\SqlBuilder\Common\Enum\Operator\Math;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -1143,16 +1145,25 @@ final class EngineTest extends TestCase
      * one the server rejects, so that the refusal is never of something the server runs. One server
      * proves both sides of each gate for its own version; the pipeline's two prove those two.
      *
+     * A feature that older servers take and build otherwise carries a check of what the server built:
+     * it holds after the statement runs where the dialect supports the feature, and fails after the
+     * statement the server takes where the dialect refuses it (#86).
+     *
      * @param 'mariadb'|'postgres'     $engine
      * @param Closure(Dialect): string $statement
+     * @param null|Closure(PDO): bool  $built
      */
     #[DataProvider('versionGates')]
-    public function testAFeatureFromAVersionRunsExactlyWhereTheDialectSupportsIt(string $engine, bool $emulate, Feature $feature, Closure $statement): void
+    public function testAFeatureFromAVersionRunsExactlyWhereTheDialectSupportsIt(string $engine, bool $emulate, Feature $feature, Closure $statement, ?Closure $built): void
     {
         $this->open($engine, $emulate);
 
         if ($this->dialect->supports($feature)) {
             $this->execute($statement($this->dialect));
+
+            if ($built !== null) {
+                $this->assertTrue($built($this->pdo), "The server took {$feature->name} and built something else.");
+            }
 
             return;
         }
@@ -1166,15 +1177,25 @@ final class EngineTest extends TestCase
         }
 
         $this->assertTrue($refused, "{$feature->name} rendered on a dialect that does not support it.");
+        $ungated = $statement($engine === 'mariadb' ? new MariaDbDialect('999') : new PostgresDialect('999'));
+
+        if ($built !== null) {
+            $this->execute($ungated);
+            $this->assertFalse($built($this->pdo), "The dialect refused {$feature->name}, which the server builds.");
+
+            return;
+        }
+
         $this->expectException(PDOException::class);
-        $this->execute($statement($engine === 'mariadb' ? new MariaDbDialect('999') : new PostgresDialect('999')));
+        $this->execute($ungated);
     }
 
     /**
      * Each feature a version of its engine brought, with a statement that uses it on the seeded table,
+     * and, where older servers take that statement and build something else, a check of what was built,
      * in both prepare modes.
      *
-     * @return iterable<string, array{'mariadb'|'postgres', bool, Feature, Closure(Dialect): string}>
+     * @return iterable<string, array{'mariadb'|'postgres', bool, Feature, Closure(Dialect): string, null|Closure(PDO): bool}>
      */
     public static function versionGates(): iterable
     {
@@ -1201,13 +1222,24 @@ final class EngineTest extends TestCase
             ['postgres', Feature::MergeReturning, static fn (Dialect $d): string => $merge()->returning('t.id')->toSql($d)],
             ['postgres', Feature::NullsDistinct, static fn (Dialect $d): string => Table::alter('users')->constraint(UniqueKey::create('users_email_uq')->columns(['email'])->nullsNotDistinct())->toSql($d)],
         ];
+        // MariaDB takes DESC on a key before 10.8 and builds the key ascending, which SHOW INDEX reads as A.
+        $descending = [
+            'mariadb',
+            Feature::DescendingIndex,
+            static fn (Dialect $d): string => Index::create('users_email_desc')->table('users')->columns([new Order('email', Direction::DESC)])->toSql($d),
+            static function (PDO $pdo): bool {
+                $statement = $pdo->query("SHOW INDEX FROM users WHERE Key_name = 'users_email_desc'");
 
-        foreach ($gates as [$engine, $feature, $statement]) {
+                return $statement instanceof PDOStatement && $statement->fetchColumn(5) === 'D';
+            },
+        ];
+
+        foreach ([...array_map(static fn (array $gate): array => [...$gate, null], $gates), $descending] as [$engine, $feature, $statement, $built]) {
             $name = $engine === 'mariadb' ? 'MariaDB' : 'PostgreSQL';
 
-            yield "{$feature->name} on {$name}, native prepares" => [$engine, false, $feature, $statement];
+            yield "{$feature->name} on {$name}, native prepares" => [$engine, false, $feature, $statement, $built];
 
-            yield "{$feature->name} on {$name}, emulated prepares" => [$engine, true, $feature, $statement];
+            yield "{$feature->name} on {$name}, emulated prepares" => [$engine, true, $feature, $statement, $built];
         }
     }
 
@@ -1544,6 +1576,99 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * Each part of an index, on the engine its dialect renders for (#86). What the dialect writes, the
+     * server builds as written: PostgreSQL's catalog gives the definition back, and a row that breaks
+     * a unique key on an expression, or on the rows a condition selects, is rejected. What the dialect
+     * refuses, the server rejects. The indexes go on the seeded temporary table, which takes
+     * `CONCURRENTLY` on PostgreSQL and `LOCK=NONE` on MariaDB as a table of its own does.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testAnIndexIsBuiltAsItsDialectWritesIt(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $index = static fn (string $name): Index => Index::create($name)->table('users');
+        $table = Table::create('sqlb_t')->column(Column::create('a', DataType::Int))->index(Index::create('sqlb_t_a')->columns(['a'])->concurrently());
+
+        if ($engine === 'postgres') {
+            $this->execute($index('users_email_lower')->columns([Expr::func('LOWER', 'email')])->unique()->concurrently()->toSql($this->dialect));
+            $this->assertSame('CREATE UNIQUE INDEX users_email_lower ON users USING btree (lower((email)::text))', $this->indexDefinition('users_email_lower'));
+            $this->assertFalse($this->inserts(4, 'ANA@example.test'));
+            $this->execute(Index::drop('users_email_lower')->table('users')->concurrently()->toSql($this->dialect));
+
+            $this->execute($index('users_email_live')->columns(['email'])->unique()->where(Expr::isNull('backup'))->toSql($this->dialect));
+            $this->assertSame('CREATE UNIQUE INDEX users_email_live ON users USING btree (email) WHERE (backup IS NULL)', $this->indexDefinition('users_email_live'));
+            $this->assertTrue($this->inserts(4, 'bia@example.test'));
+            $this->assertFalse($this->inserts(5, 'ana@example.test'));
+
+            $built = [
+                'CREATE INDEX users_id_desc ON users USING btree (id DESC NULLS LAST) INCLUDE (email)' => $index('users_id_desc')
+                    ->columns([new Order('id', Direction::DESC)->nullsLast()])->using(IndexMethod::BTree)->include(['email']),
+                'CREATE INDEX users_email_hash ON users USING hash (email)' => $index('users_email_hash')->columns(['email'])->using(IndexMethod::Hash),
+                'CREATE INDEX users_id_brin ON users USING brin (id)' => $index('users_id_brin')->columns(['id'])->using(IndexMethod::Brin),
+                'CREATE INDEX users_email_spgist ON users USING spgist (email)' => $index('users_email_spgist')->columns(['email'])->using(IndexMethod::SpGist),
+                'CREATE INDEX users_sum ON users USING btree (((id + 1)))' => $index('users_sum')->columns([Expr::add(Expr::ref('id'), 1)]),
+            ];
+
+            foreach ($built as $definition => $created) {
+                $this->execute($created->toSql($this->dialect));
+                $this->assertSame($definition, $this->indexDefinition($created->name));
+            }
+
+            // An index split from a new table drops CONCURRENTLY, which PostgreSQL rejects in a transaction.
+            $this->pdo->beginTransaction();
+
+            foreach ($table->toStatements($this->dialect) as $sql) {
+                $this->pdo->exec(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $sql));
+            }
+            $this->pdo->commit();
+            $this->assertSame(['sqlb_t_a'], $this->temporaryIndexes($engine, 'sqlb_t'));
+
+            $this->pdo->beginTransaction();
+
+            try {
+                $this->pdo->exec('CREATE INDEX CONCURRENTLY sqlb_t_b ON sqlb_t (a)');
+                $this->fail('The server ran CREATE INDEX CONCURRENTLY in a transaction.');
+            } catch (PDOException) {
+                $this->addToAssertionCount(1);
+            } finally {
+                $this->pdo->rollBack();
+            }
+
+            $rejected = ['DROP INDEX CONCURRENTLY users_id_desc CASCADE', 'CREATE TEMPORARY TABLE sqlb_v (a INT, INDEX sqlb_v_a (a))'];
+        } else {
+            $this->execute($index('users_email_btree')->columns(['email'])->unique()->using(IndexMethod::BTree)->concurrently()->toSql($this->dialect));
+            $this->execute(Table::alter('users')->index(Index::create('users_backup')->columns(['backup'])->concurrently())->toSql($this->dialect));
+            $this->assertSame(['PRIMARY', 'users_backup', 'users_email_btree'], $this->temporaryIndexes($engine, 'users'));
+            $this->assertFalse($this->inserts(4, 'ana@example.test'));
+            $this->execute(Index::drop('users_email_btree')->table('users')->ifExists()->concurrently()->toSql($this->dialect));
+            $this->assertSame(['PRIMARY', 'users_backup'], $this->temporaryIndexes($engine, 'users'));
+
+            $this->pdo->exec(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $table->toSql($this->dialect)));
+            $this->assertSame(['sqlb_t_a'], $this->temporaryIndexes($engine, 'sqlb_t'));
+
+            $rejected = [
+                'CREATE INDEX users_lower ON users ((LOWER(email)))',
+                'CREATE INDEX users_nulls ON users (email NULLS LAST)',
+                'CREATE INDEX users_live ON users (email) WHERE backup IS NULL',
+                'CREATE INDEX users_cover ON users (email) INCLUDE (backup)',
+                'CREATE INDEX users_gin ON users (email) USING GIN',
+                'DROP INDEX users_backup ON users LOCK=NONE',
+            ];
+        }
+
+        foreach ($rejected as $sql) {
+            try {
+                $this->execute($sql);
+                $this->fail("The server ran {$sql}.");
+            } catch (PDOException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    /**
      * Connect to an engine in one prepare mode, or skip without its DSN, and seed the table the cases read.
      *
      * @param 'mariadb'|'postgres' $engine
@@ -1636,6 +1761,32 @@ final class EngineTest extends TestCase
         sort($keys);
 
         return $keys;
+    }
+
+    /**
+     * The definition PostgreSQL gives back for an index on a temporary table of this session, with
+     * the table named as though in no schema.
+     */
+    private function indexDefinition(string $name): string
+    {
+        $statement = $this->pdo->query("SELECT indexdef FROM pg_indexes WHERE schemaname = (SELECT nspname FROM pg_namespace WHERE oid = pg_my_temp_schema()) AND indexname = '{$name}'");
+        $this->assertInstanceOf(PDOStatement::class, $statement);
+        $definition = $statement->fetchColumn();
+        $this->assertIsString($definition);
+
+        return (string) preg_replace('/ ON pg_temp(_\d+)?\./', ' ON ', $definition);
+    }
+
+    /** Whether the seeded table takes a user, rather than rejecting the row. */
+    private function inserts(int $id, string $email): bool
+    {
+        try {
+            $this->execute(Insert::create()->into('users')->columns('id', 'email')->values($id, $email)->toSql($this->dialect));
+
+            return true;
+        } catch (PDOException) {
+            return false;
+        }
     }
 
     /**
