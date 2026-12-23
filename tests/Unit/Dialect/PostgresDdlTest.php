@@ -155,6 +155,30 @@ final class PostgresDdlTest extends TestCase
         $this->assertSame('"c" INT NOT NULL', Column::create('c', DataType::Int)->nullable(false)->toSql(new PostgresDialect()));
     }
 
+    /** PostgreSQL 18 rejects `NULL PRIMARY KEY`, which 14 to 17 build as NOT NULL (#161). */
+    #[DataProvider('keyProvider')]
+    public function testAPrimaryKeyIsNotNullWhateverTheColumnDeclares(PostgresDialect $dialect): void
+    {
+        $key = Column::create('id', DataType::Uuid)->primaryKey();
+
+        $this->assertSame('CREATE TABLE "t" ("id" UUID NOT NULL PRIMARY KEY)', Table::create('t')->column($key)->toSql($dialect));
+        $this->assertSame('ALTER TABLE "t" ADD COLUMN "id" UUID NOT NULL PRIMARY KEY', Table::alter('t')->addColumn($key)->toSql($dialect));
+        $this->assertSame(
+            '"k" INT NOT NULL GENERATED ALWAYS AS ("a") STORED PRIMARY KEY',
+            Column::create('k', DataType::Int)->primaryKey()->generatedAs(Expression::ref('a'), stored: true)->toSql($dialect)
+        );
+    }
+
+    /** @return array<string, array{PostgresDialect}> */
+    public static function keyProvider(): array
+    {
+        return [
+            'PostgresDialect' => [new PostgresDialect()],
+            'PostgresDialect, 18' => [new PostgresDialect('18')],
+            'Postgres15Dialect, 18' => [new Postgres15Dialect('18')],
+        ];
+    }
+
     public function testAnIdentityColumnTakesNoDefault(): void
     {
         $this->expectException(UnsupportedFeatureException::class);

@@ -17,8 +17,6 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * - **`autoIncrement()`** renders `AUTOINCREMENT`, after the `PRIMARY KEY` it qualifies. SQLite takes
  *   it on an integer column that is the whole primary key and nowhere else, so it is refused on any
  *   other, and beside a DEFAULT, which SQLite would parse and never use.
- * - **A primary key** is `NOT NULL` whatever the column declares. SQL makes it so and MariaDB and
- *   PostgreSQL do too, but SQLite lets a key that is not an `INTEGER` hold any number of NULLs.
  * - **A DEFAULT** that is not a literal goes inside the parentheses SQLite requires around one.
  * - **A generated column** is refused as a primary key, which SQLite makes no generated column.
  * - **A comment** is refused, as SQLite keeps none.
@@ -33,12 +31,6 @@ class ColumnRenderer extends BaseColumnRenderer
     public function render(Column $component): string
     {
         return parent::render($component) . ($component->autoIncrement ? ' AUTOINCREMENT' : '');
-    }
-
-    /** `NOT NULL` for a primary key, the declared nullability for any other column. */
-    protected function renderNullability(Column $component): string
-    {
-        return $component->primaryKey ? ' NOT NULL' : parent::renderNullability($component);
     }
 
     /**

@@ -232,7 +232,7 @@ renderers, which write PostgreSQL's forms on `jsonb`.
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `IS NOT DISTINCT FROM` as `IS`, and `IS DISTINCT FROM` as `IS NOT` |
 | `CastExpressionRenderer` | converts to a date or a time with `DATE()`, `DATETIME()` and `TIME()`, and names the other types `INTEGER`, `REAL` and `TEXT` |
-| `ColumnRenderer` | renders `autoIncrement()` as `AUTOINCREMENT`, and refuses it on a column that is not the whole primary key or that has a default; makes a primary key `NOT NULL`; puts a default that is not a literal in parentheses; refuses a primary key on a generated column, and a comment |
+| `ColumnRenderer` | renders `autoIncrement()` as `AUTOINCREMENT`, and refuses it on a column that is not the whole primary key or that has a default; puts a default that is not a literal in parentheses; refuses a primary key on a generated column, and a comment |
 | `DateAddExpressionRenderer` | moves the date with `DATETIME()`, and steps a move by months or years back to the last day of the month it would pass |
 | `DeleteRenderer` | writes `USING` as `WHERE EXISTS (SELECT 1 FROM …)` around the WHERE, through its `renderUsing()` and `renderWhere()`; refuses `ORDER BY` and `LIMIT` |
 | `ExtractExpressionRenderer` | reads the part with `STRFTIME()`, cast to an integer |
@@ -288,6 +288,10 @@ overrides too, `SetRenderer::renderOperand()`,
 `renderSetOperand()`, `renderRunningResult()` and `renderOperator()`, which MariaDB's overrides too,
 `InsertRenderer::renderSource()`, `ColumnRenderer::renderDefault()`, and
 `IndexRenderer::renderName()` and `renderTable()`.
+
+**A column's nullability renders through `ColumnRenderer::renderNullability()`**, which writes
+`NOT NULL` on a primary key, whatever the column declares. PostgreSQL's overrides it to write
+`NOT NULL` on an identity column too.
 
 **A generated column renders through `ColumnRenderer::renderGenerated()`**, which writes
 `GENERATED ALWAYS AS (expr) STORED` or `VIRTUAL` after the nullability. MariaDB's, PostgreSQL's and

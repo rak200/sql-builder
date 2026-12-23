@@ -49,7 +49,7 @@ class Column implements ExpressionInterface
          * a time type, as in `DECIMAL(15,2)` and `TIMESTAMP(3)`; null for none.
          */
         public private(set) ?int $length = null,
-        /** Whether the column accepts NULL; false renders `NOT NULL`. */
+        /** Whether the column accepts NULL; false renders `NOT NULL`, as a primary key does either way. */
         public private(set) bool $nullable = true,
         /** The default value, or null for none. */
         public private(set) ?ExpressionInterface $default = null,
@@ -117,7 +117,7 @@ class Column implements ExpressionInterface
         return $this;
     }
 
-    /** Mark the column nullable (default true). Pass false to emit `NOT NULL`. */
+    /** Mark the column nullable (default true). Pass false to emit `NOT NULL`, which a primary key is either way. */
     public function nullable(bool $nullable = true): static
     {
         $this->nullable = $nullable;
@@ -158,7 +158,7 @@ class Column implements ExpressionInterface
         return $this;
     }
 
-    /** Mark the column as the inline `PRIMARY KEY`. */
+    /** Mark the column as the inline `PRIMARY KEY`, which renders `NOT NULL` whatever the column declares. */
     public function primaryKey(bool $primaryKey = true): static
     {
         $this->primaryKey = $primaryKey;

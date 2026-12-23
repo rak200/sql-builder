@@ -96,6 +96,14 @@ final class MariaDbDdlTest extends TestCase
                 static fn (): string => $view()->orReplace()->toSql(new MariaDbDialect()),
                 'CREATE OR REPLACE VIEW `v` AS SELECT `id` FROM `t`',
             ],
+            'a primary key left nullable' => [
+                static fn (): string => Table::create('t')->column(Column::create('id', DataType::Uuid)->primaryKey())->toSql(new MariaDbDialect()),
+                'CREATE TABLE `t` (`id` BINARY(16) NOT NULL PRIMARY KEY)',
+            ],
+            'an auto-increment primary key left nullable, through MODIFY COLUMN' => [
+                static fn (): string => Table::alter('t')->modifyColumn(Column::create('id', DataType::Int)->autoIncrement()->primaryKey())->toSql(new MariaDbDialect()),
+                'ALTER TABLE `t` MODIFY COLUMN `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY',
+            ],
             'a rename beside another operation' => [
                 static fn (): string => Table::alter('t')->dropColumn('a')->renameColumn('b', 'c')->toSql(new MariaDbDialect()),
                 'ALTER TABLE `t` DROP COLUMN `a`, RENAME COLUMN `b` TO `c`',
