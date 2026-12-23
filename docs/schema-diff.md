@@ -6,8 +6,8 @@
 first into the second.** Both are `Table::create()` builders, one for the table as it is and one for
 the table as it will be. The diff is a `Table::alter()` on the first one's name. It renders like any
 other, through `toStatements()` where an engine takes it in more than one statement. Its
-[`reverse()`](migrations.md) turns the table back, so a [migration](#in-a-migration) whose `up()`
-returns a diff derives its own `down()`.
+[`reverse()`](migrations.md) turns the table back, so a diff gives a [migration](#in-a-migration)
+both its ways.
 
 ```php
 use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
@@ -15,7 +15,6 @@ use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
-use Rak200\SqlBuilder\Ddl\Migration;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -171,24 +170,16 @@ forward, and its `reverse()` refuses with an `IrreversibleException`.
 
 ## In a migration
 
-**A migration whose `up()` returns a diff derives its own `down()`**, which reverses the diff:
+**A migration that changes a table takes only the table's two definitions**: the diff is its way
+forward, and the diff's reverse its way back. Among other statements, a diff is undone
+[as the rest of the list is](migrations.md#undoing-a-list-of-statements):
 
 ```php
-final class AddOrderStatus extends Migration
-{
-    public function __construct(private readonly Table $before, private readonly Table $after) {}
-
-    public function up(): array
-    {
-        return [Schema::diff($this->before, $this->after)];
-    }
-}
-
-(new AddOrderStatus($before, $after))->upStatements(new PostgresDialect());
+$diff->toStatements(new PostgresDialect());
 // ['DROP INDEX "ix_orders_legacy"', 'ALTER TABLE "orders" DROP CONSTRAINT "fk_orders_user", DROP COLUMN "legacy", ...',
 //   'CREATE INDEX "ix_orders_status" ON "orders" ("status")', 'COMMENT ON TABLE "orders" IS \'One row per order\'']
 
-(new AddOrderStatus($before, $after))->downStatements(new PostgresDialect());
+$diff->reverse()->toStatements(new PostgresDialect());
 // ['COMMENT ON TABLE "orders" IS \'\'', 'DROP INDEX "ix_orders_status"', 'ALTER TABLE "orders" DROP CONSTRAINT "fk_orders_user", ...',
 //   'CREATE INDEX "ix_orders_legacy" ON "orders" ("legacy")']
 ```

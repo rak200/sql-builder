@@ -468,31 +468,29 @@ echo Sequence::drop('order_id_seq')->ifExists()->cascade();
 
 MariaDB rejects PostgreSQL-only TRUNCATE modifiers (`RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE`, `RESTRICT`) with `UnsupportedFeatureException`. SQLite has no TRUNCATE, and its dialect renders `DELETE FROM` instead. `DROP INDEX` on MariaDB requires the parent table — see {@see MariaDbDialect}.
 
-### Migration
+### Undoing a statement (`reverse()`)
 
-A `Migration` is written once, as the statements of `up()`, and `down()` reverses each of them, the last first. Each DDL builder gives the statement that undoes it with `reverse()`, and refuses one it holds no definition of, such as a `DROP TABLE`, with an `IrreversibleException` — see [Migrations](docs/migrations.md). `Schema::diff()` gives the `ALTER TABLE` between two definitions of a table, which reverses to the diff back — see [Schema diff](docs/schema-diff.md).
+Each DDL builder gives the statement that undoes it with `reverse()`, and refuses one it holds no definition of, such as a `DROP TABLE`, with an `IrreversibleException`. A migration written as a list of statements is undone by each one's reverse, the last first — see [Migrations](docs/migrations.md). `Schema::diff()` gives the `ALTER TABLE` between two definitions of a table, which reverses to the diff back — see [Schema diff](docs/schema-diff.md).
 
 ```php
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Index;
-use Rak200\SqlBuilder\Ddl\Migration;
+use Rak200\SqlBuilder\Ddl\Reversible;
 use Rak200\SqlBuilder\Ddl\Table;
-use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 
-final class AddOrderTotals extends Migration
-{
-    public function up(): array
-    {
-        return [
-            Table::alter('orders')->addColumn(Column::create('total', DataType::Int)),
-            Index::create('ix_orders_total')->table('orders')->columns(['total']),
-        ];
-    }
-}
+$up = [
+    Table::alter('orders')->addColumn(Column::create('total', DataType::Int)),
+    Index::create('ix_orders_total')->table('orders')->columns(['total']),
+];
 
-(new AddOrderTotals())->downStatements(new PostgresDialect());
-// ['DROP INDEX "ix_orders_total"', 'ALTER TABLE "orders" DROP COLUMN "total"']
+$down = array_map(static fn (Reversible $statement): Reversible => $statement->reverse(), array_reverse($up));
+
+echo $down[0];
+// DROP INDEX `ix_orders_total`
+
+echo $down[1];
+// ALTER TABLE `orders` DROP COLUMN `total`
 ```
 
 [↑ Back to top](#)
@@ -528,7 +526,7 @@ Early development, **unstable**. The API may still break between `0.x` releases,
 ### What works today
 
 - **DML:** `Select` (DISTINCT and `distinctOn()`, JOINs incl. NATURAL/USING/LATERAL, WHERE/AND/OR, GROUP BY with `ROLLUP` / `CUBE` / `GROUPING SETS`, HAVING/OR HAVING, ORDER BY with NULL placement, LIMIT/OFFSET, subqueries, a `reset*()` for each clause, pagination with `page()`, `toCount()`, `toExists()` and keyset `seekAfter()`, row locks with `forUpdate()`, `forShare()`, `noWait()` and `skipLocked()`), `Set` (UNION, EXCEPT and INTERSECT, each with or without ALL) with ORDER BY/LIMIT/OFFSET on the combined result and the same pagination, taken wherever a `Select` is, `Insert` (single/multi-row VALUES, rows from keyed records with `rows()` and `chunk()` to split a large insert, INSERT ... SELECT, a row of defaults, portable `onConflict()->doUpdate()` / `->doNothing()` with `Expr::excluded()` for the incoming row, legacy `onDuplicateKeyUpdate()`, RETURNING), `Update` (SET, `setAll()` from a map, other tables read with `from()`, as MariaDB's multi-table UPDATE there, WHERE, ORDER BY/LIMIT, RETURNING), `Delete` (other tables read with `using()`, as MariaDB's multi-table DELETE there and SQLite's `WHERE EXISTS`, WHERE, ORDER BY/LIMIT, RETURNING), `Merge` (SQL:2003 — `WHEN MATCHED THEN UPDATE/DELETE/DO NOTHING`, `WHEN NOT MATCHED THEN INSERT/DO NOTHING`, optional branch predicates, RETURNING). Every builder takes `when()`, `unless()` and `tap()`, to add a step only where a condition holds.
-- **DDL:** `Table` (CREATE, ALTER, DROP, TRUNCATE — with IF NOT EXISTS / IF EXISTS / CASCADE / RESTRICT / RESTART IDENTITY / CONTINUE IDENTITY modifiers and ADD/DROP/MODIFY/RENAME column, ADD/DROP CONSTRAINT, ADD/DROP INDEX, RENAME TO in ALTER mode, `comment()` on the table, and `toStatements()` for the statements an engine takes it in: an index after its table on PostgreSQL and SQLite, and a comment as a `COMMENT ON` of its own on PostgreSQL), `Column` (with `precision()` for a decimal's scale, `generatedAs()` for a column computed from its row, and `comment()`), `View` (CREATE with OR REPLACE / TEMPORARY / IF NOT EXISTS / WITH CHECK OPTION, plus DROP), `Sequence` (CREATE, ALTER incl. RESTART / NEXTVAL, and DROP), `Index` (CREATE with IF NOT EXISTS, keys that are expressions or sorted by an `Order`, a partial `WHERE`, `USING`, `INCLUDE` and `CONCURRENTLY`, and DROP), `Schema` (CREATE / DROP / ALTER ... RENAME TO; on MariaDB simulated as table-name prefixing), and constraints (`PrimaryKey`, `UniqueKey` with optional `NULLS [NOT] DISTINCT`, `ForeignKey`, `Check`). Every DDL builder gives `reverse()`, the statement that undoes it, a `Migration` derives its `down()` from `up()`, and `Schema::diff()` gives the `ALTER TABLE` between two definitions of a table.
+- **DDL:** `Table` (CREATE, ALTER, DROP, TRUNCATE — with IF NOT EXISTS / IF EXISTS / CASCADE / RESTRICT / RESTART IDENTITY / CONTINUE IDENTITY modifiers and ADD/DROP/MODIFY/RENAME column, ADD/DROP CONSTRAINT, ADD/DROP INDEX, RENAME TO in ALTER mode, `comment()` on the table, and `toStatements()` for the statements an engine takes it in: an index after its table on PostgreSQL and SQLite, and a comment as a `COMMENT ON` of its own on PostgreSQL), `Column` (with `precision()` for a decimal's scale, `generatedAs()` for a column computed from its row, and `comment()`), `View` (CREATE with OR REPLACE / TEMPORARY / IF NOT EXISTS / WITH CHECK OPTION, plus DROP), `Sequence` (CREATE, ALTER incl. RESTART / NEXTVAL, and DROP), `Index` (CREATE with IF NOT EXISTS, keys that are expressions or sorted by an `Order`, a partial `WHERE`, `USING`, `INCLUDE` and `CONCURRENTLY`, and DROP), `Schema` (CREATE / DROP / ALTER ... RENAME TO; on MariaDB simulated as table-name prefixing), and constraints (`PrimaryKey`, `UniqueKey` with optional `NULLS [NOT] DISTINCT`, `ForeignKey`, `Check`). Every DDL builder gives `reverse()`, the statement that undoes it, and `Schema::diff()` gives the `ALTER TABLE` between two definitions of a table.
 - **Expressions:** value predicates (`Expr::eq()`, `in()`, `between()`, `isNull()` and their kin), whose second operand is always a value, and `Expr::equals()`, a map of column to value; search helpers (`Expr::contains()`, `startsWith()`, `endsWith()`) that match text as it was typed, `ilike()`, and `regexp()`, each able to ignore case on every engine that can; binary/unary operators (compact mnemonics `Eq`/`Ne`/`Gt`/`Lt`/`Ge`/`Le`, plus null-safe `NullSafeEq`/`NullSafeNe` that emit `IS [NOT] DISTINCT FROM` on the default/Postgres dialect, `<=>` / `NOT (<=>)` on MariaDB and `IS` / `IS NOT` on SQLite), AND/OR groups, EXISTS, subqueries, function calls, aggregates (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`, and `Expr::stringAgg()`), each taking `filter()`, functions every dialect writes in its engine's form (`Expr::concat()`, `cast()`, `random()`, `extract()`, `dateAdd()`), JSON documents read at a path, as text, tested for a key, searched for a scalar and counted (`Expr::json()`, `jsonContains()`, `jsonLength()`), `CASE WHEN` (searched and simple forms), window functions (`OVER (PARTITION BY ... ORDER BY ... ROWS/RANGE/GROUPS ...)`), `GROUP BY` grouping extensions (`ROLLUP`, `CUBE`, `GROUPING SETS`), raw SQL escape hatches (`Expr::raw()`, and `Expr::sql()`, whose placeholders take values), identifier and value quoting.
 - **SELECT extensions:** Common Table Expressions (`WITH name [(cols)] AS (...)`) with `Select::with()` / `withRecursive()`, including multi-CTE and recursive bodies via `Set` unions.
 - **Parameter binding:** opt-in `prepare(Dialect): PreparedStatement` on every DML builder. `Expr::param(int|string, mixed)` declares a value under a key, and existing `Expression\Value` instances auto-convert in bind mode. Every placeholder is `?` on every dialect, a key used twice is two placeholders carrying its first value, and `PreparedStatement::bind($key, $value)` rebinds all of them, so a statement runs again with new values on any engine and in either prepare mode. `toDebugSql()` writes the current values into the SQL to read it, at the placeholders the binder recorded, and `json_encode()` writes the SQL and its values apart, for a log.

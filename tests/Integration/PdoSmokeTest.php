@@ -25,8 +25,8 @@ use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\Index;
-use Rak200\SqlBuilder\Ddl\Migration;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
+use Rak200\SqlBuilder\Ddl\Reversible;
 use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\View;
@@ -899,12 +899,12 @@ final class PdoSmokeTest extends TestCase
     }
 
     /**
-     * A migration run up and then down leaves the database as up found it, but for the column added
-     * back, which goes last. SQLite takes each operation in a statement of its own, the index dropped
-     * among them included, and refuses to drop a column an index holds, so the migration drops the
-     * index first, and its reverse creates it again once the column is back.
+     * A list of statements run, and undone by each one's reverse, the last first, leaves the database as
+     * it was, but for the column added back, which goes last. SQLite takes each operation in a statement
+     * of its own, the index dropped among them included, and refuses to drop a column an index holds, so
+     * the ALTER TABLE drops the index first, and its reverse creates it again once the column is back.
      */
-    public function testAMigrationRunDownLeavesTheDatabaseAsUpFoundIt(): void
+    public function testStatementsUndoneByTheirReversesLeaveTheDatabaseAsItWas(): void
     {
         $this->pdo->exec('CREATE TABLE `accounts` (`id` INTEGER NOT NULL PRIMARY KEY, `mail` TEXT, `legacy` INT, `note` TEXT)');
         $this->pdo->exec('CREATE INDEX `ix_legacy` ON `accounts` (`legacy`)');
@@ -913,37 +913,36 @@ final class PdoSmokeTest extends TestCase
             $this->column("SELECT `name` || ' ' || `type` FROM pragma_table_info('{$table}')"),
             $this->column("SELECT i.`name` || ' ' || i.`tbl_name` || ' (' || k.`name` || ')' FROM `sqlite_master` AS i, pragma_index_info(i.`name`) AS k WHERE i.`type` = 'index' AND i.`sql` IS NOT NULL ORDER BY i.`name`"),
         ];
-        $migration = new class extends Migration {
-            public function up(): array
-            {
-                return [
-                    Table::create('plans')
-                        ->column(Column::create('id', DataType::Int)->nullable(false)->primaryKey())
-                        ->column(Column::create('name', DataType::VarChar)->length(20)),
-                    Index::create('ix_plans_name')->table('plans')->columns(['name'])->unique(),
-                    Table::alter('accounts')
-                        ->addColumn(Column::create('plan_id', DataType::Int))
-                        ->index(Index::create('ix_plan')->table('accounts')->columns(['plan_id']))
-                        ->dropIndex(Index::create('ix_legacy')->columns(['legacy']))
-                        ->dropColumn(Column::create('legacy', DataType::Int))
-                        ->renameColumn('mail', 'email')
-                        ->renameTo('members'),
-                ];
+        $up = [
+            Table::create('plans')
+                ->column(Column::create('id', DataType::Int)->nullable(false)->primaryKey())
+                ->column(Column::create('name', DataType::VarChar)->length(20)),
+            Index::create('ix_plans_name')->table('plans')->columns(['name'])->unique(),
+            Table::alter('accounts')
+                ->addColumn(Column::create('plan_id', DataType::Int))
+                ->index(Index::create('ix_plan')->table('accounts')->columns(['plan_id']))
+                ->dropIndex(Index::create('ix_legacy')->columns(['legacy']))
+                ->dropColumn(Column::create('legacy', DataType::Int))
+                ->renameColumn('mail', 'email')
+                ->renameTo('members'),
+        ];
+        $down = array_map(static fn (Reversible $statement): Reversible => $statement->reverse(), array_reverse($up));
+        $run = function (Reversible ...$statements): void {
+            foreach ($statements as $statement) {
+                foreach ($statement instanceof Table ? $statement->toStatements($this->dialect) : [$statement->toSql($this->dialect)] as $sql) {
+                    $this->pdo->exec($sql);
+                }
             }
         };
         $this->assertSame([['accounts', 'orders', 'users'], ['id INTEGER', 'mail TEXT', 'legacy INT', 'note TEXT'], ['ix_legacy accounts (legacy)']], $schema('accounts'));
 
-        foreach ($migration->upStatements($this->dialect) as $sql) {
-            $this->pdo->exec($sql);
-        }
+        $run(...$up);
         $this->assertSame(
             [['members', 'orders', 'plans', 'users'], ['id INTEGER', 'email TEXT', 'note TEXT', 'plan_id INT'], ['ix_plan members (plan_id)', 'ix_plans_name plans (name)']],
             $schema('members')
         );
 
-        foreach ($migration->downStatements($this->dialect) as $sql) {
-            $this->pdo->exec($sql);
-        }
+        $run(...$down);
         $this->assertSame([['accounts', 'orders', 'users'], ['id INTEGER', 'mail TEXT', 'note TEXT', 'legacy INT'], ['ix_legacy accounts (legacy)']], $schema('accounts'));
     }
 

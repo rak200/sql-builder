@@ -30,8 +30,8 @@ use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
-use Rak200\SqlBuilder\Ddl\Migration;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
+use Rak200\SqlBuilder\Ddl\Reversible;
 use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -1889,21 +1889,21 @@ final class EngineTest extends TestCase
     }
 
     /**
-     * A migration run up and then down leaves the schema as up found it, but for what each engine does
-     * beside a reverse: the column added back goes last, and MariaDB keeps the index it gave a foreign
-     * key that had none of its own. The first ALTER TABLE adds an index named for its table and then
-     * renames the table, so the reverse drops the index from the table as renamed. Each ALTER TABLE adds
-     * a foreign key beside a primary key, so each reverse drops the foreign key in a statement that
-     * copies the table, where MariaDB's DROP CONSTRAINT keeps the key. The case runs up and down twice,
-     * as only running up again finds a key that MariaDB 10.4 keeps in its dictionary, where no
-     * information_schema view shows it. MariaDB takes no foreign key between temporary tables, so the
-     * case creates its tables and drops them; PostgreSQL runs DDL inside a transaction, and the case
-     * rolls it back.
+     * A list of statements run, and undone by each one's reverse, the last first, leaves the schema as
+     * it was, but for what each engine does beside a reverse: the column added back goes last, and
+     * MariaDB keeps the index it gave a foreign key that had none of its own. The first ALTER TABLE adds
+     * an index named for its table and then renames the table, so the reverse drops the index from the
+     * table as renamed. Each ALTER TABLE adds a foreign key beside a primary key, so each reverse drops
+     * the foreign key in a statement that copies the table, where MariaDB's DROP CONSTRAINT keeps the
+     * key. The case runs both ways twice, as only running the list again finds a key that MariaDB 10.4
+     * keeps in its dictionary, where no information_schema view shows it. MariaDB takes no foreign key
+     * between temporary tables, so the case creates its tables and drops them; PostgreSQL runs DDL
+     * inside a transaction, and the case rolls it back.
      *
      * @param 'mariadb'|'postgres' $engine
      */
     #[DataProvider('ddl')]
-    public function testAMigrationRunDownLeavesTheSchemaAsUpFoundIt(string $engine, bool $emulate): void
+    public function testStatementsUndoneByTheirReversesLeaveTheSchemaAsItWas(string $engine, bool $emulate): void
     {
         $this->open($engine, $emulate);
         $drop = function (): void {
@@ -1918,30 +1918,33 @@ final class EngineTest extends TestCase
             $this->execute('CREATE TABLE sqlb_m_child (id INT NOT NULL, a INT, legacy INT, parent_id INT)');
             $this->execute('CREATE INDEX sqlb_m_legacy ON sqlb_m_child (legacy)');
             $this->execute('CREATE TABLE sqlb_m_other (id INT NOT NULL, parent_id INT)');
-            $migration = new class extends Migration {
-                public function up(): array
-                {
-                    return [
-                        Table::create('sqlb_m_new')
-                            ->column(Column::create('id', DataType::Int)->nullable(false))
-                            ->column(Column::create('parent_id', DataType::Int))
-                            ->constraint(ForeignKey::create('sqlb_m_new_fk')->columns(['parent_id'])->references('sqlb_m_parent', ['id']))
-                            ->comment('New'),
-                        Index::create('sqlb_m_new_id')->table('sqlb_m_new')->columns(['id'])->unique(),
-                        Table::alter('sqlb_m_child')
-                            ->addColumn(Column::create('plan', DataType::VarChar)->length(10))
-                            ->index(Index::create('sqlb_m_plan')->table('sqlb_m_child')->columns(['plan']))
-                            ->dropIndex(Index::create('sqlb_m_legacy')->columns(['legacy']))
-                            ->dropColumn(Column::create('legacy', DataType::Int))
-                            ->constraint(PrimaryKey::create('sqlb_m_pk')->columns(['id']))
-                            ->constraint(UniqueKey::create('sqlb_m_uq')->columns(['a']))
-                            ->index(Index::create('sqlb_m_parent_ix')->columns(['parent_id']))
-                            ->constraint(ForeignKey::create('sqlb_m_fk')->columns(['parent_id'])->references('sqlb_m_parent', ['id']))
-                            ->renameTo('sqlb_m_kid'),
-                        Table::alter('sqlb_m_other')
-                            ->constraint(PrimaryKey::create('sqlb_m_other_pk')->columns(['id']))
-                            ->constraint(ForeignKey::create('sqlb_m_other_fk')->columns(['parent_id'])->references('sqlb_m_parent', ['id'])),
-                    ];
+            $up = [
+                Table::create('sqlb_m_new')
+                    ->column(Column::create('id', DataType::Int)->nullable(false))
+                    ->column(Column::create('parent_id', DataType::Int))
+                    ->constraint(ForeignKey::create('sqlb_m_new_fk')->columns(['parent_id'])->references('sqlb_m_parent', ['id']))
+                    ->comment('New'),
+                Index::create('sqlb_m_new_id')->table('sqlb_m_new')->columns(['id'])->unique(),
+                Table::alter('sqlb_m_child')
+                    ->addColumn(Column::create('plan', DataType::VarChar)->length(10))
+                    ->index(Index::create('sqlb_m_plan')->table('sqlb_m_child')->columns(['plan']))
+                    ->dropIndex(Index::create('sqlb_m_legacy')->columns(['legacy']))
+                    ->dropColumn(Column::create('legacy', DataType::Int))
+                    ->constraint(PrimaryKey::create('sqlb_m_pk')->columns(['id']))
+                    ->constraint(UniqueKey::create('sqlb_m_uq')->columns(['a']))
+                    ->index(Index::create('sqlb_m_parent_ix')->columns(['parent_id']))
+                    ->constraint(ForeignKey::create('sqlb_m_fk')->columns(['parent_id'])->references('sqlb_m_parent', ['id']))
+                    ->renameTo('sqlb_m_kid'),
+                Table::alter('sqlb_m_other')
+                    ->constraint(PrimaryKey::create('sqlb_m_other_pk')->columns(['id']))
+                    ->constraint(ForeignKey::create('sqlb_m_other_fk')->columns(['parent_id'])->references('sqlb_m_parent', ['id'])),
+            ];
+            $down = array_map(static fn (Reversible $statement): Reversible => $statement->reverse(), array_reverse($up));
+            $run = function (Reversible ...$statements): void {
+                foreach ($statements as $statement) {
+                    foreach ($statement instanceof Table ? $statement->toStatements($this->dialect) : [$statement->toSql($this->dialect)] as $sql) {
+                        $this->execute($sql);
+                    }
                 }
             };
             [$int, $varchar, $primary] = ['mariadb' => ['int(11)', 'varchar(10)', 'PRIMARY'], 'postgres' => ['integer', 'character varying', 'sqlb_m_parent_pkey']][$engine];
@@ -1953,12 +1956,10 @@ final class EngineTest extends TestCase
                 'sqlb_m_parent' => $parent,
             ], $this->migrated($engine));
 
-            foreach ([1, 2] as $run) {
-                foreach ($migration->upStatements($this->dialect) as $sql) {
-                    $this->execute($sql);
-                }
-                $up = $this->migrated($engine);
-                $this->assertSame(['sqlb_m_kid', 'sqlb_m_new', 'sqlb_m_other', 'sqlb_m_parent'], array_keys($up), "Up, run {$run}.");
+            foreach ([1, 2] as $time) {
+                $run(...$up);
+                $after = $this->migrated($engine);
+                $this->assertSame(['sqlb_m_kid', 'sqlb_m_new', 'sqlb_m_other', 'sqlb_m_parent'], array_keys($after), "Run, time {$time}.");
                 $this->assertSame([
                     "column id {$int} NO", "column a {$int} YES", "column parent_id {$int} YES", "column plan {$varchar} YES",
                     ...match ($engine) {
@@ -1971,23 +1972,21 @@ final class EngineTest extends TestCase
                             'key sqlb_m_fk FOREIGN KEY', 'key sqlb_m_pk PRIMARY KEY', 'key sqlb_m_uq UNIQUE',
                         ],
                     },
-                ], $up['sqlb_m_kid'], "Up, run {$run}.");
+                ], $after['sqlb_m_kid'], "Run, time {$time}.");
                 $this->assertSame([
                     ...$other,
                     ...match ($engine) {
                         'mariadb' => ['index PRIMARY (id)', 'index sqlb_m_other_fk (parent_id)', 'key PRIMARY PRIMARY KEY', 'key sqlb_m_other_fk FOREIGN KEY'],
                         'postgres' => ['index sqlb_m_other_pk (id)', 'key sqlb_m_other_fk FOREIGN KEY', 'key sqlb_m_other_pk PRIMARY KEY'],
                     },
-                ], $up['sqlb_m_other'], "Up, run {$run}.");
+                ], $after['sqlb_m_other'], "Run, time {$time}.");
 
-                foreach ($migration->downStatements($this->dialect) as $sql) {
-                    $this->execute($sql);
-                }
+                $run(...$down);
                 $this->assertSame([
                     'sqlb_m_child' => ["column id {$int} NO", "column a {$int} YES", "column parent_id {$int} YES", "column legacy {$int} YES", 'index sqlb_m_legacy (legacy)'],
                     'sqlb_m_other' => [...$other, ...($engine === 'mariadb' ? ['index sqlb_m_other_fk (parent_id)'] : [])],
                     'sqlb_m_parent' => $parent,
-                ], $this->migrated($engine), "Down, run {$run}.");
+                ], $this->migrated($engine), "Undone, time {$time}.");
             }
         } finally {
             $engine === 'postgres' ? $this->pdo->rollBack() : $drop();

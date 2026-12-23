@@ -39,7 +39,7 @@ Each DDL builder has factory methods for the statement variant it can emit:
 
 Constraint builders (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`) have only `create()`; the constraint name is optional (omit for unnamed) and they're added to a `Table` via `->constraint()` / `->constraints()`.
 
-Every builder but the constraints also gives `reverse()`, the statement that undoes it, which [Migrations](migrations.md) describes with the `Migration` built on it. `Schema::diff()` compares two definitions of a table and gives the `ALTER TABLE` between them, which [Schema diff](schema-diff.md) describes.
+Every builder but the constraints also gives `reverse()`, the statement that undoes it, which [Migrations](migrations.md) describes. `Schema::diff()` compares two definitions of a table and gives the `ALTER TABLE` between them, which [Schema diff](schema-diff.md) describes.
 
 ## Contents
 

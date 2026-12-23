@@ -1,22 +1,23 @@
 [← Docs index](README.md)
 
-# Migrations — `reverse()` and `Migration`
+# Migrations — `reverse()`
 
 **Every DDL builder is `Reversible`: `reverse()` gives the statement that undoes it**, built from
 what the builder holds. A `CREATE` undoes to the `DROP` of what it creates, and an `ALTER TABLE` to
 the `ALTER TABLE` that undoes each of its operations, the last first. What a builder holds no
 definition of, such as the table a `DROP TABLE` drops, it cannot bring back, and `reverse()` refuses
-it with an `IrreversibleException`. A [`Migration`](#migration) is written once, as the statements
-of `up()`, and derives `down()` from them.
+it with an `IrreversibleException`. So a migration written once, as a list of statements,
+[gives its way back too](#undoing-a-list-of-statements).
 
 ```php
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
-use Rak200\SqlBuilder\Ddl\Migration;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
+use Rak200\SqlBuilder\Ddl\Reversible;
 use Rak200\SqlBuilder\Ddl\Table;
+use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 ```
@@ -26,7 +27,7 @@ use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 - [What reverses to what](#what-reverses-to-what)
 - [Undoing an ALTER TABLE](#undoing-an-alter-table)
 - [What cannot be reversed](#what-cannot-be-reversed)
-- [Migration](#migration)
+- [Undoing a list of statements](#undoing-a-list-of-statements)
 - [Running a migration](#running-a-migration)
 - [On each engine](#on-each-engine)
 
@@ -160,69 +161,56 @@ Table::alter('users')->modifyColumn(Column::create('email', DataType::VarChar)->
 ```
 
 The refusal depends on the statement alone, never on a dialect, so `reverse()` throws before
-anything renders. A statement that cannot be reversed still runs forward, and a migration that holds
-one writes its `down()` by hand.
+anything renders. A statement that cannot be reversed still runs forward, and what undoes it is
+written by hand.
 
 [↑ Back to top](#)
 
-## Migration
+## Undoing a list of statements
 
-**A `Migration` gives `up()`, and `down()` reverses each of its statements, the last first**, so
-that what was created last, and may depend on what came before it, goes first. `upStatements()` and
-`downStatements()` render either for a dialect, one string per statement, in the order they run. A
-table renders through `toStatements()`, as an engine may take it in more than one.
+**A list of statements is undone by each one's reverse, the last first**, so that what was created
+last, and may depend on what came before it, goes first:
 
 ```php
-final class CreateOrders extends Migration
-{
-    public function up(): array
-    {
-        return [
-            Table::create('orders')
-                ->column(Column::create('id', DataType::Int)->nullable(false)->primaryKey())
-                ->column(Column::create('user_id', DataType::Int)->nullable(false))
-                ->comment('One row per order'),
-            Index::create('ix_orders_user')->table('orders')->columns(['user_id']),
-        ];
-    }
-}
+$up = [
+    Table::create('orders')
+        ->column(Column::create('id', DataType::Int)->nullable(false)->primaryKey())
+        ->column(Column::create('user_id', DataType::Int)->nullable(false))
+        ->comment('One row per order'),
+    Index::create('ix_orders_user')->table('orders')->columns(['user_id']),
+];
 
-(new CreateOrders())->upStatements(new PostgresDialect());
+$down = array_map(static fn (Reversible $statement): Reversible => $statement->reverse(), array_reverse($up));
+```
+
+**A table renders through `toStatements()`**, as an engine may take it in more than one statement,
+and any other builder through `toSql()`:
+
+```php
+$render = static fn (array $statements, Dialect $dialect): array => array_merge(...array_map(
+    static fn (Reversible $statement): array => $statement instanceof Table ? $statement->toStatements($dialect) : [$statement->toSql($dialect)],
+    $statements,
+));
+
+$render($up, new PostgresDialect());
 // ['CREATE TABLE "orders" ("id" INT NOT NULL PRIMARY KEY, "user_id" INT NOT NULL)', 'COMMENT ON TABLE "orders" IS \'One row per order\'',
 //   'CREATE INDEX "ix_orders_user" ON "orders" ("user_id")']
 
-(new CreateOrders())->downStatements(new PostgresDialect());
+$render($down, new PostgresDialect());
 // ['DROP INDEX "ix_orders_user"', 'DROP TABLE "orders"']
 ```
 
-A migration whose `up()` returns a [`Schema::diff()`](schema-diff.md#in-a-migration) derives its
-`down()` the same way, as a diff holds what undoing each of its operations takes. A migration whose
-`up()` holds a statement that cannot be reversed overrides `down()`:
-
-```php
-final class DropSessions extends Migration
-{
-    public function up(): array
-    {
-        return [Table::drop('sessions')];
-    }
-
-    public function down(): array
-    {
-        return [Table::create('sessions')->column(Column::create('token', DataType::VarChar)->length(64))];
-    }
-}
-
-(new DropSessions())->downStatements(new MariaDbDialect());
-// ['CREATE TABLE `sessions` (`token` VARCHAR(64) NULL)']
-```
+A [`Schema::diff()`](schema-diff.md#in-a-migration) goes in the list as any other statement does, as
+it holds what undoing each of its operations takes. A statement that cannot be reversed refuses the
+list it is in, so what undoes that list is written by hand.
 
 [↑ Back to top](#)
 
 ## Running a migration
 
-**The library renders a migration, and stops there**: running its statements, and recording which
-migrations ran, is left to the application, as running any statement is.
+**The library renders a migration's statements, and stops there.** It has no type for a migration:
+its name, its order, its transaction and the record of its having run belong to what runs it, as
+does whatever else it holds, such as the rows it writes.
 
 **A transaction undoes a failed migration on PostgreSQL and SQLite, and not on MariaDB.** PostgreSQL
 and SQLite roll DDL back, so a migration run in one transaction leaves nothing behind when one of
