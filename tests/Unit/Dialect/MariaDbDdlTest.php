@@ -12,6 +12,7 @@ use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
@@ -245,6 +246,83 @@ final class MariaDbDdlTest extends TestCase
         ];
     }
 
+    /**
+     * What MariaDB refuses in one ALTER TABLE beside an operation before it starts the next ALTER
+     * TABLE, which the operations after it join: a change to a column, or its drop, beside its rename,
+     * by either name and in either order, and before 12.1 a foreign key added by the name of one
+     * dropped. Every other operation joins the one before it.
+     *
+     * @param Closure(): Table $table
+     * @param list<string>     $statements
+     */
+    #[DataProvider('apartProvider')]
+    public function testWhatMariaDbTakesOnlyApartStartsTheNextAlterTable(Closure $table, MariaDbDialect $dialect, array $statements): void
+    {
+        $this->assertSame($statements, $table()->toStatements($dialect));
+    }
+
+    /** @return array<string, array{Closure(): Table, MariaDbDialect, list<string>}> */
+    public static function apartProvider(): array
+    {
+        $key = static fn (string $name = 'fk'): ForeignKey => ForeignKey::create($name)->columns(['a'])->references('r', ['id']);
+        $big = static fn (string $name): Column => Column::create($name, DataType::BigInt);
+        $cascade = 'ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `r` (`id`) ON DELETE CASCADE';
+
+        return [
+            'a change to a renamed column, by its new name' => [
+                static fn (): Table => Table::alter('t')->renameColumn('a', 'b')->modifyColumn($big('b'))->addColumn($big('c')),
+                new MariaDbDialect(),
+                ['ALTER TABLE `t` RENAME COLUMN `a` TO `b`', 'ALTER TABLE `t` MODIFY COLUMN `b` BIGINT NULL, ADD COLUMN `c` BIGINT NULL'],
+            ],
+            'a change to a renamed column, by its old name' => [
+                static fn (): Table => Table::alter('t')->renameColumn('a', 'b')->modifyColumn($big('a')),
+                new MariaDbDialect(),
+                ['ALTER TABLE `t` RENAME COLUMN `a` TO `b`', 'ALTER TABLE `t` MODIFY COLUMN `a` BIGINT NULL'],
+            ],
+            'a rename of a changed column' => [
+                static fn (): Table => Table::alter('t')->modifyColumn($big('b'))->renameColumn('b', 'a'),
+                new MariaDbDialect(),
+                ['ALTER TABLE `t` MODIFY COLUMN `b` BIGINT NULL', 'ALTER TABLE `t` RENAME COLUMN `b` TO `a`'],
+            ],
+            'the drop of a renamed column, by either name' => [
+                static fn (): Table => Table::alter('t')->renameColumn('a', 'b')->dropColumn('b')->renameColumn('c', 'd')->dropColumn('c'),
+                new MariaDbDialect(),
+                ['ALTER TABLE `t` RENAME COLUMN `a` TO `b`', 'ALTER TABLE `t` DROP COLUMN `b`, RENAME COLUMN `c` TO `d`', 'ALTER TABLE `t` DROP COLUMN `c`'],
+            ],
+            'a change to another column beside a rename' => [
+                static fn (): Table => Table::alter('t')->renameColumn('a', 'b')->modifyColumn($big('c'))->dropColumn('d')->addColumn($big('a')),
+                new MariaDbDialect(),
+                ['ALTER TABLE `t` RENAME COLUMN `a` TO `b`, MODIFY COLUMN `c` BIGINT NULL, DROP COLUMN `d`, ADD COLUMN `a` BIGINT NULL'],
+            ],
+            'a foreign key added again, without a version' => [
+                static fn (): Table => Table::alter('t')->dropConstraint($key())->constraint($key()->onDelete(ForeignKeyAction::CASCADE)),
+                new MariaDbDialect(),
+                ['ALTER TABLE `t` DROP FOREIGN KEY `fk`', "ALTER TABLE `t` {$cascade}"],
+            ],
+            'a foreign key added again after a drop by its name, on 12.0' => [
+                static fn (): Table => Table::alter('t')->dropConstraint('fk')->addColumn($big('b'))->constraint($key()->onDelete(ForeignKeyAction::CASCADE)),
+                new MariaDbDialect('12.0'),
+                ['ALTER TABLE `t` DROP CONSTRAINT `fk`, ADD COLUMN `b` BIGINT NULL', "ALTER TABLE `t` {$cascade}"],
+            ],
+            'a foreign key added again, from 12.1' => [
+                static fn (): Table => Table::alter('t')->dropConstraint($key())->constraint($key()->onDelete(ForeignKeyAction::CASCADE)),
+                new MariaDbDialect('12.1'),
+                ["ALTER TABLE `t` DROP FOREIGN KEY `fk`, {$cascade}"],
+            ],
+            'a foreign key added by another name' => [
+                static fn (): Table => Table::alter('t')->dropConstraint($key())->constraint($key('fk2')),
+                new MariaDbDialect('11.8'),
+                ['ALTER TABLE `t` DROP FOREIGN KEY `fk`, ADD CONSTRAINT `fk2` FOREIGN KEY (`a`) REFERENCES `r` (`id`)'],
+            ],
+            'another constraint added again, or a foreign key added by the name of a column dropped' => [
+                static fn (): Table => Table::alter('t')->dropConstraint(Check::create('ck')->condition('a > 0'))->constraint(Check::create('ck')->condition('a > 1'))
+                    ->dropColumn('fk')->constraint($key()),
+                new MariaDbDialect('11.8'),
+                ['ALTER TABLE `t` DROP CONSTRAINT `ck`, ADD CONSTRAINT `ck` CHECK (a > 1), DROP COLUMN `fk`, ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `r` (`id`)'],
+            ],
+        ];
+    }
+
     #[DataProvider('actionProvider')]
     public function testEachActionMariaDbRunsRenders(ForeignKeyAction $action): void
     {
@@ -284,7 +362,25 @@ final class MariaDbDdlTest extends TestCase
         $index = static fn (): Index => Index::create('i')->table('t')->columns(['a']);
         $expression = 'MariaDB takes no expression as an index key; index a generated column that holds it.';
         $descending = 'MariaDB supports a descending index key from 10.8, and this dialect ';
+        $apart = ' Table::toStatements() gives it an ALTER TABLE of its own.';
         $refusals = [
+            'a change to a column beside its rename' => [
+                static fn (): string => Table::alter('t')->renameColumn('a', 'b')->modifyColumn(Column::create('b', DataType::BigInt))->toSql(new MariaDbDialect('13.1')),
+                "MariaDB takes no change to column b beside its rename in one ALTER TABLE.{$apart}",
+            ],
+            'a rename of a column beside its drop' => [
+                static fn (): string => Table::alter('t')->dropColumn('a')->renameColumn('a', 'b')->toSql(new MariaDbDialect('13.1')),
+                "MariaDB takes no change to column a beside its rename in one ALTER TABLE.{$apart}",
+            ],
+            'a foreign key added again, without a version' => [
+                static fn (): string => Table::alter('t')->dropConstraint($key())->constraint($key())->toSql(new MariaDbDialect()),
+                'MariaDB supports foreign key fk dropped and added again in one ALTER TABLE from 12.1, and this dialect has no version; '
+                . "give it the server's, or build it with Dialect::fromPdo().{$apart}",
+            ],
+            'a foreign key added again, on 12.0' => [
+                static fn (): string => Table::alter('t')->dropConstraint('fk')->constraint($key())->toSql(new MariaDbDialect('12.0')),
+                "MariaDB supports foreign key fk dropped and added again in one ALTER TABLE from 12.1, and this dialect renders for 12.0.{$apart}",
+            ],
             'an expression as a key' => [static fn (): string => $index()->columns([Expr::func('LOWER', 'a')])->toSql(new MariaDbDialect()), $expression],
             'an expression in an order' => [
                 static fn (): string => $index()->columns([new Order(Expr::func('LOWER', 'a'), Direction::DESC)])->toSql(new MariaDbDialect('11.8')),

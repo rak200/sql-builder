@@ -124,7 +124,7 @@ class SqliteDialect extends DefaultDialect
             Feature::OnDuplicateKeyUpdate, Feature::OnConflictConstraint, Feature::UpdateOrderByLimit, Feature::DeleteOrderByLimit,
             Feature::UpdateFromOrderBy, Feature::DeleteUsingOrderByLimit, Feature::Merge, Feature::MergeReturning, Feature::LateralJoin,
             Feature::Rollup, Feature::Cube, Feature::GroupingSets, Feature::CaseInsensitiveRegexp, Feature::IndexInTable,
-            Feature::ModifyColumn, Feature::RenameWithOtherChanges, Feature::NullsDistinct, Feature::Schemas,
+            Feature::ModifyColumn, Feature::RenameWithOtherChanges, Feature::RedefineForeignKey, Feature::NullsDistinct, Feature::Schemas,
             Feature::Sequences, Feature::DropSequenceCascade, Feature::RowLocking, Feature::LockSkipLocked, Feature::LockOf,
             Feature::LockWithGrouping, Feature::LockInSetOperation, Feature::ExceptAll, Feature::IntersectAll,
             Feature::DistinctOn, Feature::IndexNullsPlacement, Feature::IndexInclude, Feature::NonBTreeIndex,

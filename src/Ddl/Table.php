@@ -29,7 +29,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
  *
  * @phpstan-type AlterOperation (
  *     array{type: 'ADD COLUMN', column: Column}
- *     | array{type: 'MODIFY COLUMN', column: Column}
+ *     | array{type: 'MODIFY COLUMN', column: Column, from?: Column}
  *     | array{type: 'ADD INDEX', index: Index}
  *     | array{type: 'ADD CONSTRAINT', constraint: ExpressionInterface}
  *     | array{type: 'DROP COLUMN', name: string, column?: Column}
@@ -37,7 +37,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
  *     | array{type: 'DROP INDEX', name: string, index?: Index}
  *     | array{type: 'RENAME TO', name: string}
  *     | array{type: 'RENAME COLUMN', old: string, new: string}
- *     | array{type: 'COMMENT', comment: string}
+ *     | array{type: 'COMMENT', comment: string, from?: string}
  * )
  */
 class Table implements Reversible
@@ -256,11 +256,28 @@ class Table implements Reversible
         return $this;
     }
 
-    /** Queue a `MODIFY COLUMN` with a new column definition (ALTER mode only). */
-    public function modifyColumn(Column $column): static
+    /**
+     * Queue a `MODIFY COLUMN` with a new column definition (ALTER mode only).
+     *
+     * Given the definition the column had, under the same name, the change holds what it takes to
+     * change the column back, so {@see reverse()} can undo it; without it, it cannot.
+     * {@see Schema::diff()} gives every change it makes the definition it had.
+     *
+     * @param Column      $column the column as it will be
+     * @param null|Column $from   the column as it was, under the same name
+     *
+     * @throws InvalidArgumentException for a definition it had under another name
+     */
+    public function modifyColumn(Column $column, ?Column $from = null): static
     {
         $this->ensureMode(self::MODE_ALTER, 'alter');
-        $this->alterOperations[] = ['type' => 'MODIFY COLUMN', 'column' => $column];
+        if ($from !== null && $from->name !== $column->name) {
+            throw new InvalidArgumentException("modifyColumn() changes {$column->name} by its name, and the definition it had is named {$from->name}.");
+        }
+
+        $this->alterOperations[] = $from === null
+            ? ['type' => 'MODIFY COLUMN', 'column' => $column]
+            : ['type' => 'MODIFY COLUMN', 'column' => $column, 'from' => $from];
 
         return $this;
     }
@@ -364,10 +381,12 @@ class Table implements Reversible
      * U+FFFF. PostgreSQL takes it in a `COMMENT ON TABLE` of its own, which {@see toStatements()} gives
      * it. SQLite keeps no comment.
      */
-    public function comment(string $comment): static
+    public function comment(string $comment, ?string $from = null): static
     {
         if ($this->mode === self::MODE_ALTER) {
-            $this->alterOperations[] = ['type' => 'COMMENT', 'comment' => $comment];
+            $this->alterOperations[] = $from === null
+                ? ['type' => 'COMMENT', 'comment' => $comment]
+                : ['type' => 'COMMENT', 'comment' => $comment, 'from' => $from];
 
             return $this;
         }
@@ -467,12 +486,13 @@ class Table implements Reversible
      *   back goes last among the table's columns, wherever it was before;
      * - a renamed column or table is renamed back. The table is renamed to the name it had, with its
      *   schema where the rename gave the new name one, and without where it did not.
+     * - a modified column, or the table's comment, is changed back, where the change holds what it was.
      *
      * @throws IrreversibleException for DROP TABLE and TRUNCATE TABLE, which hold neither the
      *                               table's definition nor its rows; for an ALTER TABLE that
-     *                               modifies a column or changes the comment, which it holds only as
-     *                               they will be; for a drop given only a name; and for a constraint
-     *                               added with no name to drop it by
+     *                               modifies a column or changes the comment without what it was,
+     *                               which it then holds only as they will be; for a drop given only
+     *                               a name; and for a constraint added with no name to drop it by
      */
     public function reverse(): static
     {
@@ -544,6 +564,8 @@ class Table implements Reversible
      *     | array{type: 'DROP CONSTRAINT', name: string, constraint: Constraint}
      *     | array{type: 'RENAME COLUMN', old: string, new: string}
      *     | array{type: 'RENAME TO', name: string}
+     *     | array{type: 'MODIFY COLUMN', column: Column, from: Column}
+     *     | array{type: 'COMMENT', comment: string, from: string}
      * )
      *
      * @throws IrreversibleException where the operation does not hold what undoing it takes
@@ -567,8 +589,12 @@ class Table implements Reversible
                 : throw new IrreversibleException("dropConstraint() holds no definition of {$operation['name']} to add it back; give it the constraint."),
             'RENAME COLUMN' => ['type' => 'RENAME COLUMN', 'old' => $operation['new'], 'new' => $operation['old']],
             'RENAME TO' => ['type' => 'RENAME TO', 'name' => str_contains($operation['name'], '.') ? $name : self::unqualified($name)],
-            'MODIFY COLUMN' => throw new IrreversibleException("modifyColumn() holds {$operation['column']->name} as it will be, not as it was, so it cannot be reversed."),
-            'COMMENT' => throw new IrreversibleException("comment() holds the comment of {$name} as it will be, not as it was, so it cannot be reversed."),
+            'MODIFY COLUMN' => isset($operation['from'])
+                ? ['type' => 'MODIFY COLUMN', 'column' => clone $operation['from'], 'from' => clone $operation['column']]
+                : throw new IrreversibleException("modifyColumn() holds {$operation['column']->name} as it will be, not as it was, so it cannot be reversed; give it the Column it was, as from."),
+            'COMMENT' => isset($operation['from'])
+                ? ['type' => 'COMMENT', 'comment' => $operation['from'], 'from' => $operation['comment']]
+                : throw new IrreversibleException("comment() holds the comment of {$name} as it will be, not as it was, so it cannot be reversed; give it the comment it was, as from."),
         };
     }
 

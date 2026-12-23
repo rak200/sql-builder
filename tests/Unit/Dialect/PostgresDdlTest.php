@@ -201,23 +201,59 @@ final class PostgresDdlTest extends TestCase
         ];
     }
 
-    /** @param Closure(): Column $column */
+    /**
+     * @param Closure(): Column  $column
+     * @param Closure(): ?Column $from
+     */
     #[DataProvider('unmodifiableProvider')]
-    public function testModifyColumnRefusesWhatAlterColumnCannotDo(Closure $column): void
+    public function testModifyColumnRefusesWhatAlterColumnCannotDo(Closure $column, Closure $from): void
     {
         $this->expectException(UnsupportedFeatureException::class);
         $this->expectExceptionMessage('PostgreSQL cannot make id an identity or a primary key through ALTER COLUMN.');
 
-        Table::alter('t')->modifyColumn($column())->toSql(new PostgresDialect());
+        Table::alter('t')->modifyColumn($column(), $from())->toSql(new PostgresDialect());
     }
 
-    /** @return array<string, array{Closure(): Column}> */
+    /** @return array<string, array{Closure(): Column, Closure(): ?Column}> */
     public static function unmodifiableProvider(): array
     {
+        $none = static fn (): ?Column => null;
+
         return [
-            'identity' => [static fn (): Column => Column::create('id', DataType::Int)->autoIncrement()],
-            'primary key' => [static fn (): Column => Column::create('id', DataType::Int)->primaryKey()],
+            'identity' => [static fn (): Column => Column::create('id', DataType::Int)->autoIncrement(), $none],
+            'primary key' => [static fn (): Column => Column::create('id', DataType::Int)->primaryKey(), $none],
+            'an identity of a column that was none' => [static fn (): Column => Column::create('id', DataType::Int)->autoIncrement(), static fn (): Column => Column::create('id', DataType::Int)],
+            'a primary key of a column that was one' => [static fn (): Column => Column::create('id', DataType::Int)->primaryKey(), static fn (): Column => Column::create('id', DataType::Int)->primaryKey()],
         ];
+    }
+
+    /** A column that was an identity and is not ends it, which is an operation of its own on PostgreSQL. */
+    public function testModifyColumnRefusesToEndAnIdentity(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('PostgreSQL cannot end the identity of id through ALTER COLUMN.');
+
+        Table::alter('t')->modifyColumn(Column::create('id', DataType::BigInt)->nullable(false), Column::create('id', DataType::Int)->autoIncrement())->toSql(new PostgresDialect());
+    }
+
+    /**
+     * A column that is an identity, and was one by what the change holds of it, stays one: its type
+     * changes, it is NOT NULL as an identity is whatever the column declares, and the default, which
+     * PostgreSQL refuses to set or drop on an identity, is left out, in a statement of its own and
+     * beside a comment too.
+     */
+    public function testAnIdentityThatWasOneStaysOne(): void
+    {
+        $identity = static fn (DataType $type): Column => Column::create('id', $type)->autoIncrement()->nullable(false);
+        $change = 'ALTER TABLE "t" ALTER COLUMN "id" TYPE BIGINT, ALTER COLUMN "id" SET NOT NULL';
+        $declaredNullable = Column::create('id', DataType::BigInt)->autoIncrement();
+
+        $this->assertSame($change, Table::alter('t')->modifyColumn($identity(DataType::BigInt), $identity(DataType::Int))->toSql(new PostgresDialect()));
+        $this->assertSame($change, Table::alter('t')->modifyColumn($declaredNullable, $identity(DataType::Int))->toSql(new PostgresDialect()));
+        $this->assertSame(
+            ['ALTER TABLE "t" RENAME COLUMN "a" TO "b"', $change, 'COMMENT ON COLUMN "t"."id" IS \'Key\''],
+            Table::alter('t')->renameColumn('a', 'b')->modifyColumn($identity(DataType::BigInt)->comment('Key'), $identity(DataType::Int))->toStatements(new PostgresDialect())
+        );
     }
 
     /**

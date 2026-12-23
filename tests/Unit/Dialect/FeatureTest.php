@@ -96,6 +96,7 @@ final class FeatureTest extends TestCase
         $this->assertSame('10.8', new MariaDbDialect()->supportedSince(Feature::DescendingIndex));
         $this->assertSame('11.6', new MariaDbDialect()->supportedSince(Feature::DeleteAlias));
         $this->assertSame('11.8', new MariaDbDialect()->supportedSince(Feature::DeleteUsingOrderByLimit));
+        $this->assertSame('12.1', new MariaDbDialect()->supportedSince(Feature::RedefineForeignKey));
         $this->assertSame('13.0', new MariaDbDialect()->supportedSince(Feature::UpdateReturning));
         $this->assertSame('15', new PostgresDialect()->supportedSince(Feature::Merge));
         $this->assertSame('15', new PostgresDialect()->supportedSince(Feature::NullsDistinct));
@@ -115,6 +116,7 @@ final class FeatureTest extends TestCase
         $grouped = static fn (Grouping $grouping): Select => $query()->groupBy($grouping);
         $column = static fn (string $name): Column => Column::create($name, DataType::Int);
         $index = static fn (): Index => Index::create('i')->table('t');
+        $key = static fn (): ForeignKey => ForeignKey::create('t_fk')->columns(['a'])->references('s', ['a']);
 
         return match ($feature) {
             Feature::OnDuplicateKeyUpdate => [static fn (Dialect $d): string => $insert()->onDuplicateKeyUpdate('a', 2)->toSql($d)],
@@ -208,6 +210,10 @@ final class FeatureTest extends TestCase
                 static fn (Dialect $d): string => Table::alter('t')->modifyColumn($column('b')->generatedAs(Expr::add(Expr::ref('a'), 1), stored: true))->toSql($d),
             ],
             Feature::RenameWithOtherChanges => [static fn (Dialect $d): string => Table::alter('t')->renameColumn('a', 'b')->addColumn($column('c'))->toSql($d)],
+            Feature::RedefineForeignKey => [
+                static fn (Dialect $d): string => Table::alter('t')->dropConstraint($key())->constraint($key()->onDelete(ForeignKeyAction::CASCADE))->toSql($d),
+                static fn (Dialect $d): string => Table::alter('t')->dropConstraint('t_fk')->constraint($key())->toSql($d),
+            ],
             Feature::Comments => [
                 static fn (Dialect $d): string => implode('; ', Table::create('t')->column($column('a'))->comment('x')->toStatements($d)),
                 static fn (Dialect $d): string => implode('; ', Table::create('t')->column($column('a')->comment('x'))->toStatements($d)),

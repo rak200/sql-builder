@@ -82,6 +82,8 @@ Index::create('ix_orders_user')->table('orders')->columns(['user_id'])->concurre
 | `dropConstraint()`, given the constraint | `constraint()` of it |
 | `renameColumn('a', 'b')` | `renameColumn('b', 'a')` |
 | `renameTo()` | `renameTo()` the name the table had |
+| `modifyColumn($column, from: $was)` | `modifyColumn($was, from: $column)` |
+| `comment($comment, from: $was)` | `comment($was, from: $comment)` |
 
 ```php
 $alter = Table::alter('users')
@@ -96,6 +98,19 @@ $alter->reverse();
 $alter->reverse()->toStatements(new PostgresDialect());
 // ['ALTER TABLE "accounts" RENAME TO "users"', 'ALTER TABLE "users" ADD COLUMN "legacy" INT NULL', 'DROP INDEX "ix_plan"',
 //   'ALTER TABLE "users" DROP COLUMN "plan"']
+```
+
+**A change is undone only where it holds what it changes.** `modifyColumn()` and `comment()`
+take what they change as it will be, which is all running them needs. Given `from`, the column under
+the same name or the comment as they were, they also hold what changing them back needs.
+[`Schema::diff()`](schema-diff.md) gives every change it makes its `from`:
+
+```php
+Table::alter('users')
+    ->modifyColumn(Column::create('email', DataType::VarChar)->length(320), from: Column::create('email', DataType::VarChar)->length(255))
+    ->comment('Accounts that sign in', from: '')
+    ->reverse();
+// ALTER TABLE `users` COMMENT '', MODIFY COLUMN `email` VARCHAR(255) NULL
 ```
 
 **A drop is undone only where it holds what it drops.** `dropColumn()`, `dropIndex()` and
@@ -132,15 +147,16 @@ it takes**:
 - a `DROP` of a table, an index, a view, a sequence or a schema, which holds no definition of what
   it drops, and `TRUNCATE TABLE`, which holds none of the rows it removes;
 - `CREATE OR REPLACE VIEW`, which may replace a view it holds no definition of;
-- `ALTER SEQUENCE`, and `modifyColumn()` and `comment()` in an `ALTER TABLE`, which hold what they
-  change as it will be, not as it was;
+- `ALTER SEQUENCE`, which holds what it changes as it will be, not as it was, and so do
+  `modifyColumn()` and `comment()` in an `ALTER TABLE`, unless given what they change as `from`;
 - a drop given a name rather than a definition, and an index given to `dropIndex()` from
   `Index::drop()`;
 - a constraint added with no name, or as an expression, which no `DROP CONSTRAINT` can name.
 
 ```php
 Table::alter('users')->modifyColumn(Column::create('email', DataType::VarChar)->length(320))->reverse();
-// IrreversibleException: modifyColumn() holds email as it will be, not as it was, so it cannot be reversed.
+// IrreversibleException: modifyColumn() holds email as it will be, not as it was, so it cannot be reversed;
+//   give it the Column it was, as from.
 ```
 
 The refusal depends on the statement alone, never on a dialect, so `reverse()` throws before
@@ -179,7 +195,9 @@ final class CreateOrders extends Migration
 // ['DROP INDEX "ix_orders_user"', 'DROP TABLE "orders"']
 ```
 
-A migration whose `up()` holds a statement that cannot be reversed overrides `down()`:
+A migration whose `up()` returns a [`Schema::diff()`](schema-diff.md#in-a-migration) derives its
+`down()` the same way, as a diff holds what undoing each of its operations takes. A migration whose
+`up()` holds a statement that cannot be reversed overrides `down()`:
 
 ```php
 final class DropSessions extends Migration

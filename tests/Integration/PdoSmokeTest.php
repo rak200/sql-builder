@@ -27,6 +27,7 @@ use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Migration;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
+use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\Dialect;
@@ -944,6 +945,58 @@ final class PdoSmokeTest extends TestCase
             $this->pdo->exec($sql);
         }
         $this->assertSame([['accounts', 'orders', 'users'], ['id INTEGER', 'mail TEXT', 'note TEXT', 'legacy INT'], ['ix_legacy accounts (legacy)']], $schema('accounts'));
+    }
+
+    /**
+     * A diff runs on SQLite where it adds, drops and renames, each operation in a statement of its
+     * own: an index dropped and the column it held, one changed, a column renamed beside the index
+     * that follows it, the table renamed, and a column added with its index. Its reverse leaves the
+     * table as it was, and keeps the row, but for the column dropped, which comes back empty and last.
+     */
+    public function testADiffRunsOnSqliteAndItsReverseUndoesIt(): void
+    {
+        $id = static fn (): Column => Column::create('id', DataType::Int)->nullable(false)->primaryKey();
+        $text = static fn (string $name): Column => Column::create($name, DataType::VarChar)->length(20);
+        $before = Table::create('books')
+            ->columns($id(), $text('title'), Column::create('legacy', DataType::Int), $text('isbn'))
+            ->index(Index::create('ix_title')->columns(['title']))
+            ->index(Index::create('ix_legacy')->columns(['legacy']))
+            ->index(Index::create('ix_isbn')->columns(['isbn']))
+        ;
+        $after = Table::create('volumes')
+            ->columns($id(), $text('name'), $text('isbn'), Column::create('pages', DataType::Int))
+            ->index(Index::create('ix_title')->columns(['name']))
+            ->index(Index::create('ix_isbn')->columns(['isbn'])->unique())
+            ->index(Index::create('ix_pages')->columns(['pages']))
+        ;
+        $schema = fn (string $table): array => [
+            $this->column("SELECT `name` || ' ' || `type` FROM pragma_table_info('{$table}')"),
+            $this->column("SELECT i.`name` || ' ' || i.`tbl_name` || ' ' || l.`unique` || ' (' || k.`name` || ')' FROM `sqlite_master` AS i, pragma_index_list(i.`tbl_name`) AS l, pragma_index_info(i.`name`) AS k WHERE i.`type` = 'index' AND i.`sql` IS NOT NULL AND l.`name` = i.`name` ORDER BY i.`name`"),
+        ];
+        $diff = Schema::diff($before, $after, ['title' => 'name']);
+
+        foreach ($before->toStatements($this->dialect) as $sql) {
+            $this->pdo->exec($sql);
+        }
+        $this->pdo->exec("INSERT INTO `books` VALUES (1, 'Dune', 7, '978')");
+
+        foreach ($diff->toStatements($this->dialect) as $sql) {
+            $this->pdo->exec($sql);
+        }
+        $this->assertSame(
+            [['id INT', 'name VARCHAR(20)', 'isbn VARCHAR(20)', 'pages INT'], ['ix_isbn volumes 1 (isbn)', 'ix_pages volumes 0 (pages)', 'ix_title volumes 0 (name)']],
+            $schema('volumes')
+        );
+        $this->assertSame([[1, 'Dune', '978', null]], $this->query('SELECT `id`, `name`, `isbn`, `pages` FROM `volumes`')->fetchAll(PDO::FETCH_NUM));
+
+        foreach ($diff->reverse()->toStatements($this->dialect) as $sql) {
+            $this->pdo->exec($sql);
+        }
+        $this->assertSame(
+            [['id INT', 'title VARCHAR(20)', 'isbn VARCHAR(20)', 'legacy INT'], ['ix_isbn books 0 (isbn)', 'ix_legacy books 0 (legacy)', 'ix_title books 0 (title)']],
+            $schema('books')
+        );
+        $this->assertSame([[1, 'Dune', '978', null]], $this->query('SELECT `id`, `title`, `isbn`, `legacy` FROM `books`')->fetchAll(PDO::FETCH_NUM));
     }
 
     public function testADefaultThatIsAnExpressionExecutes(): void

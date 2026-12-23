@@ -16,6 +16,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\CastType;
 use Rak200\SqlBuilder\Common\Enum\DatePart;
+use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Operator\Math;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
@@ -23,6 +24,7 @@ use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Common\Window;
+use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
@@ -30,6 +32,7 @@ use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Migration;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
+use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\UniqueKey;
@@ -1153,11 +1156,14 @@ final class EngineTest extends TestCase
      * statement the server takes where the dialect refuses it (#86).
      *
      * A statement that needs more than the fixture carries what to run first, which every version of
-     * its engine takes (#90).
+     * its engine takes (#90), and what to run after, whether the case passes or fails, which drops
+     * the tables it made (#94).
      *
      * @param 'mariadb'|'postgres'     $engine
      * @param Closure(Dialect): string $statement
      * @param null|Closure(PDO): bool  $built
+     * @param list<string>             $setup
+     * @param list<string>             $teardown
      */
     #[DataProvider('versionGates')]
     public function testAFeatureFromAVersionRunsExactlyWhereTheDialectSupportsIt(
@@ -1166,53 +1172,60 @@ final class EngineTest extends TestCase
         Feature $feature,
         Closure $statement,
         ?Closure $built,
-        ?string $setup,
+        array $setup,
+        array $teardown,
     ): void {
         $this->open($engine, $emulate);
 
-        if ($setup !== null) {
-            $this->pdo->exec($setup);
-        }
-
-        if ($this->dialect->supports($feature)) {
-            $this->execute($statement($this->dialect));
-
-            if ($built !== null) {
-                $this->assertTrue($built($this->pdo), "The server took {$feature->name} and built something else.");
+        try {
+            foreach ($setup as $sql) {
+                $this->pdo->exec($sql);
             }
 
-            return;
-        }
+            if ($this->dialect->supports($feature)) {
+                $this->execute($statement($this->dialect));
 
-        $refused = false;
+                if ($built !== null) {
+                    $this->assertTrue($built($this->pdo), "The server took {$feature->name} and built something else.");
+                }
 
-        try {
-            $statement($this->dialect);
-        } catch (UnsupportedFeatureException) {
-            $refused = true;
-        }
+                return;
+            }
 
-        $this->assertTrue($refused, "{$feature->name} rendered on a dialect that does not support it.");
-        $ungated = $statement($engine === 'mariadb' ? new MariaDbDialect('999') : new PostgresDialect('999'));
+            $refused = false;
 
-        if ($built !== null) {
+            try {
+                $statement($this->dialect);
+            } catch (UnsupportedFeatureException) {
+                $refused = true;
+            }
+
+            $this->assertTrue($refused, "{$feature->name} rendered on a dialect that does not support it.");
+            $ungated = $statement($engine === 'mariadb' ? new MariaDbDialect('999') : new PostgresDialect('999'));
+
+            if ($built !== null) {
+                $this->execute($ungated);
+                $this->assertFalse($built($this->pdo), "The dialect refused {$feature->name}, which the server builds.");
+
+                return;
+            }
+
+            $this->expectException(PDOException::class);
             $this->execute($ungated);
-            $this->assertFalse($built($this->pdo), "The dialect refused {$feature->name}, which the server builds.");
-
-            return;
+        } finally {
+            foreach ($teardown as $sql) {
+                $this->pdo->exec($sql);
+            }
         }
-
-        $this->expectException(PDOException::class);
-        $this->execute($ungated);
     }
 
     /**
      * Each feature a version of its engine brought, with a statement that uses it on the seeded table,
      * and, where older servers take that statement and build something else, a check of what was built,
      * in both prepare modes. A statement that needs more than the seeded table carries what to run
-     * first.
+     * first, and what to run after.
      *
-     * @return iterable<string, array{'mariadb'|'postgres', bool, Feature, Closure(Dialect): string, null|Closure(PDO): bool, null|string}>
+     * @return iterable<string, array{'mariadb'|'postgres', bool, Feature, Closure(Dialect): string, null|Closure(PDO): bool, list<string>, list<string>}>
      */
     public static function versionGates(): iterable
     {
@@ -1252,7 +1265,8 @@ final class EngineTest extends TestCase
                 ->modifyColumn(Column::create('email_key', DataType::VarChar)->length(40)->generatedAs(Expr::func('UPPER', 'email'), stored: true))
                 ->toSql($d),
             null,
-            'ALTER TABLE users ADD COLUMN email_key VARCHAR(32) GENERATED ALWAYS AS (LOWER(email)) STORED',
+            ['ALTER TABLE users ADD COLUMN email_key VARCHAR(32) GENERATED ALWAYS AS (LOWER(email)) STORED'],
+            [],
         ];
         // MariaDB takes DESC on a key before 10.8 and builds the key ascending, which SHOW INDEX reads as A.
         $descending = [
@@ -1266,12 +1280,24 @@ final class EngineTest extends TestCase
             },
         ];
 
-        foreach ([...array_map(static fn (array $gate): array => [...$gate, null, null], $gates), [...$descending, null], $expression] as [$engine, $feature, $statement, $built, $setup]) {
+        // MariaDB takes no foreign key on a temporary table, so the case makes two tables and drops them.
+        $tables = ['DROP TABLE IF EXISTS sqlb_g_kid', 'DROP TABLE IF EXISTS sqlb_g_parent'];
+        $key = static fn (): ForeignKey => ForeignKey::create('sqlb_g_fk')->columns(['parent_id'])->references('sqlb_g_parent', ['id']);
+        $redefined = [
+            'mariadb',
+            Feature::RedefineForeignKey,
+            static fn (Dialect $d): string => Table::alter('sqlb_g_kid')->dropConstraint($key())->constraint($key()->onDelete(ForeignKeyAction::CASCADE))->toSql($d),
+            null,
+            [...$tables, 'CREATE TABLE sqlb_g_parent (id INT PRIMARY KEY)', 'CREATE TABLE sqlb_g_kid (parent_id INT, CONSTRAINT sqlb_g_fk FOREIGN KEY (parent_id) REFERENCES sqlb_g_parent (id))'],
+            $tables,
+        ];
+
+        foreach ([...array_map(static fn (array $gate): array => [...$gate, null, [], []], $gates), [...$descending, [], []], $expression, $redefined] as [$engine, $feature, $statement, $built, $setup, $teardown]) {
             $name = $engine === 'mariadb' ? 'MariaDB' : 'PostgreSQL';
 
-            yield "{$feature->name} on {$name}, native prepares" => [$engine, false, $feature, $statement, $built, $setup];
+            yield "{$feature->name} on {$name}, native prepares" => [$engine, false, $feature, $statement, $built, $setup, $teardown];
 
-            yield "{$feature->name} on {$name}, emulated prepares" => [$engine, true, $feature, $statement, $built, $setup];
+            yield "{$feature->name} on {$name}, emulated prepares" => [$engine, true, $feature, $statement, $built, $setup, $teardown];
         }
     }
 
@@ -1969,6 +1995,96 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A diff run on the table as it was leaves the table its second definition creates, and its
+     * reverse the one its first creates, on both engines, and keeps the row it holds but for what it
+     * drops: an identity widened, a column changed with its comment taken, a column renamed beside
+     * an index that follows it, one renamed and changed, one added and one dropped with its index, an
+     * index changed, a foreign key and a CHECK changed by their names, and the table renamed and its
+     * comment changed. A diff keeps no column's place, so the definitions compare sorted. MariaDB
+     * 10.4 has no RENAME COLUMN, so there the definitions rename no column. MariaDB takes no foreign
+     * key between temporary tables, so the case creates its tables and drops them; PostgreSQL runs
+     * DDL inside a transaction, and the case rolls it back.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testADiffLeavesTheTableItsSecondDefinitionCreatesAndItsReverseTheFirst(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $renames = $engine === 'postgres' || $this->dialect->versionAtLeast('10.5') ? ['name' => 'title', 'note' => 'remark'] : [];
+        $named = static fn (string $column): string => $renames[$column] ?? $column;
+        $key = static fn (): ForeignKey => ForeignKey::create('sqlb_d_fk')->columns(['parent_id'])->references('sqlb_d_parent', ['id']);
+        $before = Table::create('sqlb_d_t')
+            ->columns(
+                Column::create('id', DataType::Int)->nullable(false)->autoIncrement(),
+                Column::create('parent_id', DataType::Int),
+                Column::create('amount', DataType::Int)->comment('Cents'),
+                Column::create('name', DataType::VarChar)->length(20),
+                Column::create('note', DataType::VarChar)->length(20),
+                Column::create('legacy', DataType::Int),
+            )
+            ->constraint(PrimaryKey::create('sqlb_d_pk')->columns(['id']))
+            ->constraint($key())
+            ->constraint(Check::create('sqlb_d_ck')->condition('amount >= 0'))
+            ->index(Index::create('sqlb_d_name')->columns(['name']))
+            ->index(Index::create('sqlb_d_amount')->columns(['amount']))
+            ->index(Index::create('sqlb_d_legacy')->columns(['legacy']))
+            ->comment('Before')
+        ;
+        $after = Table::create('sqlb_d_u')
+            ->columns(
+                Column::create('id', DataType::BigInt)->nullable(false)->autoIncrement(),
+                Column::create('parent_id', DataType::Int),
+                Column::create('amount', DataType::BigInt)->nullable(false)->default(0),
+                Column::create($named('name'), DataType::VarChar)->length(20),
+                Column::create($named('note'), DataType::VarChar)->length(50)->comment('Remark'),
+                Column::create('status', DataType::VarChar)->length(10)->nullable(false)->default('new'),
+            )
+            ->constraint(PrimaryKey::create('sqlb_d_pk')->columns(['id']))
+            ->constraint($key()->onDelete(ForeignKeyAction::CASCADE))
+            ->constraint(Check::create('sqlb_d_ck')->condition('amount >= 0 AND amount < 1000000'))
+            ->index(Index::create('sqlb_d_name')->columns([$named('name')]))
+            ->index(Index::create('sqlb_d_amount')->columns(['amount', 'id']))
+            ->index(Index::create('sqlb_d_status')->columns(['status']))
+            ->comment('After')
+        ;
+        $diff = Schema::diff($before, $after, $renames);
+        $run = function (Table $table): void {
+            foreach ($table->toStatements($this->dialect) as $sql) {
+                $this->execute($sql);
+            }
+        };
+        $drop = function (): void {
+            foreach (['sqlb_d_t', 'sqlb_d_u', 'sqlb_d_parent'] as $table) {
+                $this->execute("DROP TABLE IF EXISTS {$table}");
+            }
+        };
+        $engine === 'postgres' ? $this->pdo->beginTransaction() : $drop();
+
+        try {
+            $this->execute('CREATE TABLE sqlb_d_parent (id INT NOT NULL PRIMARY KEY)');
+            $run($before);
+            $was = $this->definition($engine, 'sqlb_d_t');
+            $this->execute('DROP TABLE sqlb_d_t');
+            $run($after);
+            $will = $this->definition($engine, 'sqlb_d_u');
+            $this->execute('DROP TABLE sqlb_d_u');
+
+            $run($before);
+            $this->execute("INSERT INTO sqlb_d_t (amount, name, note, legacy) VALUES (5, 'ana', 'first', 7)");
+            $run($diff);
+            $this->assertSame($will, $this->definition($engine, 'sqlb_d_u'));
+            $this->assertSame([['5', 'ana', 'first', 'new']], $this->table('SELECT amount, ' . $named('name') . ', ' . $named('note') . ', status FROM sqlb_d_u'));
+
+            $run($diff->reverse());
+            $this->assertSame($was, $this->definition($engine, 'sqlb_d_t'));
+            $this->assertSame([['5', 'ana', 'first', null]], $this->table('SELECT amount, name, note, legacy FROM sqlb_d_t'));
+        } finally {
+            $engine === 'postgres' ? $this->pdo->rollBack() : $drop();
+        }
+    }
+
+    /**
      * Connect to an engine in one prepare mode, or skip without its DSN, and seed the table the cases read.
      *
      * @param 'mariadb'|'postgres' $engine
@@ -2269,6 +2385,39 @@ final class EngineTest extends TestCase
         ksort($schema);
 
         return $schema;
+    }
+
+    /**
+     * A table's definition as its engine gives it back, a line each, sorted, so that two tables that
+     * differ only in the order of their columns read alike: MariaDB's SHOW CREATE TABLE without the
+     * table's name or its counter, and PostgreSQL's columns, comment, indexes on no table, and
+     * constraints but NOT NULL, which 18 names after the table that made it.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     *
+     * @return list<string>
+     */
+    private function definition(string $engine, string $table): array
+    {
+        if ($engine === 'mariadb') {
+            $create = (string) $this->table("SHOW CREATE TABLE {$table}")[0][1];
+            $lines = array_map(static fn (string $line): string => (string) preg_replace('/ AUTO_INCREMENT=\d+/', '', rtrim(trim($line), ',')), array_slice(explode("\n", $create), 1));
+        } else {
+            $lines = [];
+            foreach ([
+                "SELECT 'column ' || column_name || ' ' || data_type || coalesce('(' || character_maximum_length || ')', '') || ' ' || is_nullable || ' ' || coalesce(column_default, '-') || ' ' || is_identity || ' ' || coalesce(col_description('{$table}'::regclass, ordinal_position::int), '-') FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = '{$table}'",
+                "SELECT 'comment ' || coalesce(obj_description('{$table}'::regclass, 'pg_class'), '-')",
+                "SELECT 'constraint ' || conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = '{$table}'::regclass AND contype <> 'n'",
+                "SELECT 'index ' || indexname || ' ' || regexp_replace(indexdef, ' ON \\S+ ', ' ON ') FROM pg_indexes WHERE schemaname = current_schema() AND tablename = '{$table}'",
+            ] as $query) {
+                foreach ($this->table($query) as $row) {
+                    $lines[] = (string) $row[0];
+                }
+            }
+        }
+        sort($lines);
+
+        return $lines;
     }
 
     /** Skip a case that returns what it inserts, on a server too old to. */
