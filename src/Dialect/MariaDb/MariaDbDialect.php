@@ -83,8 +83,9 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   the database. Any `schema.table` reference is flattened to
  *   `schema_table` via {@see resolveTableName()} / {@see resolveColumnReference()},
  *   so multi-tenant code that addresses tables with a schema prefix keeps
- *   working without touching the database. The `Schema` DDL builder refuses
- *   to emit CREATE/DROP/ALTER SCHEMA (see {@see SchemaRenderer}).
+ *   working without touching the database. A table renamed by a name without a
+ *   schema keeps its prefix (see {@see TableRenderer}). The `Schema` DDL
+ *   builder refuses to emit CREATE/DROP/ALTER SCHEMA (see {@see SchemaRenderer}).
  * - **Null-safe comparison**: rewrites `BinaryOperator::NullSafeEq` /
  *   `NullSafeNe` from the SQL-standard `IS [NOT] DISTINCT FROM` form to
  *   MariaDB's native `<=>` / `NOT (a <=> b)` (see {@see BinaryExpressionRenderer}).

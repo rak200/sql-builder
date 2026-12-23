@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
@@ -19,6 +20,7 @@ use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SchemaRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Delete;
@@ -36,6 +38,7 @@ use Rak200\SqlBuilder\Dml\Update;
  */
 #[CoversClass(MariaDbDialect::class)]
 #[CoversClass(SchemaRenderer::class)]
+#[CoversClass(TableRenderer::class)]
 final class SchemaDialectTest extends TestCase
 {
     // -------------------------------------------------------------------
@@ -189,6 +192,33 @@ final class SchemaDialectTest extends TestCase
             'ALTER TABLE `reporting_events` RENAME TO `reporting_activities`',
             $sql
         );
+    }
+
+    /**
+     * A new name without a schema keeps the table under the prefix of its own, as PostgreSQL keeps it
+     * in its schema (#162), and the reverse finds it there. One with a schema flattens to that schema's
+     * prefix. A table named by its flattened name is in no schema, so its new name is all it gets.
+     *
+     * @param array{string, string} $sql the rename, and its reverse
+     */
+    #[DataProvider('renameProvider')]
+    public function testMariaDbKeepsARenamedTableInItsSchema(string $table, string $new, array $sql): void
+    {
+        $rename = Table::alter($table)->renameTo($new);
+
+        $this->assertSame($sql, [$rename->toSql(new MariaDbDialect()), $rename->reverse()->toSql(new MariaDbDialect())]);
+    }
+
+    /** @return array<string, array{string, string, array{string, string}}> */
+    public static function renameProvider(): array
+    {
+        return [
+            'a new name without a schema' => ['rep.t', 'u', ['ALTER TABLE `rep_t` RENAME TO `rep_u`', 'ALTER TABLE `rep_u` RENAME TO `rep_t`']],
+            'a new name in the same schema' => ['rep.t', 'rep.u', ['ALTER TABLE `rep_t` RENAME TO `rep_u`', 'ALTER TABLE `rep_u` RENAME TO `rep_t`']],
+            'a new name in another schema' => ['rep.t', 'arch.u', ['ALTER TABLE `rep_t` RENAME TO `arch_u`', 'ALTER TABLE `arch_u` RENAME TO `rep_t`']],
+            'a table in no schema' => ['t', 'u', ['ALTER TABLE `t` RENAME TO `u`', 'ALTER TABLE `u` RENAME TO `t`']],
+            'a table by its flattened name' => ['rep_t', 'u', ['ALTER TABLE `rep_t` RENAME TO `u`', 'ALTER TABLE `u` RENAME TO `rep_t`']],
+        ];
     }
 
     public function testMariaDbFlattensInsertTarget(): void

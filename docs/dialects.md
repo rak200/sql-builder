@@ -6,6 +6,7 @@
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Ddl\Index;
+use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Feature;
@@ -415,7 +416,12 @@ Select::create()->from('reporting.events')->toSql(new MariaDbDialect());
 
 Expr::ref('reporting.events.id')->toSql(new MariaDbDialect());
 // `reporting_events`.`id`
+
+Table::alter('reporting.events')->renameTo('activities')->toSql(new MariaDbDialect());
+// ALTER TABLE `reporting_events` RENAME TO `reporting_activities`
 ```
+
+**A table renamed by a name without a schema stays in its own**, as PostgreSQL keeps it, so the rest of the builder finds it as `reporting.activities`. A new name with a schema moves the table under that one's prefix. To take a table out of every schema, alter it by its flattened name, `reporting_events`, which has none to keep.
 
 Schema-level DDL (`CREATE SCHEMA reporting`) is rejected with `UnsupportedFeatureException` — the simulation is a naming convention for tables, not a physical schema.
 

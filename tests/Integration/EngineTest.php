@@ -2172,6 +2172,54 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A table in a schema stays in it when renamed by a name without one, alone or by a diff that changes
+     * it too, on both engines: a query finds it there by its new name, and the reverse gives it back
+     * under the old one. MariaDB's dialect keeps the schema as a prefix of the table's name. MariaDB 10.4
+     * has no RENAME COLUMN, so there the diff renames none. PostgreSQL runs the case inside a
+     * transaction, which it rolls back.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testATableInASchemaStaysInItWhenRenamed(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $renames = $engine === 'postgres' || $this->dialect->versionAtLeast('10.5') ? ['a' => 'b'] : [];
+        $new = $renames['a'] ?? 'a';
+        $before = Table::create('sqlb_s.sqlb_old')->column(Column::create('a', DataType::Int));
+        $rename = Table::alter('sqlb_s.sqlb_old')->renameTo('sqlb_new');
+        $diff = Schema::diff($before, Table::create('sqlb_s.sqlb_new')->column(Column::create($new, DataType::BigInt)), $renames);
+        $run = function (Table $table): void {
+            foreach ($table->toStatements($this->dialect) as $sql) {
+                $this->execute($sql);
+            }
+        };
+        $held = fn (string $column, string $table): array => $this->table(Select::create()->select($column)->from($table)->toSql($this->dialect));
+        $drop = fn () => $this->execute('DROP TABLE IF EXISTS sqlb_s_sqlb_old, sqlb_s_sqlb_new, sqlb_new');
+        $engine === 'postgres' ? $this->pdo->beginTransaction() : $drop();
+
+        try {
+            if ($engine === 'postgres') {
+                $this->execute('CREATE SCHEMA sqlb_s');
+            }
+            $run($before);
+            $this->execute(Insert::create()->into('sqlb_s.sqlb_old')->columns('a')->values(7)->toSql($this->dialect));
+
+            $this->execute($rename->toSql($this->dialect));
+            $this->assertSame([['7']], $held('a', 'sqlb_s.sqlb_new'));
+            $this->execute($rename->reverse()->toSql($this->dialect));
+            $this->assertSame([['7']], $held('a', 'sqlb_s.sqlb_old'));
+
+            $run($diff);
+            $this->assertSame([['7']], $held($new, 'sqlb_s.sqlb_new'));
+            $run($diff->reverse());
+            $this->assertSame([['7']], $held('a', 'sqlb_s.sqlb_old'));
+        } finally {
+            $engine === 'postgres' ? $this->pdo->rollBack() : $drop();
+        }
+    }
+
+    /**
      * Connect to an engine in one prepare mode, or skip without its DSN, and seed the table the cases read.
      *
      * @param 'mariadb'|'postgres' $engine

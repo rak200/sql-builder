@@ -68,8 +68,9 @@ class TableRenderer extends BaseTableRenderer
     }
 
     /**
-     * Render one ALTER TABLE operation, a primary key's drop as `DROP PRIMARY KEY` and a foreign key's
-     * as `DROP FOREIGN KEY`.
+     * Render one ALTER TABLE operation, a primary key's drop as `DROP PRIMARY KEY`, a foreign key's as
+     * `DROP FOREIGN KEY`, and a rename of the table by its whole new name: one given without a schema
+     * takes the prefix of the schema the table is in, which MariaDB would leave out.
      *
      * @param AlterOperation $operation
      */
@@ -80,6 +81,7 @@ class TableRenderer extends BaseTableRenderer
         return match (true) {
             $constraint instanceof PrimaryKey => 'DROP PRIMARY KEY',
             $constraint instanceof ForeignKey => 'DROP FOREIGN KEY ' . $this->dialect->quoteIdentifier($constraint->name),
+            $operation['type'] === 'RENAME TO' => parent::renderAlterOperation($table, ['type' => 'RENAME TO', 'name' => $this->renamed($table->name, $operation['name'])]),
             default => parent::renderAlterOperation($table, $operation),
         };
     }
@@ -104,7 +106,8 @@ class TableRenderer extends BaseTableRenderer
      *
      * The others then run on the table by the name it had, as they do in one ALTER TABLE that renames
      * it. A foreign key that references the table by the name a rename gave it is given the name it
-     * had, and follows the rename. Of two renames the last is enough, as nothing runs between them.
+     * had, and follows the rename. Two renames are one, to the name the table has after both, as nothing
+     * runs between them.
      *
      * @return list<AlterOperation>
      */
@@ -114,8 +117,8 @@ class TableRenderer extends BaseTableRenderer
         [$others, $rename] = [[], []];
         foreach ($table->alterOperations as $operation) {
             if ($operation['type'] === 'RENAME TO') {
-                $rename = [$operation];
                 $name = $this->renamed($name, $operation['name']);
+                $rename = [['type' => 'RENAME TO', 'name' => $name]];
             } elseif ($operation['type'] === 'ADD CONSTRAINT' && $operation['constraint'] instanceof ForeignKey && $operation['constraint']->referenceTable === $name) {
                 $key = $operation['constraint'];
                 $others[] = ['type' => 'ADD CONSTRAINT', 'constraint' => (clone $key)->references($table->name, $key->referenceColumns)];

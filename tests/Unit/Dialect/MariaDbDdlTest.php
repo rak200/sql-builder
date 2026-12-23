@@ -371,6 +371,19 @@ final class MariaDbDdlTest extends TestCase
                     'ALTER TABLE `rep_t` RENAME TO `rep_u`',
                 ],
             ],
+            'a table in a schema, renamed by a name without one, and a foreign key on itself' => [
+                static fn (): Table => Table::alter('rep.t')->renameTo('u')->addColumn(Column::create('b', DataType::Int))->constraint($key()->references('rep.u', ['id'])),
+                new MariaDbDialect(),
+                [
+                    'ALTER TABLE `rep_t` ADD COLUMN `b` INT NULL, ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `rep_t` (`id`)',
+                    'ALTER TABLE `rep_t` RENAME TO `rep_u`',
+                ],
+            ],
+            'a table renamed into another schema and then within it' => [
+                static fn (): Table => Table::alter('rep.t')->renameTo('arch.u')->dropColumn('a')->renameTo('v'),
+                new MariaDbDialect(),
+                ['ALTER TABLE `rep_t` DROP COLUMN `a`', 'ALTER TABLE `rep_t` RENAME TO `arch_v`'],
+            ],
             'a foreign key on the table itself, dropped after its rename' => [
                 static fn (): Table => Table::alter('t')->renameTo('u')->dropConstraint($key()->references('u', ['id'])),
                 new MariaDbDialect(),
