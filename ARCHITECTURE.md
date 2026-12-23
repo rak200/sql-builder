@@ -149,12 +149,13 @@ renders: a drop by name, a `DROP TABLE`, or `modifyColumn()` given no `from`, wh
 as it will be and not as it was. Reading the old definition from the catalog would make `reverse()`
 a query, and the library runs none.
 
-**A `Migration` derives `down()` and runs nothing.** `down()` reverses `up()` the last first, so that
-what depends on what came before it goes first, and a migration with a statement that cannot be
-reversed writes `down()` by hand. Running the statements and recording which ran are left to the
-application, as the engines differ in what a runner would have to promise: PostgreSQL and SQLite roll
-DDL back in a transaction, and MariaDB commits each statement, so a migration that fails there stops
-partway.
+**There is no type for a migration.** A list of statements is undone by each one's reverse, the last
+first, which is one line for whoever holds the list. The rest of a migration is about running it: its
+name, its order, its transaction and the record of its having run, and the library runs nothing. A
+base class would also settle what a migration holds, a list of `Reversible`, where a runner needs
+more: the dialect, to choose a step by `supports()`, the rows a step writes, and SQL written for one
+engine. What a runner can promise differs by engine as well: PostgreSQL and SQLite roll DDL back in a
+transaction, and MariaDB commits each statement, so a migration that fails there stops partway.
 
 **A reverse undoes the statement, not what the engine did beside it.** MariaDB gives a foreign key an
 index and keeps it once the key is dropped, every engine adds a column back at the end of its table,
@@ -183,7 +184,7 @@ keep a column's data under the wrong name, or drop data it was meant to keep. So
 unless `renamedColumns` says the column was renamed.
 
 **A diff holds what undoing it takes.** Each change it makes carries the definition as it was, as
-`from`, so `reverse()` gives the diff back, and a migration that returns a diff writes no `down()`.
+`from`, so `reverse()` gives the diff back.
 
 **Where an engine refuses two of a diff's operations in one statement, the dialect splits them.**
 MariaDB refuses a change to a column beside its rename, and before 12.1 a foreign key added again
