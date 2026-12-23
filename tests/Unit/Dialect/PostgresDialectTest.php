@@ -164,7 +164,7 @@ final class PostgresDialectTest extends TestCase
         ;
 
         $this->expectException(UnsupportedFeatureException::class);
-        $this->expectExceptionMessage('PostgreSQL has no index inside CREATE or ALTER TABLE; create idx_user with Index::create() instead.');
+        $this->expectExceptionMessage('PostgreSQL has no index inside CREATE or ALTER TABLE; toStatements() gives idx_user a CREATE INDEX of its own.');
 
         $table->toSql(new PostgresDialect());
     }

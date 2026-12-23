@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\MariaDb;
 
+use InvalidArgumentException;
+use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\BinaryExpressionRenderer;
@@ -87,6 +90,8 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   MariaDB's native `<=>` / `NOT (a <=> b)` (see {@see BinaryExpressionRenderer}).
  * - **DROP INDEX** requires the parent table (`DROP INDEX name ON table`)
  *   and does not accept `CASCADE`.
+ * - **Column types**: `Jsonb` is `JSON` and `TimestampTz` is `TIMESTAMP` (see
+ *   {@see columnType()}), and `Uuid` is `BINARY(16)` (see {@see ColumnRenderer}).
  * - **Sequences** write `NOCACHE` and `NOCYCLE`, and DROP SEQUENCE accepts
  *   neither `CASCADE` nor `RESTRICT` (see {@see SequenceRenderer}).
  * - **TRUNCATE TABLE** rejects PostgreSQL-only `RESTART IDENTITY` /
@@ -171,6 +176,27 @@ class MariaDbDialect extends DefaultDialect
         $column = array_pop($parts);
 
         return implode('_', $parts) . '.' . $column;
+    }
+
+    /**
+     * The type a column renders with: the `DataType` case's SQL name, but for two that MariaDB has
+     * no name for.
+     *
+     * `Jsonb` is `JSON`, which MariaDB stores as text it checks with `JSON_VALID()`. `TimestampTz` is
+     * `TIMESTAMP`, the type MariaDB keeps a point in time in, in UTC, and reads in the session's time
+     * zone.
+     *
+     * @throws InvalidArgumentException where {@see columnSize()} refuses the size
+     */
+    public function columnType(Column $column): string
+    {
+        $name = match ($column->type) {
+            DataType::Jsonb => 'JSON',
+            DataType::TimestampTz => 'TIMESTAMP',
+            default => null,
+        };
+
+        return $name === null ? parent::columnType($column) : $name . $this->columnSize($column);
     }
 
     /** The largest unsigned BIGINT, which MariaDB reads as no limit; it rejects `-1`. */

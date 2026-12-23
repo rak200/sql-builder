@@ -253,6 +253,36 @@ final class MariaDbDialectTest extends TestCase
         $this->assertSame('ALTER TABLE `orders` ADD INDEX `idx_user` (`user_id`)', $sql);
     }
 
+    /**
+     * MariaDB has neither name: `JSON` is the text it checks with `JSON_VALID()`, and `TIMESTAMP` the
+     * type it keeps a point in time in, on 10.4 to 13.1.
+     */
+    public function testJsonbAndTimestampTzTakeMariaDbsNames(): void
+    {
+        $dialect = new MariaDbDialect();
+
+        $this->assertSame('`doc` JSON NULL', Column::create('doc', DataType::Jsonb)->toSql($dialect));
+        $this->assertSame('`at` TIMESTAMP NULL', Column::create('at', DataType::TimestampTz)->toSql($dialect));
+        $this->assertSame('`at` TIMESTAMP(3) NOT NULL', Column::create('at', DataType::TimestampTz)->precision(3)->nullable(false)->toSql($dialect));
+        $this->assertSame('`p` DECIMAL(15,2) NULL', Column::create('p', DataType::Decimal)->precision(15, 2)->toSql($dialect));
+        $this->assertSame('`doc` JSON NULL', Column::create('doc', DataType::Json)->toSql($dialect));
+    }
+
+    /** MariaDB takes a table's indexes inside it and every ALTER TABLE operation beside any other. */
+    public function testATableIsOneStatement(): void
+    {
+        $dialect = new MariaDbDialect();
+        $created = Table::create('orders')
+            ->column(Column::create('user_id', DataType::Int))
+            ->index(Index::create('i')->columns(['user_id'])->ifNotExists())
+            ->ifNotExists()
+        ;
+        $altered = Table::alter('orders')->renameColumn('a', 'b')->index(Index::create('i')->columns(['b'])->ifNotExists())->renameTo('o');
+
+        $this->assertSame(['CREATE TABLE IF NOT EXISTS `orders` (`user_id` INT NULL, INDEX `i` (`user_id`))'], $created->toStatements($dialect));
+        $this->assertSame(['ALTER TABLE `orders` RENAME COLUMN `a` TO `b`, ADD INDEX IF NOT EXISTS `i` (`b`), RENAME TO `o`'], $altered->toStatements($dialect));
+    }
+
     /** An index's name is one identifier, a dot in it included, wherever MariaDB names it (#128). */
     public function testAnIndexNameIsOneIdentifier(): void
     {

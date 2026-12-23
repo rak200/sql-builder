@@ -12,7 +12,9 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
 
 /**
  * Renders a {@see Table} as `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`
- * or `TRUNCATE TABLE` based on the builder's mode.
+ * or `TRUNCATE TABLE` based on the builder's mode, and as the statements
+ * the table takes ({@see renderStatements()}) where its engine takes it in
+ * more than one.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  *
@@ -22,6 +24,30 @@ class TableRenderer implements ComponentRenderer
 {
     /** Bind the renderer to the dialect it renders for. */
     public function __construct(protected Dialect $dialect) {}
+
+    /**
+     * Render the statements the table takes, in the order they run.
+     *
+     * One, here and on any dialect whose engine takes an index inside the table and an ALTER TABLE
+     * operation beside any other. A dialect whose engine does not says so through
+     * {@see indexesApart()} and {@see standsAlone()}. An index then becomes a `CREATE INDEX` of its
+     * own, after the table it is part of, or in its place among the operations of an ALTER TABLE, and
+     * it carries the table's `IF NOT EXISTS`. An operation that stands alone gets an ALTER TABLE of its
+     * own, and the operations keep their order. A statement after a rename of the table names it as
+     * renamed, in the schema it was in.
+     *
+     * @return list<string>
+     *
+     * @throws InvalidArgumentException if an index drops, or belongs to another table, or an ALTER TABLE has no operation
+     */
+    public function renderStatements(Table $component): array
+    {
+        return match ($component->mode) {
+            Table::MODE_CREATE => $this->createStatements($component),
+            Table::MODE_ALTER => $this->alterStatements($component),
+            default => [$this->render($component)],
+        };
+    }
 
     /** Render a CREATE, ALTER, DROP or TRUNCATE TABLE statement. */
     public function render(Table $component): string
@@ -54,7 +80,8 @@ class TableRenderer implements ComponentRenderer
         }
 
         return sprintf(
-            'CREATE TABLE %s (%s)',
+            'CREATE TABLE%s %s (%s)',
+            $component->ifNotExists ? ' IF NOT EXISTS' : '',
             $this->dialect->quoteIdentifier($this->dialect->resolveTableName($component->name)),
             implode(', ', $parts)
         );
@@ -66,29 +93,39 @@ class TableRenderer implements ComponentRenderer
      *
      * `CREATE TABLE` and `ALTER TABLE ... ADD` share this form, so a table renders as one statement
      * and its indexes need no `table()` of their own. An index that is not a CREATE, or that names
-     * another table, cannot be part of this one.
+     * another table, cannot be part of this one. The index's `ifNotExists()` writes `IF NOT EXISTS`
+     * in ALTER TABLE, where MariaDB takes it, and nothing in CREATE TABLE, which MariaDB rejects it in
+     * and where an index is as new as its table.
      *
      * @throws InvalidArgumentException if the index drops, or belongs to another table
      */
     protected function renderIndexDefinition(Table $table, Index $index): string
     {
-        if ($index->mode !== Index::MODE_CREATE) {
-            throw new InvalidArgumentException(
-                "Index {$index->name} drops an index, which a table definition cannot hold."
-            );
-        }
-        if ($index->table !== '' && $index->table !== $table->name) {
-            throw new InvalidArgumentException(
-                "Index {$index->name} belongs to table {$index->table}, not to {$table->name}."
-            );
-        }
+        $this->checkIndex($table, $index);
 
         return sprintf(
-            '%sINDEX %s (%s)',
+            '%sINDEX%s %s (%s)',
             $index->unique ? 'UNIQUE ' : '',
+            $index->ifNotExists && $table->mode === Table::MODE_ALTER ? ' IF NOT EXISTS' : '',
             $this->dialect->quoteSingleIdentifier($index->name),
             implode(', ', array_map(fn (string $column) => $this->dialect->quoteIdentifier($column), $index->columns))
         );
+    }
+
+    /** Whether the engine creates an index only with a `CREATE INDEX` of its own, never inside a table. */
+    protected function indexesApart(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Whether the engine takes an ALTER TABLE operation only as the one operation of its statement.
+     *
+     * @param AlterOperation $operation
+     */
+    protected function standsAlone(array $operation): bool
+    {
+        return false;
     }
 
     protected function renderAlter(Table $component): string
@@ -174,5 +211,125 @@ class TableRenderer implements ComponentRenderer
         }
 
         return $sql;
+    }
+
+    /**
+     * CREATE TABLE, followed by a CREATE INDEX for each index where the engine takes none inside it.
+     *
+     * @return list<string>
+     */
+    private function createStatements(Table $table): array
+    {
+        if (!$this->indexesApart()) {
+            return [$this->render($table)];
+        }
+
+        $statements = [$this->render(new Table($table->name, $table->columns, null, $table->constraints)->ifNotExists($table->ifNotExists))];
+        foreach ($table->indexes as $index) {
+            $statements[] = $this->dialect->renderIndex($this->indexOn($table, $table->name, $index)->ifNotExists($index->ifNotExists || $table->ifNotExists));
+        }
+
+        return $statements;
+    }
+
+    /**
+     * ALTER TABLE, split where the engine takes an index or an operation only in a statement of its
+     * own.
+     *
+     * @return list<string>
+     */
+    private function alterStatements(Table $table): array
+    {
+        if ($table->alterOperations === []) {
+            return [$this->render($table)];
+        }
+
+        $pieces = [];
+        $name = $table->name;
+        $group = null;
+        foreach ($table->alterOperations as $operation) {
+            if ($operation['type'] === 'ADD INDEX' && $this->indexesApart()) {
+                $pieces[] = $this->indexOn($table, $name, $operation['index']);
+                $group = null;
+            } elseif ($this->standsAlone($operation)) {
+                $pieces[] = $this->queue(Table::alter($name), $operation);
+                $group = null;
+            } elseif ($group === null) {
+                $group = $this->queue(Table::alter($name), $operation);
+                $pieces[] = $group;
+            } else {
+                $this->queue($group, $operation);
+            }
+
+            if ($operation['type'] === 'RENAME TO') {
+                $name = $this->renamed($name, $operation['name']);
+            }
+        }
+
+        return array_map(
+            fn (Index|Table $piece): string => $piece instanceof Index ? $this->dialect->renderIndex($piece) : $this->render($piece),
+            $pieces
+        );
+    }
+
+    /**
+     * The table's name after a rename. A new name that names no schema keeps the table in the one it
+     * was in, as PostgreSQL keeps it in its schema and SQLite in its database.
+     */
+    private function renamed(string $name, string $new): string
+    {
+        $dot = strrpos($name, '.');
+
+        return $dot === false || str_contains($new, '.') ? $new : substr($name, 0, $dot + 1) . $new;
+    }
+
+    /**
+     * Queue an operation on an ALTER TABLE through the method that queues it.
+     *
+     * @param AlterOperation $operation
+     */
+    private function queue(Table $table, array $operation): Table
+    {
+        return match ($operation['type']) {
+            'ADD COLUMN' => $table->addColumn($operation['column']),
+            'MODIFY COLUMN' => $table->modifyColumn($operation['column']),
+            'ADD INDEX' => $table->index($operation['index']),
+            'ADD CONSTRAINT' => $table->constraint($operation['constraint']),
+            'DROP COLUMN' => $table->dropColumn($operation['name']),
+            'DROP CONSTRAINT' => $table->dropConstraint($operation['name']),
+            'RENAME TO' => $table->renameTo($operation['name']),
+            'RENAME COLUMN' => $table->renameColumn($operation['old'], $operation['new']),
+        };
+    }
+
+    /**
+     * The index as a statement of its own: a copy, on the table by the name it has at that point.
+     *
+     * @throws InvalidArgumentException if the index drops, or belongs to another table
+     */
+    private function indexOn(Table $table, string $name, Index $index): Index
+    {
+        $this->checkIndex($table, $index);
+
+        return (clone $index)->table($name);
+    }
+
+    /**
+     * Refuse an index that cannot be part of the table: one that drops, or names another table.
+     *
+     * @throws InvalidArgumentException if the index drops, or belongs to another table
+     */
+    private function checkIndex(Table $table, Index $index): void
+    {
+        if ($index->mode !== Index::MODE_CREATE) {
+            throw new InvalidArgumentException(
+                "Index {$index->name} drops an index, which a table definition cannot hold."
+            );
+        }
+        if ($index->table !== '' && $index->table !== $table->name) {
+            throw new InvalidArgumentException(
+                "Index {$index->name} belongs to table {$index->table}, not to {$table->name}."
+            );
+        }
     }
 }

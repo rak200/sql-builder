@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Ddl;
 
+use Closure;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Sequence;
+use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer;
 
 /**
@@ -17,8 +21,86 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer;
  */
 #[CoversClass(Column::class)]
 #[CoversClass(ColumnRenderer::class)]
+#[CoversClass(Dialect::class)]
 final class ColumnTest extends TestCase
 {
+    public function testAPrecisionAndAScaleRenderOnADecimal(): void
+    {
+        $this->assertSame('`p` DECIMAL(15,2) NULL', (string) Column::create('p', DataType::Decimal)->precision(15, 2));
+        $this->assertSame('`p` DECIMAL(15,0) NULL', (string) Column::create('p', DataType::Decimal)->precision(15, 0));
+        $this->assertSame('`p` DECIMAL(15) NULL', (string) Column::create('p', DataType::Decimal)->precision(15));
+    }
+
+    /** The precision is the length: the number a type takes first, which a time type keeps its fraction of a second in. */
+    public function testAPrecisionIsTheLengthOfTheColumn(): void
+    {
+        $column = Column::create('at', DataType::Timestamp)->precision(3);
+
+        $this->assertSame('`at` TIMESTAMP(3) NULL', (string) $column);
+        $this->assertSame(3, $column->length);
+        $this->assertNull($column->scale);
+        $this->assertSame('`at` TIMESTAMP(0) NULL', (string) Column::create('at', DataType::Timestamp)->precision(0));
+    }
+
+    public function testAPrecisionWithoutAScaleLeavesNone(): void
+    {
+        $this->assertSame('`p` DECIMAL(10) NULL', (string) Column::create('p', DataType::Decimal)->precision(15, 2)->precision(10));
+    }
+
+    public function testALengthKeepsTheScale(): void
+    {
+        $column = Column::create('p', DataType::Decimal)->precision(15, 2)->length(20);
+
+        $this->assertSame('`p` DECIMAL(20,2) NULL', (string) $column);
+        $this->assertSame(2, $column->scale);
+    }
+
+    public function testTheConstructorTakesAScale(): void
+    {
+        $this->assertSame('`p` DECIMAL(15,2) NOT NULL', (string) new Column('p', DataType::Decimal, 15, false, null, false, false, 2));
+    }
+
+    public function testAScaleOnAnotherTypeIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A scale goes on a DECIMAL column alone, and name is VARCHAR.');
+
+        (string) Column::create('name', DataType::VarChar)->precision(20, 2);
+    }
+
+    public function testAScaleWithoutAPrecisionIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('p has a scale and no precision; set both with precision().');
+
+        (string) Column::create('p', DataType::Decimal)->precision(15, 2)->length(null);
+    }
+
+    /**
+     * MariaDB 10.4 to 13.1 read `DECIMAL(0)` and `DECIMAL(0,0)` as `DECIMAL(10,0)`, and PostgreSQL
+     * 17 rejects them, so neither renders, whichever method set it.
+     *
+     * @param Closure(): Column $column
+     */
+    #[DataProvider('zeroPrecisionProvider')]
+    public function testADecimalPrecisionOfZeroIsRefused(Closure $column): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('MariaDB reads DECIMAL(0) as DECIMAL(10), and PostgreSQL rejects it; give p a precision of 1 or more.');
+
+        (string) $column();
+    }
+
+    /** @return array<string, array{Closure(): Column}> */
+    public static function zeroPrecisionProvider(): array
+    {
+        return [
+            'a precision' => [static fn (): Column => Column::create('p', DataType::Decimal)->precision(0)],
+            'a precision and a scale' => [static fn (): Column => Column::create('p', DataType::Decimal)->precision(0, 0)],
+            'a length' => [static fn (): Column => Column::create('p', DataType::Decimal)->length(0)],
+        ];
+    }
+
     public function testMinimalColumnRendersNullable(): void
     {
         $this->assertSame('`id` BIGINT NULL', (string) Column::create('id', DataType::BigInt));

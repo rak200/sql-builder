@@ -36,6 +36,9 @@ class Index implements ExpressionInterface
     /** Whether `DROP INDEX` carries `IF EXISTS`. */
     public private(set) bool $ifExists = false;
 
+    /** Whether `CREATE INDEX` carries `IF NOT EXISTS`. */
+    public private(set) bool $ifNotExists = false;
+
     /** Whether `DROP INDEX` carries `CASCADE`. */
     public private(set) bool $cascade = false;
 
@@ -113,6 +116,22 @@ class Index implements ExpressionInterface
     public function ifExists(bool $ifExists = true): static
     {
         $this->ifExists = $ifExists;
+
+        return $this;
+    }
+
+    /**
+     * `IF NOT EXISTS` guard for `CREATE INDEX`, which `DROP INDEX` ignores.
+     *
+     * The engine looks at the name alone, so an index of the name on other columns stays as it is. On
+     * PostgreSQL and SQLite, where an index's name is unique in its schema, an index of the name on
+     * another table is reason enough to create none, where MariaDB looks only at the index's own
+     * table. Inside `CREATE TABLE`, where an index is as new as its table, the guard writes nothing,
+     * as MariaDB rejects it there; `ALTER TABLE … ADD` writes it.
+     */
+    public function ifNotExists(bool $ifNotExists = true): static
+    {
+        $this->ifNotExists = $ifNotExists;
 
         return $this;
     }

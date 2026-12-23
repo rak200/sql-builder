@@ -21,6 +21,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * - **ALTER TABLE** takes one operation in SQLite, out of four: add, rename or drop a column, and
  *   rename the table. Any other is refused: SQLite's way there is to build a new table and copy the
  *   rows.
+ * - **{@see Table::toStatements()}** gives an index a `CREATE INDEX` of its own and each operation
+ *   an ALTER TABLE of its own.
  * - **DROP TABLE** takes neither `CASCADE` nor `RESTRICT`.
  * - **TRUNCATE TABLE** is `DELETE FROM`, which SQLite runs without visiting each row. It fires the
  *   triggers and foreign key actions of a DELETE and keeps the AUTOINCREMENT counter, so
@@ -46,8 +48,24 @@ class TableRenderer extends BaseTableRenderer
     protected function renderIndexDefinition(Table $table, Index $index): string
     {
         throw new UnsupportedFeatureException(
-            "SQLite has no index inside CREATE or ALTER TABLE; create {$index->name} with Index::create() instead."
+            "SQLite has no index inside CREATE or ALTER TABLE; toStatements() gives {$index->name} a CREATE INDEX of its own."
         );
+    }
+
+    /** True: SQLite creates an index only with a `CREATE INDEX` of its own. */
+    protected function indexesApart(): bool
+    {
+        return true;
+    }
+
+    /**
+     * True: SQLite takes one operation per ALTER TABLE.
+     *
+     * @param AlterOperation $operation
+     */
+    protected function standsAlone(array $operation): bool
+    {
+        return true;
     }
 
     /**
@@ -58,7 +76,7 @@ class TableRenderer extends BaseTableRenderer
     protected function renderAlter(Table $component): string
     {
         if (count($component->alterOperations) > 1) {
-            throw new UnsupportedFeatureException('SQLite takes one operation per ALTER TABLE; give each a Table::alter() of its own.');
+            throw new UnsupportedFeatureException('SQLite takes one operation per ALTER TABLE; toStatements() gives each one of its own.');
         }
 
         return parent::renderAlter($component);
@@ -141,6 +159,6 @@ class TableRenderer extends BaseTableRenderer
             }
         }
 
-        return new Table($table->name, Vector::of(Column::class, $columns), $table->indexes, Vector::of(ExpressionInterface::class, $constraints));
+        return new Table($table->name, Vector::of(Column::class, $columns), $table->indexes, Vector::of(ExpressionInterface::class, $constraints))->ifNotExists($table->ifNotExists);
     }
 }

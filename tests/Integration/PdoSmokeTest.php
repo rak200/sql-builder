@@ -818,6 +818,82 @@ final class PdoSmokeTest extends TestCase
         $this->assertSame(['body' => '1.10', 'ref' => '12345678123456781234567812345678'], $this->query('SELECT `body`, `ref` FROM `docs`')->fetch(PDO::FETCH_ASSOC));
     }
 
+    /**
+     * A table run as its statements, then again, which its guard makes create nothing: SQLite takes
+     * its indexes only after it, and keeps a precision and a scale as the name of the type alone. A
+     * `Jsonb` is text, which keeps `1.10` as written.
+     */
+    public function testATableRunsAsItsStatementsAndAgainAsNothing(): void
+    {
+        $table = Table::create('ledger')
+            ->column(Column::create('id', DataType::Int)->autoIncrement())
+            ->column(Column::create('price', DataType::Decimal)->precision(15, 2))
+            ->column(Column::create('doc', DataType::Jsonb))
+            ->column(Column::create('at', DataType::TimestampTz)->precision(3))
+            ->constraint(PrimaryKey::create()->columns(['id']))
+            ->index(Index::create('ix_price')->columns(['price']))
+            ->index(Index::create('uq_doc')->columns(['doc'])->unique())
+            ->ifNotExists()
+        ;
+
+        foreach ([1, 2] as $run) {
+            foreach ($table->toStatements($this->dialect) as $sql) {
+                $this->pdo->exec($sql);
+            }
+        }
+
+        $this->assertSame(['ix_price', 'uq_doc'], $this->column("SELECT `name` FROM `sqlite_master` WHERE `type` = 'index' AND `tbl_name` = 'ledger' AND `sql` IS NOT NULL ORDER BY `name`"));
+        $this->assertSame(['INTEGER', 'DECIMAL(15,2)', 'TEXT', 'TIMESTAMPTZ(3)'], $this->column("SELECT `type` FROM pragma_table_info('ledger')"));
+
+        $this->pdo->exec(Insert::create()->into('ledger')->columns('price', 'doc')->values('1.005', '1.10')->toSql($this->dialect));
+        $this->assertSame(['price' => 1.005, 'doc' => '1.10'], $this->query('SELECT `price`, `doc` FROM `ledger`')->fetch(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * An ALTER TABLE run as its statements, one operation and one index at a time, each after the
+     * other, so that an operation sees what the one before it did.
+     */
+    public function testAnAlterTableRunsAsOneStatementPerOperation(): void
+    {
+        $alter = Table::alter('users')
+            ->addColumn(Column::create('nick', DataType::VarChar)->length(20))
+            ->renameColumn('nick', 'alias')
+            ->index(Index::create('ix_alias')->columns(['alias']))
+            ->renameTo('people')
+            ->dropColumn('active')
+        ;
+
+        foreach ($alter->toStatements($this->dialect) as $sql) {
+            $this->pdo->exec($sql);
+        }
+
+        $this->assertSame(['id', 'name', 'email', 'alias'], $this->column("SELECT `name` FROM pragma_table_info('people')"));
+        $this->assertSame(['people'], $this->column("SELECT `tbl_name` FROM `sqlite_master` WHERE `name` = 'ix_alias'"));
+    }
+
+    /**
+     * A table renamed in an attached database stays there, and the statements after the rename find
+     * it there: the index above all, which SQLite would otherwise create in `main`.
+     */
+    public function testATableRenamedInItsDatabaseStaysThere(): void
+    {
+        $this->pdo->exec("ATTACH DATABASE ':memory:' AS `rep`");
+        $this->pdo->exec('CREATE TABLE `rep`.`t` (`a` INT)');
+
+        $alter = Table::alter('rep.t')
+            ->renameTo('u')
+            ->addColumn(Column::create('b', DataType::Int))
+            ->index(Index::create('ix_b')->columns(['b']))
+        ;
+
+        foreach ($alter->toStatements($this->dialect) as $sql) {
+            $this->pdo->exec($sql);
+        }
+
+        $this->assertSame(['a', 'b'], $this->column("SELECT `name` FROM `rep`.pragma_table_info('u')"));
+        $this->assertSame(['u'], $this->column("SELECT `tbl_name` FROM `rep`.sqlite_master WHERE `name` = 'ix_b'"));
+    }
+
     public function testADefaultThatIsAnExpressionExecutes(): void
     {
         $this->pdo->exec(Table::create('stamps')

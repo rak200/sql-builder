@@ -21,12 +21,11 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as BaseColumnRenderer;
  */
 class ColumnRenderer extends BaseColumnRenderer
 {
+    /** The column's type, `BINARY(16)` for a UUID, whose size is checked all the same and then dropped. */
     protected function renderType(Column $component): string
     {
-        if ($component->type === DataType::Uuid) {
-            return 'BINARY(16)';
-        }
+        $type = parent::renderType($component);
 
-        return parent::renderType($component);
+        return $component->type === DataType::Uuid ? 'BINARY(16)' : $type;
     }
 }

@@ -14,11 +14,11 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * PostgreSQL table renderer.
  *
  * Refuses an index inside `CREATE TABLE` or `ALTER TABLE`: PostgreSQL has no index definition in
- * either statement, and creates an index only with a `CREATE INDEX` of its own. Build that with
- * {@see Index::create()} and render it after the table.
+ * either statement, and creates an index only with a `CREATE INDEX` of its own, which
+ * {@see Table::toStatements()} gives it.
  *
  * Refuses a rename beside another operation: PostgreSQL 17 takes `RENAME COLUMN` and `RENAME TO` only
- * as the one operation of their ALTER TABLE.
+ * as the one operation of their ALTER TABLE, which {@see Table::toStatements()} gives each.
  *
  * Translates `modifyColumn()`, whose MODIFY COLUMN PostgreSQL has no form of, into ALTER COLUMN.
  *
@@ -36,8 +36,25 @@ class TableRenderer extends BaseTableRenderer
     protected function renderIndexDefinition(Table $table, Index $index): string
     {
         throw new UnsupportedFeatureException(
-            "PostgreSQL has no index inside CREATE or ALTER TABLE; create {$index->name} with Index::create() instead."
+            "PostgreSQL has no index inside CREATE or ALTER TABLE; toStatements() gives {$index->name} a CREATE INDEX of its own."
         );
+    }
+
+    /** True: PostgreSQL creates an index only with a `CREATE INDEX` of its own. */
+    protected function indexesApart(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Whether the operation is a rename, which PostgreSQL takes only as the one operation of its
+     * ALTER TABLE.
+     *
+     * @param AlterOperation $operation
+     */
+    protected function standsAlone(array $operation): bool
+    {
+        return $operation['type'] === 'RENAME COLUMN' || $operation['type'] === 'RENAME TO';
     }
 
     /**
@@ -47,11 +64,9 @@ class TableRenderer extends BaseTableRenderer
      */
     protected function renderAlter(Table $component): string
     {
-        $operations = array_column($component->alterOperations, 'type');
-
-        if (count($operations) > 1 && array_intersect(['RENAME COLUMN', 'RENAME TO'], $operations) !== []) {
+        if (count($component->alterOperations) > 1 && array_filter($component->alterOperations, $this->standsAlone(...)) !== []) {
             throw new UnsupportedFeatureException(
-                'PostgreSQL takes a rename only as the one operation of its ALTER TABLE; give it a Table::alter() of its own.'
+                'PostgreSQL takes a rename only as the one operation of its ALTER TABLE; toStatements() gives it one of its own.'
             );
         }
 

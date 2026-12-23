@@ -26,27 +26,36 @@ class Column implements ExpressionInterface
      *
      * @param string                   $name          column name
      * @param DataType                 $type          column data type
-     * @param null|int                 $length        length of the column (if applicable)
+     * @param null|int                 $length        length of the column, or its precision (if applicable)
      * @param bool                     $nullable      whether the column allows NULL values
      * @param null|ExpressionInterface $default       default value expression
-     * @param bool                     $autoIncrement whether the column is AUTO_INCREMENT
+     * @param bool                     $autoIncrement whether the database generates the value
      * @param bool                     $primaryKey    whether the column is a primary key
+     * @param null|int                 $scale         digits after the decimal point, of a `Decimal` with a precision
      */
     public function __construct(
         /** The column name. */
         public private(set) string $name,
         /** The data type. */
         public private(set) DataType $type,
-        /** The length of a variable-width type, as in `VARCHAR(255)`, or null for none. */
+        /**
+         * The length of a variable-width type, as in `VARCHAR(255)`, or the precision of a `Decimal` or
+         * a time type, as in `DECIMAL(15,2)` and `TIMESTAMP(3)`; null for none.
+         */
         public private(set) ?int $length = null,
         /** Whether the column accepts NULL; false renders `NOT NULL`. */
         public private(set) bool $nullable = true,
         /** The default value, or null for none. */
         public private(set) ?ExpressionInterface $default = null,
-        /** Whether the database generates the value: `AUTO_INCREMENT`, or `SERIAL` on Postgres. */
+        /**
+         * Whether the database generates the value: `AUTO_INCREMENT`, an identity column on PostgreSQL,
+         * and `AUTOINCREMENT` on SQLite.
+         */
         public private(set) bool $autoIncrement = false,
         /** Whether the column is the inline `PRIMARY KEY`. */
-        public private(set) bool $primaryKey = false
+        public private(set) bool $primaryKey = false,
+        /** The digits a `Decimal` keeps after the decimal point, as the 2 of `DECIMAL(15,2)`, or null for none. */
+        public private(set) ?int $scale = null
     ) {}
 
     /** Create a column definition with the given name and data type. */
@@ -71,10 +80,27 @@ class Column implements ExpressionInterface
         return $this;
     }
 
-    /** Set the explicit length for variable-width types (e.g. `VARCHAR(255)`). */
+    /** Set the explicit length for variable-width types (e.g. `VARCHAR(255)`); the scale, if any, stays. */
     public function length(?int $length): static
     {
         $this->length = $length;
+
+        return $this;
+    }
+
+    /**
+     * Set the precision, and the scale of a `Decimal`: `precision(15, 2)` renders `DECIMAL(15,2)`, 15
+     * digits with 2 after the point, and `precision(3)` on a `Timestamp` keeps milliseconds.
+     *
+     * The precision is the column's {@see $length}, the number a type takes first. A scale goes on a
+     * `Decimal` alone, and null leaves none; what renders a column refuses one on another type.
+     * MariaDB and PostgreSQL round a value to the scale, half away from zero, and reject one too large
+     * for the precision, where SQLite stores what it is given.
+     */
+    public function precision(int $precision, ?int $scale = null): static
+    {
+        $this->length = $precision;
+        $this->scale = $scale;
 
         return $this;
     }
@@ -102,7 +128,7 @@ class Column implements ExpressionInterface
         return $this;
     }
 
-    /** Mark the column `AUTO_INCREMENT` (MySQL / MariaDB) / `SERIAL` (Postgres). */
+    /** Have the database generate the value: `AUTO_INCREMENT`, an identity column on PostgreSQL, `AUTOINCREMENT` on SQLite. */
     public function autoIncrement(bool $autoIncrement = true): static
     {
         $this->autoIncrement = $autoIncrement;

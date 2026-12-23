@@ -700,6 +700,14 @@ final class DefaultDialectTest extends TestCase
         $this->assertSame('EXISTS-OVERRIDE', $dialect->renderExpression(new Exists(new Subquery(Select::create()->from('t')))));
     }
 
+    public function testATableRendersAsTheStatementsItTakes(): void
+    {
+        $this->assertSame(
+            ['CREATE TABLE `t` (`a` INT NULL, INDEX `i` (`a`))'],
+            new DefaultDialect()->renderTableStatements(Table::create('t')->column(Column::create('a', DataType::Int))->index(Index::create('i')->columns(['a'])))
+        );
+    }
+
     public function testRenderExpressionDispatchesAParameterThroughTheBinder(): void
     {
         $binder = new Binder();
