@@ -1149,14 +1149,27 @@ final class EngineTest extends TestCase
      * it holds after the statement runs where the dialect supports the feature, and fails after the
      * statement the server takes where the dialect refuses it (#86).
      *
+     * A statement that needs more than the fixture carries what to run first, which every version of
+     * its engine takes (#90).
+     *
      * @param 'mariadb'|'postgres'     $engine
      * @param Closure(Dialect): string $statement
      * @param null|Closure(PDO): bool  $built
      */
     #[DataProvider('versionGates')]
-    public function testAFeatureFromAVersionRunsExactlyWhereTheDialectSupportsIt(string $engine, bool $emulate, Feature $feature, Closure $statement, ?Closure $built): void
-    {
+    public function testAFeatureFromAVersionRunsExactlyWhereTheDialectSupportsIt(
+        string $engine,
+        bool $emulate,
+        Feature $feature,
+        Closure $statement,
+        ?Closure $built,
+        ?string $setup,
+    ): void {
         $this->open($engine, $emulate);
+
+        if ($setup !== null) {
+            $this->pdo->exec($setup);
+        }
 
         if ($this->dialect->supports($feature)) {
             $this->execute($statement($this->dialect));
@@ -1193,9 +1206,10 @@ final class EngineTest extends TestCase
     /**
      * Each feature a version of its engine brought, with a statement that uses it on the seeded table,
      * and, where older servers take that statement and build something else, a check of what was built,
-     * in both prepare modes.
+     * in both prepare modes. A statement that needs more than the seeded table carries what to run
+     * first.
      *
-     * @return iterable<string, array{'mariadb'|'postgres', bool, Feature, Closure(Dialect): string, null|Closure(PDO): bool}>
+     * @return iterable<string, array{'mariadb'|'postgres', bool, Feature, Closure(Dialect): string, null|Closure(PDO): bool, null|string}>
      */
     public static function versionGates(): iterable
     {
@@ -1221,6 +1235,21 @@ final class EngineTest extends TestCase
             ['postgres', Feature::Merge, static fn (Dialect $d): string => $merge()->toSql($d)],
             ['postgres', Feature::MergeReturning, static fn (Dialect $d): string => $merge()->returning('t.id')->toSql($d)],
             ['postgres', Feature::NullsDistinct, static fn (Dialect $d): string => Table::alter('users')->constraint(UniqueKey::create('users_email_uq')->columns(['email'])->nullsNotDistinct())->toSql($d)],
+            [
+                'postgres',
+                Feature::VirtualGeneratedColumn,
+                static fn (Dialect $d): string => Table::alter('users')->addColumn(Column::create('email_key', DataType::VarChar)->length(32)->generatedAs(Expr::func('LOWER', 'email')))->toSql($d),
+            ],
+        ];
+        // Every PostgreSQL from 12 adds a stored generated column; SET EXPRESSION, which changes it, came in 17.
+        $expression = [
+            'postgres',
+            Feature::ModifyGeneratedColumn,
+            static fn (Dialect $d): string => Table::alter('users')
+                ->modifyColumn(Column::create('email_key', DataType::VarChar)->length(40)->generatedAs(Expr::func('UPPER', 'email'), stored: true))
+                ->toSql($d),
+            null,
+            'ALTER TABLE users ADD COLUMN email_key VARCHAR(32) GENERATED ALWAYS AS (LOWER(email)) STORED',
         ];
         // MariaDB takes DESC on a key before 10.8 and builds the key ascending, which SHOW INDEX reads as A.
         $descending = [
@@ -1234,12 +1263,12 @@ final class EngineTest extends TestCase
             },
         ];
 
-        foreach ([...array_map(static fn (array $gate): array => [...$gate, null], $gates), $descending] as [$engine, $feature, $statement, $built]) {
+        foreach ([...array_map(static fn (array $gate): array => [...$gate, null, null], $gates), [...$descending, null], $expression] as [$engine, $feature, $statement, $built, $setup]) {
             $name = $engine === 'mariadb' ? 'MariaDB' : 'PostgreSQL';
 
-            yield "{$feature->name} on {$name}, native prepares" => [$engine, false, $feature, $statement, $built];
+            yield "{$feature->name} on {$name}, native prepares" => [$engine, false, $feature, $statement, $built, $setup];
 
-            yield "{$feature->name} on {$name}, emulated prepares" => [$engine, true, $feature, $statement, $built];
+            yield "{$feature->name} on {$name}, emulated prepares" => [$engine, true, $feature, $statement, $built, $setup];
         }
     }
 
@@ -1669,6 +1698,107 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A generated column, on the engine its dialect renders for (#90). The server builds each kind as
+     * the dialect writes it and computes it from its row, and a change of its expression recomputes it
+     * and keeps its kind. MariaDB keeps a unique index on a virtual column, which is how it indexes an
+     * expression, and PostgreSQL a primary key on a stored one. PostgreSQL rejects a value written to
+     * a generated column, and MariaDB ignores one on a temporary table, which is what the case makes,
+     * as the builder renders none. What the dialect refuses, the server rejects.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testAGeneratedColumnIsComputedAsItsDialectWritesIt(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        // PostgreSQL has virtual columns from 18, and its dialect refuses one before.
+        $virtual = $this->dialect->supports(Feature::VirtualGeneratedColumn);
+        $label = static fn (string $separator, bool $stored): Column => Column::create('label', DataType::VarChar)->length(21)
+            ->generatedAs(Expr::concat('b', Expr::val($separator), 'b'), stored: $stored)
+        ;
+        $table = Table::create('sqlb_g')
+            ->column(Column::create('a', DataType::Int)->nullable(false))
+            ->column(Column::create('b', DataType::VarChar)->length(10))
+            ->column(Column::create('doubled', DataType::Int)->generatedAs(Expr::mul('a', 2), stored: true))
+            ->column($label('-', !$virtual))
+        ;
+        $this->pdo->exec(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $table->toSql($this->dialect)));
+        $this->assertSame(['doubled' => 'stored', 'label' => $virtual ? 'virtual' : 'stored'], $this->generatedColumns($engine, 'sqlb_g'));
+
+        $this->execute(Insert::create()->into('sqlb_g')->columns('a', 'b')->values(1, 'x')->toSql($this->dialect));
+        $this->execute(Insert::create()->into('sqlb_g')->columns('a', 'b')->values(2, 'y')->toSql($this->dialect));
+        $written = [
+            Insert::create()->into('sqlb_g')->columns('a', 'b', 'doubled')->values(3, 'z', 5)->toSql($this->dialect),
+            Update::create()->table('sqlb_g')->set('doubled', 9)->where(Expr::eq('a', 1))->toSql($this->dialect),
+        ];
+
+        foreach ($written as $sql) {
+            try {
+                $this->execute($sql);
+                $this->assertSame('mariadb', $engine, "The server ran {$sql}.");
+            } catch (PDOException) {
+                $this->assertSame('postgres', $engine);
+            }
+        }
+        $computed = [['1', '2', 'x-x'], ['2', '4', 'y-y'], ['3', '6', 'z-z']];
+        $this->assertSame(array_slice($computed, 0, $engine === 'mariadb' ? 3 : 2), $this->table('SELECT a, doubled, label FROM sqlb_g ORDER BY a'));
+
+        $lower = Table::alter('sqlb_g')
+            ->addColumn(Column::create('b_lower', DataType::VarChar)->length(10)->generatedAs(Expr::func('LOWER', 'b'), stored: $engine === 'postgres'))
+            ->index(Index::create('sqlb_g_b_lower')->columns(['b_lower'])->unique())
+        ;
+
+        foreach ($lower->toStatements($this->dialect) as $sql) {
+            $this->execute($sql);
+        }
+        $this->assertContains('sqlb_g_b_lower', $this->temporaryIndexes($engine, 'sqlb_g'));
+        $this->assertFalse($this->writes(Insert::create()->into('sqlb_g')->columns('a', 'b')->values(7, 'X')->toSql($this->dialect)));
+
+        if ($this->dialect->supports(Feature::ModifyGeneratedColumn)) {
+            $this->execute(Table::alter('sqlb_g')->modifyColumn(Column::create('doubled', DataType::Int)->generatedAs(Expr::mul('a', 3), stored: true))->toSql($this->dialect));
+            $this->assertSame(['3', '6'], array_slice(array_column($this->table('SELECT a, doubled FROM sqlb_g ORDER BY a'), 1), 0, 2));
+        }
+
+        if ($engine === 'postgres' && $virtual) {
+            // SET EXPRESSION keeps the column virtual, which the column changed says it is not.
+            $this->execute(Table::alter('sqlb_g')->modifyColumn($label('+', true))->toSql($this->dialect));
+            $this->assertSame(['x+x', 'y+y'], array_column($this->table('SELECT label FROM sqlb_g ORDER BY a'), 0));
+            $this->assertSame('virtual', $this->generatedColumns($engine, 'sqlb_g')['label']);
+        }
+
+        if ($engine === 'postgres') {
+            $key = Table::create('sqlb_k')
+                ->column(Column::create('a', DataType::Int)->nullable(false))
+                ->column(Column::create('k', DataType::Int)->nullable(false)->primaryKey()->generatedAs(Expr::add('a', 1), stored: true))
+            ;
+            $this->pdo->exec(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $key->toSql($this->dialect)));
+            $this->assertTrue($this->writes('INSERT INTO sqlb_k (a) VALUES (1)'));
+            $this->assertFalse($this->writes('INSERT INTO sqlb_k (a) VALUES (1)'));
+
+            $rejected = [
+                'CREATE TEMPORARY TABLE sqlb_r (a INT, b INT NULL GENERATED ALWAYS AS (a) STORED DEFAULT 0)',
+                'CREATE TEMPORARY TABLE sqlb_r (a INT, b INT NOT NULL GENERATED ALWAYS AS (a) STORED GENERATED BY DEFAULT AS IDENTITY)',
+                'CREATE TEMPORARY TABLE sqlb_r (a INT, b INT NOT NULL GENERATED ALWAYS AS (a) VIRTUAL PRIMARY KEY)',
+                'ALTER TABLE sqlb_g ALTER COLUMN doubled TYPE INT, ALTER COLUMN doubled DROP NOT NULL, ALTER COLUMN doubled DROP DEFAULT',
+                'ALTER TABLE sqlb_g ALTER COLUMN b SET EXPRESSION AS (LOWER(b))',
+            ];
+        } else {
+            $rejected = [
+                'CREATE TEMPORARY TABLE sqlb_r (a INT, b INT NULL GENERATED ALWAYS AS (a) VIRTUAL)',
+                'CREATE TEMPORARY TABLE sqlb_r (a INT, b INT NOT NULL GENERATED ALWAYS AS (a) VIRTUAL)',
+                'CREATE TEMPORARY TABLE sqlb_r (a INT, b INT GENERATED ALWAYS AS (a) STORED PRIMARY KEY)',
+                'CREATE TEMPORARY TABLE sqlb_r (a INT, b INT GENERATED ALWAYS AS (a) VIRTUAL DEFAULT 0)',
+                'CREATE TEMPORARY TABLE sqlb_r (a INT, b INT GENERATED ALWAYS AS (a) VIRTUAL AUTO_INCREMENT)',
+                "ALTER TABLE sqlb_g MODIFY COLUMN label VARCHAR(21) GENERATED ALWAYS AS (CONCAT(b, '+', b)) STORED",
+            ];
+        }
+
+        foreach ($rejected as $sql) {
+            $this->assertFalse($this->writes($sql), "The server ran {$sql}.");
+        }
+    }
+
+    /**
      * Connect to an engine in one prepare mode, or skip without its DSN, and seed the table the cases read.
      *
      * @param 'mariadb'|'postgres' $engine
@@ -1775,6 +1905,67 @@ final class EngineTest extends TestCase
         $this->assertIsString($definition);
 
         return (string) preg_replace('/ ON pg_temp(_\d+)?\./', ' ON ', $definition);
+    }
+
+    /** Whether the server runs a statement, rather than rejecting it. */
+    private function writes(string $sql): bool
+    {
+        try {
+            $this->execute($sql);
+
+            return true;
+        } catch (PDOException) {
+            return false;
+        }
+    }
+
+    /**
+     * Every row a statement selects, each value as text.
+     *
+     * @return list<list<null|string>>
+     */
+    private function table(string $sql): array
+    {
+        $statement = $this->pdo->query($sql);
+        $this->assertInstanceOf(PDOStatement::class, $statement);
+        $rows = [];
+
+        foreach ($statement->fetchAll(PDO::FETCH_NUM) as $row) {
+            $this->assertIsArray($row);
+            $rows[] = array_values(array_map(self::text(...), $row));
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Each generated column of a temporary table of this session, by name: `stored` or `virtual`, as
+     * the server built it.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     *
+     * @return array<string, string>
+     */
+    private function generatedColumns(string $engine, string $table): array
+    {
+        $statement = $this->pdo->query(match ($engine) {
+            'mariadb' => "SHOW COLUMNS FROM {$table} WHERE Extra LIKE '%GENERATED%'",
+            'postgres' => "SELECT attname, attgenerated FROM pg_attribute WHERE attrelid = '{$table}'::regclass AND attgenerated <> '' ORDER BY attnum",
+        });
+        $this->assertInstanceOf(PDOStatement::class, $statement);
+        $kinds = [];
+
+        foreach ($statement->fetchAll(PDO::FETCH_NUM) as $row) {
+            $this->assertIsArray($row);
+            $kind = (string) self::text($row[$engine === 'mariadb' ? 5 : 1]);
+            $kinds[(string) self::text($row[0])] = match ($kind) {
+                'STORED GENERATED', 's' => 'stored',
+                'VIRTUAL GENERATED', 'v' => 'virtual',
+                default => throw new UnexpectedValueException("The server built a generated column as {$kind}."),
+            };
+        }
+
+        return $kinds;
     }
 
     /** Whether the seeded table takes a user, rather than rejecting the row. */

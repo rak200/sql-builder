@@ -15,6 +15,9 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * Builds SQL column definitions with support for types, lengths, constraints,
  * and default values. Used in CREATE TABLE statements with a fluent interface.
  *
+ * A column is written by the statements that insert and update its rows, or generated: it holds an
+ * expression of the other columns of its row, which {@see generatedAs()} sets.
+ *
  * @author rak200 <rak.ricardo@windowslive.com>
  *
  * @phpstan-consistent-constructor
@@ -32,6 +35,8 @@ class Column implements ExpressionInterface
      * @param bool                     $autoIncrement whether the database generates the value
      * @param bool                     $primaryKey    whether the column is a primary key
      * @param null|int                 $scale         digits after the decimal point, of a `Decimal` with a precision
+     * @param null|ExpressionInterface $generatedAs   the expression a generated column holds, or null for a written column
+     * @param bool                     $stored        whether a generated column keeps its value rather than computing it when read
      */
     public function __construct(
         /** The column name. */
@@ -55,7 +60,11 @@ class Column implements ExpressionInterface
         /** Whether the column is the inline `PRIMARY KEY`. */
         public private(set) bool $primaryKey = false,
         /** The digits a `Decimal` keeps after the decimal point, as the 2 of `DECIMAL(15,2)`, or null for none. */
-        public private(set) ?int $scale = null
+        public private(set) ?int $scale = null,
+        /** The expression a generated column holds, of the other columns of its row, or null for a column that is written. */
+        public private(set) ?ExpressionInterface $generatedAs = null,
+        /** Whether a generated column keeps its value, `STORED`, rather than computing it when read, `VIRTUAL`. */
+        public private(set) bool $stored = false
     ) {}
 
     /** Create a column definition with the given name and data type. */
@@ -150,6 +159,27 @@ class Column implements ExpressionInterface
     public function primaryKey(bool $primaryKey = true): static
     {
         $this->primaryKey = $primaryKey;
+
+        return $this;
+    }
+
+    /**
+     * Generate the column from an expression of the other columns of its row, which the engine computes
+     * and no statement writes: `GENERATED ALWAYS AS (expression) VIRTUAL`, or `STORED` with `stored:
+     * true`. Null makes the column written again.
+     *
+     * A virtual column is computed when it is read, and a stored one when its row is written, and kept.
+     * PostgreSQL has virtual columns from 18 alone, and indexes only a stored one; MariaDB and SQLite
+     * index both. The expression renders with its values inline, as the rest of the definition does.
+     *
+     * A generated column takes no default and no auto-increment on any engine, and rendering it refuses
+     * either. MariaDB takes no NOT NULL on one; neither MariaDB nor SQLite makes one a primary key, and
+     * PostgreSQL makes a stored one alone a primary key.
+     */
+    public function generatedAs(?ExpressionInterface $expression, bool $stored = false): static
+    {
+        $this->generatedAs = $expression;
+        $this->stored = $stored;
 
         return $this;
     }

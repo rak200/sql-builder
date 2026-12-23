@@ -1004,6 +1004,46 @@ final class PdoSmokeTest extends TestCase
         $this->assertSame(['ix_ledger_a'], $this->column("SELECT `name` FROM `sqlite_master` WHERE `type` = 'index' AND `tbl_name` = 'ledger'"));
     }
 
+    /**
+     * A generated column, as SQLite builds it (#90): each kind computed from its row, `NOT NULL`
+     * enforced on a virtual one, a unique index on a virtual one, and a virtual one added to a table
+     * that has rows. SQLite rejects a value written to one, and a stored one added to a table that
+     * has rows, which the builder leaves to it.
+     */
+    public function testAGeneratedColumnIsComputedAsItsDialectWritesIt(): void
+    {
+        $person = fn (string $first, ?string $last): bool => $this->inserts(
+            Insert::create()->into('people')->columns('first_name', 'last_name')->values($first, $last)->toSql($this->dialect)
+        );
+        $this->pdo->exec(
+            Table::create('people')
+                ->column(Column::create('first_name', DataType::VarChar)->length(50)->nullable(false))
+                ->column(Column::create('last_name', DataType::VarChar)->length(50))
+                ->column(Column::create('full_name', DataType::VarChar)->length(101)->generatedAs(Expr::concat('first_name', Expr::val(' '), 'last_name'), stored: true))
+                ->column(Column::create('last_upper', DataType::VarChar)->length(50)->nullable(false)->generatedAs(Expr::func('UPPER', 'last_name')))
+                ->toSql($this->dialect)
+        );
+        $this->assertSame(
+            [['full_name', 3], ['last_upper', 2]],
+            $this->query("SELECT `name`, `hidden` FROM pragma_table_xinfo('people') WHERE `hidden` > 1 ORDER BY `cid`")->fetchAll(PDO::FETCH_NUM)
+        );
+
+        $this->assertTrue($person('Ana', 'Lima'));
+        $this->assertSame([['Ana Lima', 'LIMA']], $this->query('SELECT `full_name`, `last_upper` FROM `people`')->fetchAll(PDO::FETCH_NUM));
+        $this->assertFalse($person('Bia', null));
+        $this->assertFalse($this->inserts(Insert::create()->into('people')->columns('first_name', 'full_name')->values('Cris', 'Cris')->toSql($this->dialect)));
+        $this->assertFalse($this->inserts(Update::create()->table('people')->set('full_name', 'Ana')->toSql($this->dialect)));
+
+        $this->pdo->exec(Index::create('ux_people_last_upper')->table('people')->columns(['last_upper'])->unique()->toSql($this->dialect));
+        $this->assertFalse($person('Cris', 'lima'));
+
+        $this->pdo->exec(Table::alter('people')->addColumn(Column::create('first_lower', DataType::VarChar)->length(50)->generatedAs(Expr::func('LOWER', 'first_name')))->toSql($this->dialect));
+        $this->assertSame(['ana'], $this->column('SELECT `first_lower` FROM `people`'));
+        $this->assertFalse($this->inserts(
+            Table::alter('people')->addColumn(Column::create('first_upper', DataType::VarChar)->length(50)->generatedAs(Expr::func('UPPER', 'first_name'), stored: true))->toSql($this->dialect)
+        ));
+    }
+
     public function testAFullJoinExecutes(): void
     {
         $version = $this->query('SELECT sqlite_version()')->fetchColumn();

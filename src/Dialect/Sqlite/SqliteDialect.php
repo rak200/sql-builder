@@ -85,7 +85,8 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ViewRenderer;
  *   {@see ColumnRenderer} and {@see TableRenderer}).
  * - **What SQLite has no form of** is refused: MERGE, sequences, schemas, `LATERAL`, `ROLLUP` and
  *   its kin, `ANY` and `ALL`, `ON DUPLICATE KEY UPDATE`, row locks (see {@see SelectRenderer}),
- *   `EXCEPT ALL` and `INTERSECT ALL` (see {@see SetRenderer}), and most of ALTER TABLE.
+ *   `EXCEPT ALL` and `INTERSECT ALL` (see {@see SetRenderer}), a primary key on a generated column
+ *   (see {@see ColumnRenderer}), and most of ALTER TABLE.
  * - **`DELETE … USING`** becomes `WHERE EXISTS`, a subquery over the other tables that holds the
  *   statement's WHERE (see {@see DeleteRenderer}).
  * - **Functions** take SQLite's forms: `DATE()`, `DATETIME()` and `TIME()` for a cast to a date or a
@@ -127,7 +128,7 @@ class SqliteDialect extends DefaultDialect
             Feature::Sequences, Feature::DropSequenceCascade, Feature::RowLocking, Feature::LockSkipLocked, Feature::LockOf,
             Feature::LockWithGrouping, Feature::LockInSetOperation, Feature::ExceptAll, Feature::IntersectAll,
             Feature::DistinctOn, Feature::IndexNullsPlacement, Feature::IndexInclude, Feature::NonBTreeIndex,
-            Feature::ConcurrentIndex => false,
+            Feature::ConcurrentIndex, Feature::ModifyGeneratedColumn => false,
             default => parent::supportedSince($feature),
         };
     }

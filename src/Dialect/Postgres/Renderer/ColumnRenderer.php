@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\Postgres\Renderer;
 
+use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as BaseColumnRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
@@ -17,6 +19,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * (*conflicting NULL/NOT NULL declarations*), and it takes no `DEFAULT` (*both default and identity
  * specified*), so a default beside it is refused. The types come from {@see PostgresDialect::columnType()}.
  *
+ * A virtual generated column renders from 18, where PostgreSQL brought it, and is refused before; it
+ * is refused as a primary key too, which PostgreSQL makes a stored generated column alone.
+ *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
 class ColumnRenderer extends BaseColumnRenderer
@@ -25,6 +30,24 @@ class ColumnRenderer extends BaseColumnRenderer
     protected function renderNullability(Column $component): string
     {
         return $component->autoIncrement ? ' NOT NULL' : parent::renderNullability($component);
+    }
+
+    /**
+     * A generated column, refusing a virtual one before 18 and as a primary key.
+     *
+     * @throws UnsupportedFeatureException for a virtual generated column the dialect's version lacks, or that is the primary key
+     */
+    protected function renderGenerated(Column $component, ExpressionInterface $expression): string
+    {
+        if (!$component->stored && !$this->dialect->supports(Feature::VirtualGeneratedColumn)) {
+            throw UnsupportedFeatureException::forVersion($this->dialect, Feature::VirtualGeneratedColumn, 'PostgreSQL', 'a virtual generated column');
+        }
+
+        if (!$component->stored && $component->primaryKey) {
+            throw new UnsupportedFeatureException("PostgreSQL has no primary key on a virtual generated column; generate {$component->name} with stored: true.");
+        }
+
+        return parent::renderGenerated($component, $expression);
     }
 
     /** An identity column, refusing a DEFAULT beside it. */

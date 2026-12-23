@@ -61,11 +61,14 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   (PostgreSQL standard-conforming strings).
  * - **ON DUPLICATE KEY UPDATE** is rejected — PostgreSQL uses `ON CONFLICT`.
  * - **What arrived in a version**: `MERGE` and `NULLS [NOT] DISTINCT` render
- *   from 15, and `RETURNING` on MERGE from 17 (see {@see supportedSince()}).
- *   Without a version, none of them does; {@see Postgres15Dialect} renders
- *   for 15.
+ *   from 15, `RETURNING` on MERGE and a change to a generated column's
+ *   expression from 17, and a virtual generated column from 18 (see
+ *   {@see supportedSince()}). Without a version, none of them does;
+ *   {@see Postgres15Dialect} renders for 15.
  * - **An index** takes its table's schema, on the table for CREATE and on the index for DROP
  *   (see {@see IndexRenderer}).
+ * - **A generated column** is refused as a primary key where it is virtual, and its expression
+ *   changes through `SET EXPRESSION` (see {@see ColumnRenderer} and {@see TableRenderer}).
  * - **A lock** is refused on a query with GROUP BY, HAVING or DISTINCT, and on an operand of a set
  *   operation, as PostgreSQL rejects both (see {@see SelectRenderer} and {@see SetRenderer}).
  * - **Functions** cast the first part of a concatenation and the value of `STRING_AGG()` to `TEXT`,
@@ -85,7 +88,7 @@ class PostgresDialect extends DefaultDialect
     /**
      * The version of PostgreSQL from which this dialect renders a feature.
      *
-     * Each version is the first of the releases measured, 14 to 17, that runs the feature.
+     * Each version is the first of the releases measured, 14 to 18, that runs the feature.
      *
      * @return bool|string true for every version, false for none, or the first version that has it
      */
@@ -93,7 +96,8 @@ class PostgresDialect extends DefaultDialect
     {
         return match ($feature) {
             Feature::Merge, Feature::NullsDistinct => '15',
-            Feature::MergeReturning => '17',
+            Feature::MergeReturning, Feature::ModifyGeneratedColumn => '17',
+            Feature::VirtualGeneratedColumn => '18',
             Feature::OnDuplicateKeyUpdate, Feature::OnConflictUpdateWithoutTarget, Feature::UpdateOrderByLimit,
             Feature::DeleteOrderByLimit, Feature::UpdateFromOrderBy, Feature::DeleteUsingOrderByLimit, Feature::IndexInTable,
             Feature::RenameWithOtherChanges, Feature::ViewIfNotExists, Feature::LockWithGrouping, Feature::LockInSetOperation => false,

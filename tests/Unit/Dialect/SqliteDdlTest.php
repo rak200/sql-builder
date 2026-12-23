@@ -355,6 +355,25 @@ final class SqliteDdlTest extends TestCase
         );
     }
 
+    /**
+     * SQLite 3.40, 3.46 and 3.54 take both kinds, `NOT NULL` on either, and a virtual column added to
+     * a table that has rows; a stored one they add only to a table that has none.
+     */
+    public function testAGeneratedColumnRendersOnSqlite(): void
+    {
+        $dialect = new SqliteDialect();
+
+        $this->assertSame(
+            '`b` INT NOT NULL GENERATED ALWAYS AS ((`a` + 1)) VIRTUAL',
+            Column::create('b', DataType::Int)->nullable(false)->generatedAs(Expression::add('a', 1))->toSql($dialect)
+        );
+        $this->assertSame('`b` INT NULL GENERATED ALWAYS AS ((`a` + 1)) STORED', Column::create('b', DataType::Int)->generatedAs(Expression::add('a', 1), stored: true)->toSql($dialect));
+        $this->assertSame(
+            'ALTER TABLE `t` ADD COLUMN `b` INT NULL GENERATED ALWAYS AS ((`a` + 1)) VIRTUAL',
+            Table::alter('t')->addColumn(Column::create('b', DataType::Int)->generatedAs(Expression::add('a', 1)))->toSql($dialect)
+        );
+    }
+
     public function testRenderingLeavesTheIndexAsItWas(): void
     {
         $index = Index::create('ix')->table('rep.t')->columns(['a']);
@@ -457,6 +476,18 @@ final class SqliteDdlTest extends TestCase
             ],
             'two operations' => [static fn (Dialect $d): string => $alter()->dropColumn('a')->dropColumn('b')->toSql($d), $oneOperation],
             'MODIFY COLUMN' => [static fn (Dialect $d): string => $alter()->modifyColumn($column())->toSql($d), sprintf($noOperation, 'MODIFY COLUMN')],
+            "MODIFY COLUMN of a generated column's expression" => [
+                static fn (Dialect $d): string => $alter()->modifyColumn($column()->generatedAs(Expression::ref('a'), stored: true))->toSql($d),
+                sprintf($noOperation, 'MODIFY COLUMN'),
+            ],
+            'a generated primary key' => [
+                static fn (Dialect $d): string => $column()->primaryKey()->generatedAs(Expression::ref('a'))->toSql($d),
+                'SQLite has no primary key on a generated column; index id as UNIQUE instead.',
+            ],
+            'a generated primary key, in its table' => [
+                static fn (Dialect $d): string => Table::create('t')->column(Column::create('a', DataType::Int))->column($column()->primaryKey()->generatedAs(Expression::ref('a'), stored: true))->toSql($d),
+                'SQLite has no primary key on a generated column; index id as UNIQUE instead.',
+            ],
             'ADD CONSTRAINT' => [static fn (Dialect $d): string => $alter()->constraint(UniqueKey::create('uq')->columns(['a']))->toSql($d), sprintf($noOperation, 'ADD CONSTRAINT')],
             'DROP CONSTRAINT' => [static fn (Dialect $d): string => $alter()->dropConstraint('uq')->toSql($d), sprintf($noOperation, 'DROP CONSTRAINT')],
             'ADD COLUMN with a primary key' => [

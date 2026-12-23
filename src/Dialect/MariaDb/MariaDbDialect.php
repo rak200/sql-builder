@@ -94,6 +94,9 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   `concurrently()` writes `LOCK=NONE` (see {@see IndexRenderer}).
  * - **Column types**: `Jsonb` is `JSON` and `TimestampTz` is `TIMESTAMP` (see
  *   {@see columnType()}), and `Uuid` is `BINARY(16)` (see {@see ColumnRenderer}).
+ * - **Generated columns** render without `NULL`, which MariaDB takes beside
+ *   none, and are refused `NOT NULL` and a primary key (see
+ *   {@see ColumnRenderer}).
  * - **Sequences** write `NOCACHE` and `NOCYCLE`, and DROP SEQUENCE accepts
  *   neither `CASCADE` nor `RESTRICT` (see {@see SequenceRenderer}).
  * - **TRUNCATE TABLE** rejects PostgreSQL-only `RESTART IDENTITY` /

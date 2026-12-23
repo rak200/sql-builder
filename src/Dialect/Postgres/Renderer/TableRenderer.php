@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\Postgres\Renderer;
 
+use InvalidArgumentException;
+use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Table;
+use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as BaseTableRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
@@ -19,7 +22,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * Refuses a rename beside another operation: PostgreSQL 17 takes `RENAME COLUMN` and `RENAME TO` only
  * as the one operation of their ALTER TABLE, which {@see Table::toStatements()} gives each.
  *
- * Translates `modifyColumn()`, whose MODIFY COLUMN PostgreSQL has no form of, into ALTER COLUMN.
+ * Translates `modifyColumn()`, whose MODIFY COLUMN PostgreSQL has no form of, into ALTER COLUMN, and
+ * a generated column's into `SET EXPRESSION` from 17, where PostgreSQL brought it.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  *
@@ -79,6 +83,14 @@ class TableRenderer extends BaseTableRenderer
      * restate. A type PostgreSQL cannot cast to automatically needs a `USING` clause, which this
      * does not render. Making the column an identity or a primary key is refused, as each is an
      * operation of its own there.
+     *
+     * A generated column has no default, and PostgreSQL rejects `DROP DEFAULT` on one, so its third
+     * change is `SET EXPRESSION AS (expr)`, which PostgreSQL has from 17. It changes the expression
+     * of a column that is generated already, and keeps it stored or virtual, as it was: PostgreSQL has
+     * no form that changes either, nor one that generates a written column.
+     *
+     * @throws UnsupportedFeatureException for an identity, a primary key, or a generated column the dialect's version cannot change
+     * @throws InvalidArgumentException    for a generated column with a default
      */
     private function renderColumnChange(Column $column): string
     {
@@ -91,9 +103,35 @@ class TableRenderer extends BaseTableRenderer
         return implode(', ', [
             $alter . ' TYPE ' . $this->dialect->columnType($column),
             $alter . ($column->nullable ? ' DROP NOT NULL' : ' SET NOT NULL'),
-            $column->default === null
-                ? $alter . ' DROP DEFAULT'
-                : $alter . ' SET DEFAULT ' . $this->dialect->renderExpression($column->default),
+            match (true) {
+                $column->generatedAs !== null => $alter . $this->renderExpressionChange($column, $column->generatedAs),
+                $column->default === null => $alter . ' DROP DEFAULT',
+                default => $alter . ' SET DEFAULT ' . $this->dialect->renderExpression($column->default),
+            },
         ]);
+    }
+
+    /**
+     * ` SET EXPRESSION AS (expr)`, refused before 17, for a virtual column before 18, and beside a
+     * default.
+     *
+     * @throws UnsupportedFeatureException where the dialect's version has no such change, or no virtual column
+     * @throws InvalidArgumentException    for a generated column with a default
+     */
+    private function renderExpressionChange(Column $column, ExpressionInterface $expression): string
+    {
+        if ($column->default !== null) {
+            throw new InvalidArgumentException("A generated column takes no default; drop the default of {$column->name} or its generatedAs().");
+        }
+
+        if (!$this->dialect->supports(Feature::ModifyGeneratedColumn)) {
+            throw UnsupportedFeatureException::forVersion($this->dialect, Feature::ModifyGeneratedColumn, 'PostgreSQL', "a change to a generated column's expression");
+        }
+
+        if (!$column->stored && !$this->dialect->supports(Feature::VirtualGeneratedColumn)) {
+            throw UnsupportedFeatureException::forVersion($this->dialect, Feature::VirtualGeneratedColumn, 'PostgreSQL', 'a virtual generated column');
+        }
+
+        return ' SET EXPRESSION AS (' . $this->dialect->renderExpression($expression) . ')';
     }
 }
