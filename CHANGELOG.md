@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.18.0](https://github.com/rak200/sql-builder/compare/0.17.0...0.18.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* render each dialect for a version of its engine, read from the server by Dialect::fromPdo() ([#136](https://github.com/rak200/sql-builder/issues/136))
+* an index name is one identifier, dots included, and its schema comes from its table ([#129](https://github.com/rak200/sql-builder/issues/129))
+
+### Features
+
+* accept a Set wherever a Select is accepted ([#142](https://github.com/rak200/sql-builder/issues/142)) ([a703e18](https://github.com/rak200/sql-builder/commit/a703e182d87e4833dbe2e1104763a46e50a8ff95))
+* add EXCEPT ALL and INTERSECT ALL, as all: true on Set::except() and Set::intersect() ([#149](https://github.com/rak200/sql-builder/issues/149)) ([a262616](https://github.com/rak200/sql-builder/commit/a262616bb576b780c835f5befbf8eae93d215783))
+* add Expr::concat(), cast(), random(), extract(), dateAdd(), stringAgg() and aggregate filter() ([#151](https://github.com/rak200/sql-builder/issues/151)) ([79952ec](https://github.com/rak200/sql-builder/commit/79952ec012c10194a10b77393e2ffcc74e91cb43))
+* add Expr::sql(), raw SQL whose ? and {name} placeholders take values, read as PDO reads them ([#139](https://github.com/rak200/sql-builder/issues/139)) ([c367294](https://github.com/rak200/sql-builder/commit/c367294199f6c10633151d4a36631a9823ffe32f))
+* add Insert::rows() from keyed records, Insert::chunk() and Update::setAll() ([#146](https://github.com/rak200/sql-builder/issues/146)) ([eb190a8](https://github.com/rak200/sql-builder/commit/eb190a888d0176e6b721eb163b94ced8d19e47e1))
+* add page(), toCount(), toExists(), keyset seekAfter() and Expr::row() ([#143](https://github.com/rak200/sql-builder/issues/143)) ([bce6854](https://github.com/rak200/sql-builder/commit/bce6854c3cd7cc9059f579a415ca5ed48f7c2069))
+* add PreparedStatement::toDebugSql() and a JSON form for logs ([#147](https://github.com/rak200/sql-builder/issues/147)) ([18cae25](https://github.com/rak200/sql-builder/commit/18cae259c3fc848179b1bd4efd8c4d421d64bea5))
+* add row locks to Select: forUpdate(), forShare(), noWait() and skipLocked() ([#148](https://github.com/rak200/sql-builder/issues/148)) ([452d0cc](https://github.com/rak200/sql-builder/commit/452d0cc8adf1bd5880dec4e99775d7914b46d176))
+* add Schema::diff(), the ALTER TABLE between two definitions of a table ([#160](https://github.com/rak200/sql-builder/issues/160)) ([06e51fc](https://github.com/rak200/sql-builder/commit/06e51fcd964d816e5a5d2ba17b88774aff587d05))
+* add Select::distinctOn(), the first row of each group on PostgreSQL ([#150](https://github.com/rak200/sql-builder/issues/150)) ([8e9e5df](https://github.com/rak200/sql-builder/commit/8e9e5df1572b06fd8a0e0ccd2003daba44827972))
+* bind each prepared value with its PDO type, and take backed enums and dates as values ([#134](https://github.com/rak200/sql-builder/issues/134)) ([670349e](https://github.com/rak200/sql-builder/commit/670349eb58e3df8ca122a4d0227d268795f49257))
+* generated columns, stored or virtual, from Column::generatedAs() ([#157](https://github.com/rak200/sql-builder/issues/157)) ([625158c](https://github.com/rak200/sql-builder/commit/625158ce4df801aa670ac504c58902bc20088a66))
+* make the upsert portable, with Expr::excluded(), DO NOTHING on MariaDB and defaultValues() ([#135](https://github.com/rak200/sql-builder/issues/135)) ([e2e0e9d](https://github.com/rak200/sql-builder/commit/e2e0e9d2fd0acb9251cb1ca1e3836f5613ad0053))
+* match text as typed with contains(), startsWith() and endsWith(), plus ilike() and regexp() ([#137](https://github.com/rak200/sql-builder/issues/137)) ([746fdbf](https://github.com/rak200/sql-builder/commit/746fdbf3cae19e87a7c4cf11c15b5d36e09f6b10))
+* portable DDL with precision(), ifNotExists(), Jsonb, TimestampTz and Table::toStatements() ([#154](https://github.com/rak200/sql-builder/issues/154)) ([171328f](https://github.com/rak200/sql-builder/commit/171328f2db04d9719115c27ffd74bdf6d7ed2826))
+* read JSON documents with Expr::json(), Expr::jsonContains() and Expr::jsonLength() ([#153](https://github.com/rak200/sql-builder/issues/153)) ([782b02c](https://github.com/rak200/sql-builder/commit/782b02ced4b68fc1a2f590a19664d9a3ba923582))
+* render each dialect for a version of its engine, read from the server by Dialect::fromPdo() ([#136](https://github.com/rak200/sql-builder/issues/136)) ([40c5254](https://github.com/rak200/sql-builder/commit/40c5254839349da0be01dea69e32dbf816aa1c72))
+* render Update::from() and Delete::using() on MariaDB, and Delete::using() on SQLite ([#152](https://github.com/rak200/sql-builder/issues/152)) ([ba4584b](https://github.com/rak200/sql-builder/commit/ba4584bf8174ed907d01c20208cbb70a3658c4e5))
+* reversible DDL, with reverse() on every builder and a Migration that derives down() ([#159](https://github.com/rak200/sql-builder/issues/159)) ([3a7c79e](https://github.com/rak200/sql-builder/commit/3a7c79e1068ec870896474762ee5b73708b05ded))
+* type raw SQL inputs literal-string, report request data in Expr::binary(), add Expr::pick() ([#140](https://github.com/rak200/sql-builder/issues/140)) ([ab62e33](https://github.com/rak200/sql-builder/commit/ab62e330e87314bf807b33abbb71dd7236bbca74))
+
+
+### Bug Fixes
+
+* an index name is one identifier, dots included, and its schema comes from its table ([#129](https://github.com/rak200/sql-builder/issues/129)) ([05b9cd0](https://github.com/rak200/sql-builder/commit/05b9cd0628e6f5893c2f21a939ae4af788b7ce5d))
+* on MariaDB, a set operand with a WITH of its own is read from a derived table ([#131](https://github.com/rak200/sql-builder/issues/131)) ([29b11ce](https://github.com/rak200/sql-builder/commit/29b11ceaae6b31b62bca6f36191fb6ff4aaaf1a6))
+
 ## [0.17.0](https://github.com/rak200/sql-builder/compare/0.16.1...0.17.0) (2026-12-16)
 
 
