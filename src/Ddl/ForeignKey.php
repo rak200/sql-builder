@@ -63,7 +63,7 @@ class ForeignKey extends Constraint
     /**
      * Set the referenced table and its column list.
      *
-     * @param array<int, string> $columns
+     * @param array<string> $columns
      */
     public function references(string $table, array $columns): static
     {

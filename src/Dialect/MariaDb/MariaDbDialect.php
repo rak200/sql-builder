@@ -126,6 +126,8 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   a descending index key before 10.8, which it builds ascending, and an
  *   index `USING HASH`, which InnoDB builds as a B-tree, are rejected (see
  *   {@see JoinRenderer}, {@see ForeignKeyRenderer} and {@see IndexRenderer}).
+ *   So is a table's rename beside another operation in one ALTER TABLE, which
+ *   can lose the table's foreign keys (see {@see TableRenderer}).
  * - **What it spells differently**: a GROUP BY that is one `ROLLUP` renders as
  *   `WITH ROLLUP`, and a share lock as `LOCK IN SHARE MODE` (see
  *   {@see SelectRenderer}); `NULLS FIRST` / `NULLS LAST` are emulated with

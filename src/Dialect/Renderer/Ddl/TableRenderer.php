@@ -38,9 +38,10 @@ class TableRenderer implements ComponentRenderer
      * an ALTER TABLE, and it carries the table's `IF NOT EXISTS`; an index dropped there becomes a
      * `DROP INDEX` of its own, in its place. A comment becomes a `COMMENT ON` of its own, after the
      * statement that defines what it describes, and before the indexes of a new table. An operation
-     * that stands alone gets an ALTER TABLE of its own, one the engine takes only apart from an
-     * operation before it starts the next, and the operations keep their order. A statement after a
-     * rename of the table names it as renamed, in the schema it was in.
+     * that stands alone gets an ALTER TABLE of its own, and one the engine takes only apart from an
+     * operation before it starts the next. The operations keep their order, but where
+     * {@see inOrder()} gives them another. A statement after a rename of the table names it as
+     * renamed, in the schema it was in.
      *
      * @return list<string>
      *
@@ -175,6 +176,17 @@ class TableRenderer implements ComponentRenderer
     }
 
     /**
+     * The operations of an ALTER TABLE in the order its statements run them, which is the order they
+     * were queued in.
+     *
+     * @return list<AlterOperation>
+     */
+    protected function inOrder(Table $table): array
+    {
+        return $table->alterOperations;
+    }
+
+    /**
      * Render ALTER TABLE, its operations in the order they were queued.
      *
      * A statement that adds or drops an index `concurrently()` ends with `, LOCK=NONE`, the form
@@ -270,6 +282,17 @@ class TableRenderer implements ComponentRenderer
     }
 
     /**
+     * The table's name after a rename. A new name that names no schema keeps the table in the one it
+     * was in, as PostgreSQL keeps it in its schema and SQLite in its database.
+     */
+    protected function renamed(string $name, string $new): string
+    {
+        $dot = strrpos($name, '.');
+
+        return $dot === false || str_contains($new, '.') ? $new : substr($name, 0, $dot + 1) . $new;
+    }
+
+    /**
      * CREATE TABLE, followed by a COMMENT ON for each comment and a CREATE INDEX for each index where
      * the engine takes none inside it.
      *
@@ -325,7 +348,7 @@ class TableRenderer implements ComponentRenderer
         $pieces = [];
         $name = $table->name;
         $group = null;
-        foreach ($table->alterOperations as $operation) {
+        foreach ($this->inOrder($table) as $operation) {
             $comments = [];
             if ($this->commentsApart()) {
                 $comments = $this->commentsOf($name, $operation);
@@ -430,17 +453,6 @@ class TableRenderer implements ComponentRenderer
     private static function uncommented(Column $column): Column
     {
         return (clone $column)->comment(null);
-    }
-
-    /**
-     * The table's name after a rename. A new name that names no schema keeps the table in the one it
-     * was in, as PostgreSQL keeps it in its schema and SQLite in its database.
-     */
-    private function renamed(string $name, string $new): string
-    {
-        $dot = strrpos($name, '.');
-
-        return $dot === false || str_contains($new, '.') ? $new : substr($name, 0, $dot + 1) . $new;
     }
 
     /**

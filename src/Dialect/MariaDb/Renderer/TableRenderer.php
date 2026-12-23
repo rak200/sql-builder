@@ -25,18 +25,23 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *
  * A primary key given to `Table::dropConstraint()` drops with `DROP PRIMARY KEY`: MariaDB names every
  * primary key `PRIMARY`, whatever name it was given, so `DROP CONSTRAINT` by that name finds none. A
- * foreign key given to it drops with `DROP FOREIGN KEY`: in an ALTER TABLE that rebuilds the table,
- * as dropping its primary key, changing a column's type or adding a foreign key does, `DROP
- * CONSTRAINT` keeps a foreign key in place and enforced, without a word, from 10.4 to 13.1
- * (MDEV-28904, MDEV-32270), and 10.4 keeps one in its dictionary, under the old name, when the
- * statement renames the table too. A constraint dropped by its name keeps `DROP CONSTRAINT`, as
- * nothing says what kind it is.
+ * foreign key given to it drops with `DROP FOREIGN KEY`: in an ALTER TABLE that copies the table, as
+ * dropping its primary key, changing a column's type or adding a foreign key does, `DROP CONSTRAINT`
+ * keeps a foreign key in place and enforced, without a word, from 10.4 to 13.1 (MDEV-28904,
+ * MDEV-32270). A constraint dropped by its name keeps `DROP CONSTRAINT`, as nothing says what kind it
+ * is.
  *
  * An operation MariaDB refuses beside one before it in the same ALTER TABLE starts the next one, which
  * {@see Table::toStatements()} gives it, and `toSql()` refuses: a change to a column, or its drop,
  * beside its rename, which MariaDB refuses by either name and in either order, from 10.5 to 13.1;
  * and, before 12.1, a foreign key added by the name of one the statement drops, which MariaDB holds
  * until the statement ends (MDEV-30416).
+ *
+ * A rename of the table beside any other operation is refused there too, though MariaDB runs it. Where
+ * one ALTER TABLE renames the table and copies it, MariaDB, from 10.4 to 13.1, drops the table's
+ * foreign keys, and leaves the ones that reference the table naming it as it was, both without a word
+ * (MDEV-25885). Whether it copies the table depends on the table too, which the builder does not hold,
+ * so {@see Table::toStatements()} gives every rename an ALTER TABLE of its own, after the others.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  *
@@ -80,9 +85,9 @@ class TableRenderer extends BaseTableRenderer
     }
 
     /**
-     * Whether MariaDB refuses the operation beside one queued before it in the same ALTER TABLE: a
-     * change to a column, or its drop, beside its rename, and, before 12.1, a foreign key added by the
-     * name of one dropped.
+     * Whether the operation starts the next ALTER TABLE, given those queued before it in this one: a
+     * change to a column, or its drop, beside its rename; before 12.1, a foreign key added by the name
+     * of one dropped; and any operation beside a rename of the table.
      *
      * @param list<AlterOperation> $queued
      * @param AlterOperation       $operation
@@ -93,9 +98,39 @@ class TableRenderer extends BaseTableRenderer
     }
 
     /**
-     * Render ALTER TABLE, refusing an operation MariaDB takes only apart from one before it.
+     * The operations with a rename of the table after all the others, which so share an ALTER TABLE as
+     * they would without it: MariaDB refuses to drop an index that a foreign key needs, or the primary
+     * key of an AUTO_INCREMENT column, in a statement that does not replace it.
      *
-     * @throws UnsupportedFeatureException for an operation MariaDB refuses beside one before it
+     * The others then run on the table by the name it had, as they do in one ALTER TABLE that renames
+     * it. A foreign key that references the table by the name a rename gave it is given the name it
+     * had, and follows the rename. Of two renames the last is enough, as nothing runs between them.
+     *
+     * @return list<AlterOperation>
+     */
+    protected function inOrder(Table $table): array
+    {
+        $name = $table->name;
+        [$others, $rename] = [[], []];
+        foreach ($table->alterOperations as $operation) {
+            if ($operation['type'] === 'RENAME TO') {
+                $rename = [$operation];
+                $name = $this->renamed($name, $operation['name']);
+            } elseif ($operation['type'] === 'ADD CONSTRAINT' && $operation['constraint'] instanceof ForeignKey && $operation['constraint']->referenceTable === $name) {
+                $key = $operation['constraint'];
+                $others[] = ['type' => 'ADD CONSTRAINT', 'constraint' => (clone $key)->references($table->name, $key->referenceColumns)];
+            } else {
+                $others[] = $operation;
+            }
+        }
+
+        return [...$others, ...$rename];
+    }
+
+    /**
+     * Render ALTER TABLE, refusing an operation that cannot stand beside one before it.
+     *
+     * @throws UnsupportedFeatureException for an operation {@see Table::toStatements()} gives an ALTER TABLE of its own
      */
     protected function renderAlter(Table $component): string
     {
@@ -134,8 +169,8 @@ class TableRenderer extends BaseTableRenderer
     }
 
     /**
-     * Why MariaDB refuses the operation beside one queued before it in the same ALTER TABLE, or null
-     * where it takes it.
+     * Why the operation cannot stand beside one queued before it in the same ALTER TABLE, or null where
+     * it can.
      *
      * @param list<AlterOperation> $queued
      * @param AlterOperation       $operation
@@ -143,6 +178,10 @@ class TableRenderer extends BaseTableRenderer
     private function refusal(array $queued, array $operation): ?string
     {
         foreach ($queued as $before) {
+            if ($before['type'] === 'RENAME TO' || $operation['type'] === 'RENAME TO') {
+                return "MariaDB can lose a table's foreign keys to its rename beside another operation in one ALTER TABLE.";
+            }
+
             $column = self::changedBesideRename($before, $operation);
             if ($column !== null) {
                 return "MariaDB takes no change to column {$column} beside its rename in one ALTER TABLE.";

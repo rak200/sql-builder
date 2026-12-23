@@ -163,7 +163,7 @@ holds, and [Migrations](docs/migrations.md#on-each-engine) says what each engine
 
 **A drop given the definition renders by the constraint's kind.** MariaDB names every primary key
 `PRIMARY`, and its `DROP CONSTRAINT` keeps a foreign key, still enforced and without a word, in an
-`ALTER TABLE` that rebuilds the table, so its dialect drops the one with `DROP PRIMARY KEY` and the
+`ALTER TABLE` that copies the table, so its dialect drops the one with `DROP PRIMARY KEY` and the
 other with `DROP FOREIGN KEY`, which it can do only when the drop holds the constraint. A drop by
 name renders as `DROP CONSTRAINT` on every dialect, as a name does not say what it names.
 
@@ -190,6 +190,16 @@ MariaDB refuses a change to a column beside its rename, and before 12.1 a foreig
 beside its drop. The diff orders its operations once, for every engine, and `toStatements()` starts
 a new `ALTER TABLE` where MariaDB needs one. That keeps the diff one description of the change,
 which each dialect renders as its engine takes it.
+
+**On MariaDB a table is renamed last, alone, wherever its rename was queued.** MariaDB runs a rename
+beside other operations, but where that `ALTER TABLE` copies the table it drops the table's foreign
+keys, without a word. Which operations copy a table depends on the table, which the builder never
+sees, so the dialect splits every rename off rather than keep a list of the operations that are
+safe beside one. It goes after the others, not in its place between them, because they have to stay
+in one statement: MariaDB refuses to drop an index that a foreign key needs, or the primary key of
+an `AUTO_INCREMENT` column, without its replacement, and a diff drops before the rename and adds
+after it. The others then run on the table by its old name, which is how MariaDB reads one
+`ALTER TABLE` that renames it.
 
 ## A value is quoted or refused
 

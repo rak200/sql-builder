@@ -1577,7 +1577,7 @@ final class EngineTest extends TestCase
             ->renameTo('sqlb_u')
             ->dropColumn('doc')
         ;
-        $this->assertCount(['mariadb' => 1, 'postgres' => 4][$engine], $alter->toStatements($this->dialect));
+        $this->assertCount(['mariadb' => 2, 'postgres' => 4][$engine], $alter->toStatements($this->dialect));
 
         foreach ($alter->toStatements($this->dialect) as $sql) {
             $this->pdo->exec($sql);
@@ -1894,11 +1894,11 @@ final class EngineTest extends TestCase
      * key that had none of its own. The first ALTER TABLE adds an index named for its table and then
      * renames the table, so the reverse drops the index from the table as renamed. Each ALTER TABLE adds
      * a foreign key beside a primary key, so each reverse drops the foreign key in a statement that
-     * rebuilds the table: there MariaDB's DROP CONSTRAINT keeps the key on a table that keeps its name,
-     * and 10.4 keeps it in its dictionary, under the old name, on one the statement renames, where no
-     * information_schema view shows it and only running up again finds it. So the case runs up and down
-     * twice. MariaDB takes no foreign key between temporary tables, so the case creates its tables and
-     * drops them; PostgreSQL runs DDL inside a transaction, and the case rolls it back.
+     * copies the table, where MariaDB's DROP CONSTRAINT keeps the key. The case runs up and down twice,
+     * as only running up again finds a key that MariaDB 10.4 keeps in its dictionary, where no
+     * information_schema view shows it. MariaDB takes no foreign key between temporary tables, so the
+     * case creates its tables and drops them; PostgreSQL runs DDL inside a transaction, and the case
+     * rolls it back.
      *
      * @param 'mariadb'|'postgres' $engine
      */
@@ -1999,11 +1999,11 @@ final class EngineTest extends TestCase
      * reverse the one its first creates, on both engines, and keeps the row it holds but for what it
      * drops: an identity widened, a column changed with its comment taken, a column renamed beside
      * an index that follows it, one renamed and changed, one added and one dropped with its index, an
-     * index changed, a foreign key and a CHECK changed by their names, and the table renamed and its
-     * comment changed. A diff keeps no column's place, so the definitions compare sorted. MariaDB
-     * 10.4 has no RENAME COLUMN, so there the definitions rename no column. MariaDB takes no foreign
-     * key between temporary tables, so the case creates its tables and drops them; PostgreSQL runs
-     * DDL inside a transaction, and the case rolls it back.
+     * index changed, a foreign key and a CHECK changed by their names, one foreign key that stays, and
+     * the table renamed and its comment changed. A diff keeps no column's place, so the definitions
+     * compare sorted. MariaDB 10.4 has no RENAME COLUMN, so there the definitions rename no column.
+     * MariaDB takes no foreign key between temporary tables, so the case creates its tables and drops
+     * them; PostgreSQL runs DDL inside a transaction, and the case rolls it back.
      *
      * @param 'mariadb'|'postgres' $engine
      */
@@ -2014,10 +2014,12 @@ final class EngineTest extends TestCase
         $renames = $engine === 'postgres' || $this->dialect->versionAtLeast('10.5') ? ['name' => 'title', 'note' => 'remark'] : [];
         $named = static fn (string $column): string => $renames[$column] ?? $column;
         $key = static fn (): ForeignKey => ForeignKey::create('sqlb_d_fk')->columns(['parent_id'])->references('sqlb_d_parent', ['id']);
+        $kept = static fn (): ForeignKey => ForeignKey::create('sqlb_d_kept')->columns(['owner_id'])->references('sqlb_d_parent', ['id']);
         $before = Table::create('sqlb_d_t')
             ->columns(
                 Column::create('id', DataType::Int)->nullable(false)->autoIncrement(),
                 Column::create('parent_id', DataType::Int),
+                Column::create('owner_id', DataType::Int),
                 Column::create('amount', DataType::Int)->comment('Cents'),
                 Column::create('name', DataType::VarChar)->length(20),
                 Column::create('note', DataType::VarChar)->length(20),
@@ -2025,6 +2027,7 @@ final class EngineTest extends TestCase
             )
             ->constraint(PrimaryKey::create('sqlb_d_pk')->columns(['id']))
             ->constraint($key())
+            ->constraint($kept())
             ->constraint(Check::create('sqlb_d_ck')->condition('amount >= 0'))
             ->index(Index::create('sqlb_d_name')->columns(['name']))
             ->index(Index::create('sqlb_d_amount')->columns(['amount']))
@@ -2035,6 +2038,7 @@ final class EngineTest extends TestCase
             ->columns(
                 Column::create('id', DataType::BigInt)->nullable(false)->autoIncrement(),
                 Column::create('parent_id', DataType::Int),
+                Column::create('owner_id', DataType::Int),
                 Column::create('amount', DataType::BigInt)->nullable(false)->default(0),
                 Column::create($named('name'), DataType::VarChar)->length(20),
                 Column::create($named('note'), DataType::VarChar)->length(50)->comment('Remark'),
@@ -2042,6 +2046,7 @@ final class EngineTest extends TestCase
             )
             ->constraint(PrimaryKey::create('sqlb_d_pk')->columns(['id']))
             ->constraint($key()->onDelete(ForeignKeyAction::CASCADE))
+            ->constraint($kept())
             ->constraint(Check::create('sqlb_d_ck')->condition('amount >= 0 AND amount < 1000000'))
             ->index(Index::create('sqlb_d_name')->columns([$named('name')]))
             ->index(Index::create('sqlb_d_amount')->columns(['amount', 'id']))
@@ -2081,6 +2086,89 @@ final class EngineTest extends TestCase
             $this->assertSame([['5', 'ana', 'first', null]], $this->table('SELECT amount, name, note, legacy FROM sqlb_d_t'));
         } finally {
             $engine === 'postgres' ? $this->pdo->rollBack() : $drop();
+        }
+    }
+
+    /**
+     * A table renamed beside other changes keeps the foreign keys they do not drop, and a table that
+     * references it follows the rename: each key takes a row whose parent is there, and refuses one whose
+     * parent is not. MariaDB loses them all where one ALTER TABLE both renames the table and copies it, as
+     * either one here would (MDEV-25885). Each also replaces, around the rename, what MariaDB drops only
+     * in the statement that replaces it: the index of a foreign key that stays, and the primary key of an
+     * AUTO_INCREMENT column. The key the orders get references them by the name the rename gives them.
+     *
+     * MariaDB takes no foreign key between temporary tables, so there the case creates its tables and
+     * drops them. PostgreSQL's are temporary, as a refused row would end a transaction. MariaDB can keep
+     * a key it loses in its dictionary, so a server this case once failed on may refuse to create the
+     * orders again, with errno 121.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testATableRenamedBesideOtherChangesKeepsItsForeignKeys(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $id = static fn (): Column => Column::create('id', DataType::Int)->nullable(false);
+        $int = static fn (string $name): Column => Column::create($name, DataType::Int);
+        $key = static fn (string $name, string $column, string $table): ForeignKey => ForeignKey::create($name)->columns([$column])->references($table, ['id']);
+        $primary = static fn (string $name, string ...$columns): PrimaryKey => PrimaryKey::create($name)->columns(array_values($columns));
+        $run = function (Table $table) use ($engine): void {
+            foreach ($table->toStatements($this->dialect) as $sql) {
+                $this->execute($engine === 'postgres' ? str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $sql) : $sql);
+            }
+        };
+        $drop = function (): void {
+            foreach (['sqlb_r_line', 'sqlb_r_item', 'sqlb_r_order', 'sqlb_r_sale', 'sqlb_r_user'] as $table) {
+                $this->execute("DROP TABLE IF EXISTS {$table}");
+            }
+        };
+        $drop();
+
+        try {
+            $run(Table::create('sqlb_r_user')->column($id())->constraint($primary('sqlb_r_user_pk', 'id')));
+            $run(Table::create('sqlb_r_order')
+                ->columns($id(), $int('user_id'), $int('parent_id'), $int('total'))
+                ->constraint($primary('sqlb_r_order_pk', 'id'))
+                ->index(Index::create('sqlb_r_order_ix')->columns(['user_id']))
+                ->constraint($key('sqlb_r_order_user', 'user_id', 'sqlb_r_user')));
+            $run(Table::create('sqlb_r_line')
+                ->columns($id()->autoIncrement(), $int('order_id')->nullable(false))
+                ->constraint($primary('sqlb_r_line_pk', 'id'))
+                ->constraint($key('sqlb_r_line_order', 'order_id', 'sqlb_r_order')));
+            $this->execute('INSERT INTO sqlb_r_user (id) VALUES (1)');
+            $this->execute('INSERT INTO sqlb_r_order (id, user_id) VALUES (1, 1)');
+
+            $run(Table::alter('sqlb_r_order')
+                ->dropIndex('sqlb_r_order_ix')
+                ->renameTo('sqlb_r_sale')
+                ->modifyColumn(Column::create('total', DataType::BigInt))
+                ->constraint($key('sqlb_r_sale_parent', 'parent_id', 'sqlb_r_sale'))
+                ->index(Index::create('sqlb_r_order_ix')->columns(['user_id', 'total'])));
+            $this->assertSame(
+                ['its user' => true, 'no user' => false, 'its parent' => true, 'no parent' => false, 'a line of it' => true, 'a line of none' => false],
+                array_map($this->writes(...), [
+                    'its user' => 'INSERT INTO sqlb_r_sale (id, user_id) VALUES (2, 1)',
+                    'no user' => 'INSERT INTO sqlb_r_sale (id, user_id) VALUES (3, 9)',
+                    'its parent' => 'INSERT INTO sqlb_r_sale (id, parent_id) VALUES (4, 1)',
+                    'no parent' => 'INSERT INTO sqlb_r_sale (id, parent_id) VALUES (5, 9)',
+                    'a line of it' => 'INSERT INTO sqlb_r_line (order_id) VALUES (1)',
+                    'a line of none' => 'INSERT INTO sqlb_r_line (order_id) VALUES (9)',
+                ])
+            );
+
+            $run(Table::alter('sqlb_r_line')
+                ->dropConstraint($primary('sqlb_r_line_pk', 'id'))
+                ->renameTo('sqlb_r_item')
+                ->constraint($primary('sqlb_r_line_pk', 'id', 'order_id')));
+            $this->assertSame(
+                ['an item' => true, 'an item of none' => false],
+                array_map($this->writes(...), [
+                    'an item' => 'INSERT INTO sqlb_r_item (order_id) VALUES (1)',
+                    'an item of none' => 'INSERT INTO sqlb_r_item (order_id) VALUES (9)',
+                ])
+            );
+        } finally {
+            $drop();
         }
     }
 

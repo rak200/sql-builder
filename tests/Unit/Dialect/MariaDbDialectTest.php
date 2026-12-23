@@ -268,7 +268,7 @@ final class MariaDbDialectTest extends TestCase
         $this->assertSame('`doc` JSON NULL', Column::create('doc', DataType::Json)->toSql($dialect));
     }
 
-    /** MariaDB takes a table's indexes inside it and every ALTER TABLE operation beside any other. */
+    /** MariaDB takes a table's indexes inside it, and the operations of an ALTER TABLE in one statement but for the table's rename (#163). */
     public function testATableIsOneStatement(): void
     {
         $dialect = new MariaDbDialect();
@@ -280,7 +280,7 @@ final class MariaDbDialectTest extends TestCase
         $altered = Table::alter('orders')->renameColumn('a', 'b')->index(Index::create('i')->columns(['b'])->ifNotExists())->renameTo('o');
 
         $this->assertSame(['CREATE TABLE IF NOT EXISTS `orders` (`user_id` INT NULL, INDEX `i` (`user_id`))'], $created->toStatements($dialect));
-        $this->assertSame(['ALTER TABLE `orders` RENAME COLUMN `a` TO `b`, ADD INDEX IF NOT EXISTS `i` (`b`), RENAME TO `o`'], $altered->toStatements($dialect));
+        $this->assertSame(['ALTER TABLE `orders` RENAME COLUMN `a` TO `b`, ADD INDEX IF NOT EXISTS `i` (`b`)', 'ALTER TABLE `orders` RENAME TO `o`'], $altered->toStatements($dialect));
     }
 
     /** An index's name is one identifier, a dot in it included, wherever MariaDB names it (#128). */
