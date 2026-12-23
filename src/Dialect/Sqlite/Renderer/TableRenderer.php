@@ -23,6 +23,7 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   rows.
  * - **{@see Table::toStatements()}** gives an index a `CREATE INDEX` of its own and each operation
  *   an ALTER TABLE of its own.
+ * - **A comment** is refused, as SQLite keeps none.
  * - **DROP TABLE** takes neither `CASCADE` nor `RESTRICT`.
  * - **TRUNCATE TABLE** is `DELETE FROM`, which SQLite runs without visiting each row. It fires the
  *   triggers and foreign key actions of a DELETE and keeps the AUTOINCREMENT counter, so
@@ -93,6 +94,16 @@ class TableRenderer extends BaseTableRenderer
         return parent::renderAlterOperation($table, $operation);
     }
 
+    /**
+     * Refuses the comment, which SQLite keeps nowhere.
+     *
+     * @throws UnsupportedFeatureException always
+     */
+    protected function renderComment(Table $table, string $comment): never
+    {
+        throw new UnsupportedFeatureException("SQLite keeps no comment on a table; drop the comment of {$table->name}.");
+    }
+
     /** Render DROP TABLE, refusing CASCADE and RESTRICT. */
     protected function renderDrop(Table $component): string
     {
@@ -147,6 +158,6 @@ class TableRenderer extends BaseTableRenderer
             }
         }
 
-        return new Table($table->name, Vector::of(Column::class, $columns), $table->indexes, Vector::of(ExpressionInterface::class, $constraints))->ifNotExists($table->ifNotExists);
+        return new Table($table->name, Vector::of(Column::class, $columns), $table->indexes, Vector::of(ExpressionInterface::class, $constraints), $table->comment)->ifNotExists($table->ifNotExists);
     }
 }

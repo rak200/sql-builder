@@ -223,6 +223,45 @@ final class TableTest extends TestCase
         $this->assertSame('CREATE TABLE `t` (`a` INT NULL)', (string) $table()->ifNotExists()->ifNotExists(false));
     }
 
+    public function testATableHasNoCommentUntilItIsGivenOne(): void
+    {
+        $this->assertNull(Table::create('t')->comment);
+    }
+
+    /** The comment follows the definitions, and a quote and a backslash in it are escaped as any string is. */
+    public function testACommentFollowsTheDefinitions(): void
+    {
+        $this->assertSame(
+            "CREATE TABLE `t` (`a` INT NULL COMMENT 'b', UNIQUE INDEX `i` (`a`)) COMMENT 'People''s \\\\ table'",
+            (string) Table::create('t')
+                ->comment("People's \\ table")
+                ->column(Column::create('a', DataType::Int)->comment('b'))
+                ->index(Index::create('i')->columns(['a'])->unique())
+        );
+    }
+
+    /** In ALTER mode a comment is an operation, in its place among the others, and the table holds none. */
+    public function testACommentInAlterModeQueuesAChangeToIt(): void
+    {
+        $table = Table::alter('t')->addColumn(Column::create('b', DataType::Int))->comment('x')->dropColumn('c');
+
+        $this->assertSame("ALTER TABLE `t` ADD COLUMN `b` INT NULL, COMMENT 'x', DROP COLUMN `c`", (string) $table);
+        $this->assertSame(['type' => 'COMMENT', 'comment' => 'x'], $table->alterOperations[1]);
+        $this->assertNull($table->comment);
+        $this->assertSame("ALTER TABLE `t` COMMENT ''", (string) Table::alter('t')->comment(''));
+    }
+
+    public function testTheOtherStatementsIgnoreAComment(): void
+    {
+        $this->assertSame('DROP TABLE `t`', (string) Table::drop('t')->comment('x'));
+        $this->assertSame('TRUNCATE TABLE `t`', (string) Table::truncate('t')->comment('x'));
+    }
+
+    public function testTheConstructorTakesAComment(): void
+    {
+        $this->assertSame("CREATE TABLE `t` (`a` INT NULL) COMMENT 'x'", (string) new Table('t', Vector::of(Column::class, [Column::create('a', DataType::Int)]), null, null, 'x'));
+    }
+
     public function testTheOtherStatementsIgnoreIfNotExists(): void
     {
         $this->assertSame('ALTER TABLE `t` DROP COLUMN `a`', (string) Table::alter('t')->dropColumn('a')->ifNotExists());
@@ -286,9 +325,13 @@ final class TableTest extends TestCase
                 ->index(Index::create('i')->columns(['a']))
                 ->index(Index::create('u')->columns(['a'])->unique())
                 ->ifNotExists()],
+            'CREATE, with comments' => [static fn (): Table => Table::create('t')
+                ->column(Column::create('a', DataType::Int)->comment('a'))
+                ->comment('t')],
             'ALTER, with every operation' => [static fn (): Table => Table::alter('t')
-                ->addColumn(Column::create('b', DataType::Int))
-                ->modifyColumn(Column::create('a', DataType::BigInt))
+                ->addColumn(Column::create('b', DataType::Int)->comment('b'))
+                ->comment('t')
+                ->modifyColumn(Column::create('a', DataType::BigInt)->comment('a'))
                 ->index(Index::create('i')->columns(['a']))
                 ->constraint(UniqueKey::create('uq')->columns(['a']))
                 ->dropColumn('c')
@@ -378,14 +421,15 @@ final class TableTest extends TestCase
             'renderAlter' => ['renderAlter', [Table::alter('t')->dropColumn('a')], 'ALTER TABLE `t` DROP COLUMN `a`'],
             'renderAlterOperation' => ['renderAlterOperation', [$table, ['type' => 'DROP COLUMN', 'name' => 'a']], 'DROP COLUMN `a`'],
             'renderDrop' => ['renderDrop', [Table::drop('t')->ifExists()], 'DROP TABLE IF EXISTS `t`'],
+            'renderComment' => ['renderComment', [$table, "It's"], "COMMENT 'It''s'"],
         ];
     }
 
     /**
-     * The two steps toStatements() splits a table by are reachable from a subclass, and the
+     * The three steps toStatements() splits a table by are reachable from a subclass, and the
      * default renderer answers each with the table whole.
      *
-     * PostgreSQL's and SQLite's renderers override both, so they stay protected.
+     * PostgreSQL's and SQLite's renderers override them, so they stay protected.
      */
     public function testEachProtectedSplitStepKeepsTheTableWholeByDefault(): void
     {
@@ -397,7 +441,62 @@ final class TableTest extends TestCase
         };
 
         $this->assertFalse($renderer->call('indexesApart'));
+        $this->assertFalse($renderer->call('commentsApart'));
         $this->assertFalse($renderer->call('standsAlone', ['type' => 'RENAME TO', 'name' => 'u']));
+    }
+
+    /**
+     * A renderer that keeps comments apart, and indexes inside the table, gives a new table its
+     * indexes in CREATE TABLE and its comments after it: the table's, then each column's that has one,
+     * in their order.
+     */
+    public function testARendererThatKeepsCommentsApartGivesEachAStatementAfterTheTable(): void
+    {
+        $renderer = new class(new DefaultDialect()) extends TableRenderer {
+            protected function commentsApart(): bool
+            {
+                return true;
+            }
+        };
+
+        $this->assertSame(
+            [
+                'CREATE TABLE IF NOT EXISTS `rep`.`t` (`a` INT NULL, `b` INT NULL, `c` INT NULL, INDEX `i` (`a`))',
+                "COMMENT ON TABLE `rep`.`t` IS 'T'",
+                "COMMENT ON COLUMN `rep`.`t`.`a` IS 'A'",
+                "COMMENT ON COLUMN `rep`.`t`.`c` IS ''",
+            ],
+            $renderer->renderStatements(Table::create('rep.t')
+                ->column(Column::create('a', DataType::Int)->comment('A'))
+                ->column(Column::create('b', DataType::Int))
+                ->column(Column::create('c', DataType::Int)->comment(''))
+                ->index(Index::create('i')->columns(['a']))
+                ->comment('T')
+                ->ifNotExists())
+        );
+        $this->assertSame(
+            ['CREATE TABLE `t` (`a` INT NULL)', "COMMENT ON COLUMN `t`.`a` IS 'A'"],
+            $renderer->renderStatements(Table::create('t')->column(Column::create('a', DataType::Int)->comment('A')))
+        );
+    }
+
+    /**
+     * A renderer that gives every operation a statement of its own queues a change to the table's
+     * comment as the operation it is.
+     */
+    public function testACommentStandsAloneAsAnyOperation(): void
+    {
+        $renderer = new class(new DefaultDialect()) extends TableRenderer {
+            protected function standsAlone(array $operation): bool
+            {
+                return true;
+            }
+        };
+
+        $this->assertSame(
+            ["ALTER TABLE `t` COMMENT 'x'", 'ALTER TABLE `t` DROP COLUMN `a`'],
+            $renderer->renderStatements(Table::alter('t')->comment('x')->dropColumn('a'))
+        );
     }
 
     /**

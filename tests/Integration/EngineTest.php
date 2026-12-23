@@ -1799,6 +1799,67 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * Comments on a table and on its columns, on the engine its dialect renders for (#91), kept as they
+     * were written, a quote, a backslash and letters beyond ASCII among them. MariaDB takes them inside
+     * the table and PostgreSQL in a `COMMENT ON` of its own after it, before its index. An ALTER TABLE
+     * then adds a column with its comment, removes another's with an empty one, renames the table and
+     * changes its comment, which PostgreSQL gives the table by its new name. A column redefined without
+     * a comment keeps its own on PostgreSQL and loses it on MariaDB, whose MODIFY COLUMN redefines the
+     * column whole. What the MariaDB dialect refuses, the server would not keep as written: over a
+     * utf8mb4 connection it writes `?` for a character beyond U+FFFF, and outside strict mode it cuts a
+     * comment past its length short. The builder renders no temporary table, so the case makes it one.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testACommentIsKeptAsItWasWritten(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $comment = "People's \\ table, ünïcödé";
+        $table = Table::create('sqlb_c')
+            ->column(Column::create('id', DataType::Int)->nullable(false)->comment('The key'))
+            ->column(Column::create('email', DataType::VarChar)->length(32)->comment("Where we write, 'quoted'"))
+            ->column(Column::create('plain', DataType::Int))
+            ->index(Index::create('sqlb_c_email')->columns(['email']))
+            ->comment($comment)
+        ;
+        $statements = $table->toStatements($this->dialect);
+        $this->assertCount(['mariadb' => 1, 'postgres' => 5][$engine], $statements);
+
+        foreach ($statements as $sql) {
+            $this->execute(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $sql));
+        }
+        $this->assertSame(['' => $comment, 'id' => 'The key', 'email' => "Where we write, 'quoted'"], $this->comments($engine, 'sqlb_c'));
+
+        $alter = Table::alter('sqlb_c')
+            ->addColumn(Column::create('qty', DataType::Int)->comment('How many'))
+            ->modifyColumn(Column::create('email', DataType::VarChar)->length(40)->comment(''))
+            ->modifyColumn(Column::create('id', DataType::Int)->nullable(false))
+            ->renameTo('sqlb_d')
+            ->comment('Renamed')
+        ;
+
+        foreach ($alter->toStatements($this->dialect) as $sql) {
+            $this->execute($sql);
+        }
+        $this->assertSame(
+            ['' => 'Renamed', ...($engine === 'postgres' ? ['id' => 'The key'] : []), 'qty' => 'How many'],
+            $this->comments($engine, 'sqlb_d')
+        );
+
+        if ($engine === 'mariadb') {
+            $this->execute('SET NAMES utf8mb4');
+            $this->execute("CREATE TEMPORARY TABLE sqlb_e (a INT COMMENT 'x 🙂 y') COMMENT '🙂'");
+            $this->assertSame(['' => '?', 'a' => 'x ? y'], $this->comments($engine, 'sqlb_e'));
+            $this->assertFalse($this->writes("CREATE TEMPORARY TABLE sqlb_l (a INT COMMENT '" . str_repeat('é', 1025) . "')"));
+            $this->assertFalse($this->writes("CREATE TEMPORARY TABLE sqlb_l (a INT) COMMENT '" . str_repeat('é', 2049) . "'"));
+            $this->execute("SET SESSION sql_mode = ''");
+            $this->execute("CREATE TEMPORARY TABLE sqlb_l (a INT COMMENT '" . str_repeat('é', 1025) . "') COMMENT '" . str_repeat('é', 2049) . "'");
+            $this->assertSame(['' => str_repeat('é', 2048), 'a' => str_repeat('é', 1024)], $this->comments($engine, 'sqlb_l'));
+        }
+    }
+
+    /**
      * Connect to an engine in one prepare mode, or skip without its DSN, and seed the table the cases read.
      *
      * @param 'mariadb'|'postgres' $engine
@@ -1966,6 +2027,44 @@ final class EngineTest extends TestCase
         }
 
         return $kinds;
+    }
+
+    /**
+     * The comments a temporary table of this session keeps, as the server gives them back: the table's
+     * under an empty name, then each column's, in their order. A column with none, or with an empty
+     * one, which both engines take as none, is left out.
+     *
+     * MariaDB lists no temporary table in `information_schema`, so the table's comment is read from
+     * `SHOW CREATE TABLE`, which writes it as a string, with a quote doubled and a backslash escaped.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     *
+     * @return array<string, string>
+     */
+    private function comments(string $engine, string $table): array
+    {
+        if ($engine === 'postgres') {
+            $rows = $this->table(
+                "SELECT name, comment FROM (SELECT 0 AS n, '' AS name, obj_description('{$table}'::regclass, 'pg_class') AS comment UNION ALL "
+                . "SELECT attnum, attname::text, col_description(attrelid, attnum) FROM pg_attribute WHERE attrelid = '{$table}'::regclass AND attnum > 0 AND NOT attisdropped) c ORDER BY n"
+            );
+        } else {
+            preg_match("/ COMMENT='((?:[^'\\\\]|''|\\\\.)*)'\$/su", (string) $this->table("SHOW CREATE TABLE {$table}")[0][1], $match);
+            $rows = [['', stripcslashes(str_replace("''", "'", $match[1] ?? ''))]];
+
+            foreach ($this->table("SHOW FULL COLUMNS FROM {$table}") as $column) {
+                $rows[] = [$column[0], $column[8]];
+            }
+        }
+        $comments = [];
+
+        foreach ($rows as [$name, $comment]) {
+            if ($comment !== null && $comment !== '') {
+                $comments[(string) $name] = $comment;
+            }
+        }
+
+        return $comments;
     }
 
     /** Whether the seeded table takes a user, rather than rejecting the row. */

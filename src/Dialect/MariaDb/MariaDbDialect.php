@@ -97,6 +97,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  * - **Generated columns** render without `NULL`, which MariaDB takes beside
  *   none, and are refused `NOT NULL` and a primary key (see
  *   {@see ColumnRenderer}).
+ * - **Comments** are refused past MariaDB's lengths, 1024 characters on a
+ *   column and 2048 on a table, and with a character beyond U+FFFF, as
+ *   MariaDB keeps a comment in utf8mb3 (see {@see ColumnRenderer} and
+ *   {@see TableRenderer}).
  * - **Sequences** write `NOCACHE` and `NOCYCLE`, and DROP SEQUENCE accepts
  *   neither `CASCADE` nor `RESTRICT` (see {@see SequenceRenderer}).
  * - **TRUNCATE TABLE** rejects PostgreSQL-only `RESTART IDENTITY` /

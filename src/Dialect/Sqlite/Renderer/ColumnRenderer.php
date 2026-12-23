@@ -21,6 +21,7 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   PostgreSQL do too, but SQLite lets a key that is not an `INTEGER` hold any number of NULLs.
  * - **A DEFAULT** that is not a literal goes inside the parentheses SQLite requires around one.
  * - **A generated column** is refused as a primary key, which SQLite makes no generated column.
+ * - **A comment** is refused, as SQLite keeps none.
  *
  * The types come from {@see SqliteDialect::columnType()}.
  *
@@ -52,6 +53,16 @@ class ColumnRenderer extends BaseColumnRenderer
         }
 
         return parent::renderGenerated($component, $expression);
+    }
+
+    /**
+     * Refuses the comment, which SQLite keeps nowhere.
+     *
+     * @throws UnsupportedFeatureException always
+     */
+    protected function renderComment(Column $component, string $comment): never
+    {
+        throw new UnsupportedFeatureException("SQLite keeps no comment on a column; drop the comment of {$component->name}.");
     }
 
     /** A literal as it is, any other expression in parentheses. */

@@ -84,7 +84,10 @@ whether it is generated, stored and a primary key, so a dialect refuses a primar
 makes no such column. An index on a virtual column, which PostgreSQL 18 rejects, a `PrimaryKey`
 constraint that names a generated column, and an expression that PostgreSQL holds not to be
 immutable are the engine's to report: an index and a constraint name columns they do not hold, and
-nothing in a function's name says whether it is immutable.
+nothing in a function's name says whether it is immutable. A comment holds its whole text, so the
+MariaDB dialect refuses one that MariaDB would not keep as written: past its length, which it cuts
+short outside strict mode, or with a character beyond U+FFFF, which the utf8mb3 it keeps comments in
+has none of, and which it writes as `?` without a warning.
 
 **What a version brought is refused below it, never rewritten.** MariaDB's multi-table DELETE takes
 an alias in every version measured, but through 10.11 it fails once a subquery reads the same
@@ -124,6 +127,16 @@ in both. PostgreSQL and SQLite have no such syntax, so their dialects refuse an 
 at `Table::toStatements()`, which renders the index as a statement of its own. An index created with
 its table is as new as the table, so `concurrently()` writes nothing in either form: PostgreSQL
 refuses `CONCURRENTLY` inside a transaction, and a table and its indexes are often created in one.
+
+**A comment is part of its table in the same way.** MariaDB takes one inside `CREATE TABLE` and
+`ALTER TABLE`, and PostgreSQL only in a `COMMENT ON` of its own, so its dialect refuses one there and
+`Table::toStatements()` gives it that statement, after the one that defines what it describes. A
+comment never splits an `ALTER TABLE`: its statement follows the one that holds its operation, which
+goes on taking the operations after it, as each `ALTER COLUMN ... TYPE` statement rewrites the table
+on PostgreSQL. `modifyColumn()` leaves a comment it does not restate to each engine: MariaDB's
+`MODIFY COLUMN` drops it, and PostgreSQL keeps it, as no statement names it. Dropping it there would
+take a `COMMENT ON` that `toSql()` has no room for, so the two renderings of one ALTER TABLE would
+do different things.
 
 ## A value is quoted or refused
 

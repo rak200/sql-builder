@@ -169,6 +169,12 @@ enum Feature
     /** A rename beside another operation of the same `Table::alter()`. */
     case RenameWithOtherChanges;
 
+    /** A comment on a table or a column, from `Table::comment()` or `Column::comment()`. */
+    case Comments;
+
+    /** A comment inside `CREATE TABLE`, `ALTER TABLE` or a column's definition, rather than a statement of its own. */
+    case CommentInTable;
+
     /** `SET DEFAULT` as a foreign key's action, from `ForeignKey::onDelete()` or `onUpdate()`. */
     case ForeignKeySetDefault;
 

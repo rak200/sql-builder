@@ -19,7 +19,8 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * (`IF EXISTS`, `CASCADE`/`RESTRICT`, `RESTART IDENTITY`).
  *
  * {@see toSql()} renders one statement, and {@see toStatements()} the statements the table takes on a
- * dialect whose engine creates an index, or runs an ALTER TABLE operation, only in one of its own.
+ * dialect whose engine creates an index, keeps a comment, or runs an ALTER TABLE operation, only in
+ * one of its own.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  *
@@ -34,6 +35,7 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  *     | array{type: 'DROP CONSTRAINT', name: string}
  *     | array{type: 'RENAME TO', name: string}
  *     | array{type: 'RENAME COLUMN', old: string, new: string}
+ *     | array{type: 'COMMENT', comment: string}
  * )
  */
 class Table implements ExpressionInterface
@@ -120,13 +122,16 @@ class Table implements ExpressionInterface
      * @param null|Vector<Column>              $columns     initial columns
      * @param null|Vector<Index>               $indexes     initial indexes
      * @param null|Vector<ExpressionInterface> $constraints initial constraints
+     * @param null|string                      $comment     the table's comment, or null for none
      */
     public function __construct(
         /** The table name. */
         public private(set) string $name,
         ?Vector $columns = null,
         ?Vector $indexes = null,
-        ?Vector $constraints = null
+        ?Vector $constraints = null,
+        /** The table's comment (CREATE mode), or null for none. */
+        public private(set) ?string $comment = null
     ) {
         $this->columns = $columns ?? Vector::of(Column::class);
         $this->indexes = $indexes ?? Vector::of(Index::class);
@@ -301,6 +306,28 @@ class Table implements ExpressionInterface
     }
 
     /**
+     * Describe the table with a comment. In `CREATE` mode it is the table's comment; in `ALTER` mode it
+     * queues a change to it, and an empty comment, `''`, removes the one the table has. The other
+     * statements ignore it.
+     *
+     * MariaDB takes it as a table option, `COMMENT 'text'`, up to 2048 characters and none beyond
+     * U+FFFF. PostgreSQL takes it in a `COMMENT ON TABLE` of its own, which {@see toStatements()} gives
+     * it. SQLite keeps no comment.
+     */
+    public function comment(string $comment): static
+    {
+        if ($this->mode === self::MODE_ALTER) {
+            $this->alterOperations[] = ['type' => 'COMMENT', 'comment' => $comment];
+
+            return $this;
+        }
+
+        $this->comment = $comment;
+
+        return $this;
+    }
+
+    /**
      * `IF EXISTS` guard for `DROP TABLE`.
      */
     public function ifExists(bool $ifExists = true): static
@@ -316,7 +343,8 @@ class Table implements ExpressionInterface
      * An index of the table carries the guard too where it is a statement of its own, so that running
      * the statements of {@see toStatements()} again creates nothing twice. Where the table exists, an
      * engine that takes the index inside the table creates none of them, and one that takes it apart
-     * creates any that is missing.
+     * creates any that is missing. A comment that is a statement of its own, as on PostgreSQL, takes no
+     * guard: it runs on the table that exists, and gives it the comment.
      */
     public function ifNotExists(bool $ifNotExists = true): static
     {
@@ -383,8 +411,9 @@ class Table implements ExpressionInterface
      * They are one where the engine takes the whole table in one statement, as MariaDB does. The
      * PostgreSQL and SQLite dialects create each index after the table, with a `CREATE INDEX` of its
      * own, and give an ALTER TABLE operation a statement of its own where the engine takes it in no
-     * other: a rename on PostgreSQL, every operation on SQLite. An operation after a table's rename
-     * names the table as renamed, in the schema it was in.
+     * other: a rename on PostgreSQL, every operation on SQLite. PostgreSQL gives each comment a
+     * `COMMENT ON` of its own, after the statement that defines what it describes. An operation after
+     * a table's rename names the table as renamed, in the schema it was in.
      *
      * @return list<string>
      */

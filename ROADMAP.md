@@ -18,7 +18,5 @@ dialects' answers.
 
 ### DDL
 
-1. **Comments on tables and columns** (#91). PostgreSQL takes a comment as a statement of its own,
-   which `Table::toStatements()` can emit.
-2. **Reversible DDL** (#93). A migration written once, with its `down()` derived.
-3. **Schema diff** (#94). Last, as the largest entry.
+1. **Reversible DDL** (#93). A migration written once, with its `down()` derived.
+2. **Schema diff** (#94). Last, as the largest entry.

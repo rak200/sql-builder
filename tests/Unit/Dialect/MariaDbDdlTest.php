@@ -26,6 +26,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SequenceRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ViewRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Select;
@@ -34,8 +35,8 @@ use Rak200\SqlBuilder\Dml\Select;
  * DDL in MariaDB's own terms: how it spells a sequence's options, and what it has no form of.
  *
  * Each form, and each statement a refusal stands for, was executed against MariaDB 11.8 and 13.1
- * when it was written (#111, #112, #113, #114, #115), and each part of an index and of a generated
- * column against 10.4 to 13.1 (#86, #90).
+ * when it was written (#111, #112, #113, #114, #115), and each part of an index, of a generated
+ * column and of a comment against 10.4 to 13.1 (#86, #90, #91).
  *
  * @internal
  */
@@ -44,12 +45,15 @@ use Rak200\SqlBuilder\Dml\Select;
 #[CoversClass(ForeignKeyRenderer::class)]
 #[CoversClass(IndexRenderer::class)]
 #[CoversClass(SequenceRenderer::class)]
+#[CoversClass(TableRenderer::class)]
 #[CoversClass(ViewRenderer::class)]
 final class MariaDbDdlTest extends TestCase
 {
     private const string SET_DEFAULT = 'MariaDB does not support SET DEFAULT on a foreign key; it would run it as RESTRICT.';
 
     private const string DROP_SEQUENCE = 'MariaDB DROP SEQUENCE does not support CASCADE / RESTRICT.';
+
+    private const string BEYOND_BMP = 'MariaDB keeps a comment in utf8mb3, which has no character beyond U+FFFF, such as an emoji; drop it from the comment of ';
 
     /** @param Closure(): string $render */
     #[DataProvider('renderedProvider')]
@@ -153,6 +157,31 @@ final class MariaDbDdlTest extends TestCase
             "a generated column's expression changed" => [
                 static fn (): string => Table::alter('t')->modifyColumn(Column::create('b', DataType::BigInt)->generatedAs(Expr::add('a', 2), stored: true))->toSql(new MariaDbDialect()),
                 'ALTER TABLE `t` MODIFY COLUMN `b` BIGINT GENERATED ALWAYS AS ((`a` + 2)) STORED',
+            ],
+            'a column comment of 1024 characters' => [
+                static fn (): string => Column::create('a', DataType::Int)->comment(str_repeat('é', 1024))->toSql(new MariaDbDialect()),
+                "`a` INT NULL COMMENT '" . str_repeat('é', 1024) . "'",
+            ],
+            'a table comment of 2048 characters' => [
+                static fn (): string => Table::create('t')->column(Column::create('a', DataType::Int))->comment(str_repeat('é', 2048))->toSql(new MariaDbDialect()),
+                "CREATE TABLE `t` (`a` INT NULL) COMMENT '" . str_repeat('é', 2048) . "'",
+            ],
+            'a comment of the last characters before U+10000' => [
+                static fn (): string => Table::create('t')->column(Column::create('a', DataType::Int)->comment("\u{FFFF}"))->comment("\u{FFFF}")->toSql(new MariaDbDialect()),
+                "CREATE TABLE `t` (`a` INT NULL COMMENT '\u{FFFF}') COMMENT '\u{FFFF}'",
+            ],
+            'comments changed beside a rename' => [
+                static fn (): string => Table::alter('t')
+                    ->renameTo('u')
+                    ->comment('x')
+                    ->addColumn(Column::create('b', DataType::Int)->comment('b'))
+                    ->modifyColumn(Column::create('a', DataType::BigInt)->comment(''))
+                    ->toSql(new MariaDbDialect()),
+                "ALTER TABLE `t` RENAME TO `u`, COMMENT 'x', ADD COLUMN `b` INT NULL COMMENT 'b', MODIFY COLUMN `a` BIGINT NULL COMMENT ''",
+            ],
+            'comments, in one statement' => [
+                static fn (): string => implode('; ', Table::create('t')->column(Column::create('a', DataType::Int)->comment('a'))->comment('t')->toStatements(new MariaDbDialect())),
+                "CREATE TABLE `t` (`a` INT NULL COMMENT 'a') COMMENT 't'",
             ],
         ];
     }
@@ -279,6 +308,38 @@ final class MariaDbDdlTest extends TestCase
             'a virtual generated primary key, modified' => [
                 static fn (): string => Table::alter('t')->modifyColumn(Column::create('b', DataType::Int)->primaryKey()->generatedAs(Expr::ref('a')))->toSql(new MariaDbDialect()),
                 'MariaDB has no primary key on a generated column; index b as UNIQUE instead.',
+            ],
+            'a column comment of 1025 characters' => [
+                static fn (): string => Column::create('a', DataType::Int)->comment(str_repeat('a', 1025))->toSql(new MariaDbDialect()),
+                'MariaDB keeps a column comment of up to 1024 characters, and the comment of a has 1025.',
+            ],
+            'a column comment of 1025 characters, added' => [
+                static fn (): string => Table::alter('t')->addColumn(Column::create('a', DataType::Int)->comment(str_repeat('é', 1025)))->toSql(new MariaDbDialect()),
+                'MariaDB keeps a column comment of up to 1024 characters, and the comment of a has 1025.',
+            ],
+            'a table comment of 2049 characters' => [
+                static fn (): string => Table::create('t')->column(Column::create('a', DataType::Int))->comment(str_repeat('é', 2049))->toSql(new MariaDbDialect()),
+                'MariaDB keeps a table comment of up to 2048 characters, and the comment of t has 2049.',
+            ],
+            'a table comment of 2049 characters, changed' => [
+                static fn (): string => Table::alter('t')->comment(str_repeat('a', 2049))->toSql(new MariaDbDialect()),
+                'MariaDB keeps a table comment of up to 2048 characters, and the comment of t has 2049.',
+            ],
+            'U+10000 in a column comment' => [
+                static fn (): string => Column::create('a', DataType::Int)->comment("a \u{10000}")->toSql(new MariaDbDialect()),
+                self::BEYOND_BMP . 'a.',
+            ],
+            'an emoji in a column comment, in its table' => [
+                static fn (): string => Table::create('t')->column(Column::create('a', DataType::Int)->comment('🙂'))->toSql(new MariaDbDialect()),
+                self::BEYOND_BMP . 'a.',
+            ],
+            'U+10FFFF in a table comment' => [
+                static fn (): string => Table::create('t')->column(Column::create('a', DataType::Int))->comment("\u{10FFFF} t")->toSql(new MariaDbDialect()),
+                self::BEYOND_BMP . 't.',
+            ],
+            'an emoji in a table comment, changed' => [
+                static fn (): string => Table::alter('t')->comment('🙂')->toSql(new MariaDbDialect()),
+                self::BEYOND_BMP . 't.',
             ],
         ];
     }

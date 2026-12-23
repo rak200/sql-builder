@@ -560,6 +560,110 @@ final class PostgresDdlTest extends TestCase
         );
     }
 
+    /**
+     * A comment is a `COMMENT ON` of its own after the table it describes, and before the table's
+     * indexes: the table's, then each column's that has one. PostgreSQL 14 and 18 run each, in a
+     * schema and in a transaction, and an empty comment removes the one there is.
+     */
+    public function testACommentIsAStatementAfterTheTableItDescribes(): void
+    {
+        $this->assertSame([
+            'CREATE TABLE IF NOT EXISTS "rep"."t" ("id" INT NOT NULL, "b" INT NULL, "c" INT NULL)',
+            'COMMENT ON TABLE "rep"."t" IS \'People\'',
+            'COMMENT ON COLUMN "rep"."t"."id" IS \'The row\'\'s \ key\'',
+            'COMMENT ON COLUMN "rep"."t"."c" IS \'\'',
+            'CREATE INDEX IF NOT EXISTS "ix_b" ON "rep"."t" ("b")',
+        ], Table::create('rep.t')
+            ->column(Column::create('id', DataType::Int)->nullable(false)->comment("The row's \\ key"))
+            ->column(Column::create('b', DataType::Int))
+            ->column(Column::create('c', DataType::Int)->comment(''))
+            ->index(Index::create('ix_b')->columns(['b']))
+            ->comment('People')
+            ->ifNotExists()
+            ->toStatements(new PostgresDialect()));
+    }
+
+    /**
+     * A comment follows the ALTER TABLE that holds the operation it came with, which goes on taking the
+     * operations after it; a rename, standing alone, ends it, and the comments after it name the table
+     * as renamed.
+     */
+    public function testAnAlterTableGivesEachCommentAStatementAfterIt(): void
+    {
+        $table = Table::alter('t')
+            ->addColumn(Column::create('b', DataType::Int)->comment('b'))
+            ->comment('t')
+            ->modifyColumn(Column::create('a', DataType::BigInt)->comment('a'))
+            ->addColumn(Column::create('c', DataType::Int))
+            ->renameColumn('b', 'd')
+            ->renameTo('u')
+            ->comment('')
+            ->addColumn(Column::create('e', DataType::Int)->comment('e'))
+        ;
+
+        $this->assertSame([
+            'ALTER TABLE "t" ADD COLUMN "b" INT NULL, ALTER COLUMN "a" TYPE BIGINT, ALTER COLUMN "a" DROP NOT NULL, ALTER COLUMN "a" DROP DEFAULT, ADD COLUMN "c" INT NULL',
+            'COMMENT ON COLUMN "t"."b" IS \'b\'',
+            'COMMENT ON TABLE "t" IS \'t\'',
+            'COMMENT ON COLUMN "t"."a" IS \'a\'',
+            'ALTER TABLE "t" RENAME COLUMN "b" TO "d"',
+            'ALTER TABLE "t" RENAME TO "u"',
+            'COMMENT ON TABLE "u" IS \'\'',
+            'ALTER TABLE "u" ADD COLUMN "e" INT NULL',
+            'COMMENT ON COLUMN "u"."e" IS \'e\'',
+        ], $table->toStatements(new PostgresDialect()));
+    }
+
+    public function testAChangeToTheCommentAloneIsItsStatement(): void
+    {
+        $this->assertSame(['COMMENT ON TABLE "t" IS \'x\''], Table::alter('t')->comment('x')->toStatements(new PostgresDialect()));
+        $this->assertSame(
+            ['ALTER TABLE "rep"."t" RENAME TO "u"', 'COMMENT ON TABLE "rep"."u" IS \'x\''],
+            Table::alter('rep.t')->renameTo('u')->comment('x')->toStatements(new PostgresDialect())
+        );
+    }
+
+    /**
+     * MariaDB's MODIFY COLUMN drops a comment it does not restate; PostgreSQL keeps a comment apart
+     * from the definition, so a column redefined without one keeps the one it has.
+     */
+    public function testModifyColumnLeavesTheCommentAloneUnlessItGivesOne(): void
+    {
+        $this->assertSame(
+            ['ALTER TABLE "t" ALTER COLUMN "a" TYPE BIGINT, ALTER COLUMN "a" DROP NOT NULL, ALTER COLUMN "a" DROP DEFAULT'],
+            Table::alter('t')->modifyColumn(Column::create('a', DataType::BigInt))->toStatements(new PostgresDialect())
+        );
+    }
+
+    /**
+     * A comment is refused where it would be part of one statement, which PostgreSQL has no form of.
+     *
+     * @param Closure(): string $render
+     */
+    #[DataProvider('commentInTableProvider')]
+    public function testACommentInsideAStatementIsRefused(Closure $render, string $name): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage("PostgreSQL takes a comment only in a COMMENT ON of its own, which Table::toStatements() gives the comment of {$name}.");
+
+        $render();
+    }
+
+    /** @return array<string, array{Closure(): string, string}> */
+    public static function commentInTableProvider(): array
+    {
+        $commented = static fn (): Column => Column::create('a', DataType::Int)->comment('a');
+
+        return [
+            "a table's, in CREATE TABLE" => [static fn (): string => Table::create('t')->column(Column::create('a', DataType::Int))->comment('t')->toSql(new PostgresDialect()), 't'],
+            "a column's, in CREATE TABLE" => [static fn (): string => Table::create('t')->column($commented())->toSql(new PostgresDialect()), 'a'],
+            "a column's, in its definition" => [static fn (): string => $commented()->toSql(new PostgresDialect()), 'a'],
+            "a table's, in ALTER TABLE" => [static fn (): string => Table::alter('t')->comment('t')->toSql(new PostgresDialect()), 't'],
+            "a column's, added" => [static fn (): string => Table::alter('t')->addColumn($commented())->toSql(new PostgresDialect()), 'a'],
+            "a column's, modified" => [static fn (): string => Table::alter('t')->modifyColumn($commented())->toSql(new PostgresDialect()), 'a'],
+        ];
+    }
+
     public function testAnAlterTableOfIndexesAloneIsTheirStatements(): void
     {
         $this->assertSame(
@@ -600,15 +704,17 @@ final class PostgresDdlTest extends TestCase
     public function testStatementsLeaveTheTableAsItWas(): void
     {
         $index = Index::create('i')->columns(['a']);
-        $created = Table::create('t')->column(Column::create('a', DataType::Int))->index($index)->ifNotExists();
-        $altered = Table::alter('t')->renameTo('u')->index($index);
+        $column = Column::create('a', DataType::Int)->comment('a');
+        $created = Table::create('t')->column($column)->index($index)->comment('t')->ifNotExists();
+        $altered = Table::alter('t')->renameTo('u')->index($index)->addColumn($column)->modifyColumn($column);
         $created->toStatements(new PostgresDialect());
         $altered->toStatements(new PostgresDialect());
 
         $this->assertSame('', $index->table);
         $this->assertFalse($index->ifNotExists);
-        $this->assertSame('CREATE TABLE IF NOT EXISTS `t` (`a` INT NULL, INDEX `i` (`a`))', (string) $created);
-        $this->assertSame('ALTER TABLE `t` RENAME TO `u`, ADD INDEX `i` (`a`)', (string) $altered);
+        $this->assertSame('a', $column->comment);
+        $this->assertSame("CREATE TABLE IF NOT EXISTS `t` (`a` INT NULL COMMENT 'a', INDEX `i` (`a`)) COMMENT 't'", (string) $created);
+        $this->assertSame("ALTER TABLE `t` RENAME TO `u`, ADD INDEX `i` (`a`), ADD COLUMN `a` INT NULL COMMENT 'a', MODIFY COLUMN `a` INT NULL COMMENT 'a'", (string) $altered);
     }
 
     public function testTheOtherDialectsKeepTheirDdl(): void

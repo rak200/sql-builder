@@ -123,7 +123,7 @@ Table::create('orders')
 
 ### Statements
 
-**`toStatements()` renders what a table takes on a dialect, as a list of statements to run in order.** It is one statement on MariaDB. PostgreSQL and SQLite take the table and then a `CREATE INDEX` for each index, in its table's schema. A loop over the list runs a table on any of the three:
+**`toStatements()` renders what a table takes on a dialect, as a list of statements to run in order.** It is one statement on MariaDB. PostgreSQL and SQLite take the table and then a `CREATE INDEX` for each index, in its table's schema, and PostgreSQL a `COMMENT ON` for each [comment](#comments--comment) before them. A loop over the list runs a table on any of the three:
 
 ```php
 $orders = Table::create('orders')
@@ -139,7 +139,7 @@ $orders->toStatements(new PostgresDialect());
 //   'CREATE INDEX IF NOT EXISTS "idx_user" ON "orders" ("user_id")']
 ```
 
-**`ifNotExists()` writes `CREATE TABLE IF NOT EXISTS`**, and goes on each index that is a statement of its own, so the statements run again create nothing. Where the table exists, MariaDB, which takes the indexes inside the table, creates none of them. PostgreSQL and SQLite create any index that is missing. An index's own `ifNotExists()` writes nothing inside `CREATE TABLE`, which MariaDB rejects it in and where an index is as new as its table. The other statements ignore it.
+**`ifNotExists()` writes `CREATE TABLE IF NOT EXISTS`**, and goes on each index that is a statement of its own, so the statements run again create nothing. Where the table exists, MariaDB, which takes the indexes inside the table, creates none of them. PostgreSQL and SQLite create any index that is missing. A `COMMENT ON` takes no guard on PostgreSQL, so it runs on the table that exists and gives it the comment. An index's own `ifNotExists()` writes nothing inside `CREATE TABLE`, which MariaDB rejects it in and where an index is as new as its table. The other statements ignore it.
 
 ### Column options
 
@@ -211,6 +211,54 @@ Table::alter('people')
 
 Neither engine makes a generated column written again through `modifyColumn()`: MariaDB rejects it, and PostgreSQL does it with `DROP EXPRESSION`, which the builder has no form of.
 
+### Comments — `comment()`
+
+`comment()` describes a table or a column with a text the engine keeps beside its definition, where a tool that reads the schema finds it. MariaDB takes it inside the definition, and the default dialect renders MariaDB's form. PostgreSQL takes it only in a `COMMENT ON` of its own, which `toStatements()` gives it after the table and before its indexes:
+
+```php
+$users = Table::create('users')
+    ->column(Column::create('id', DataType::Int)->nullable(false))
+    ->column(Column::create('status', DataType::VarChar)->length(20)->comment('pending, paid or void'))
+    ->comment('Accounts that sign in');
+
+echo $users;
+// CREATE TABLE `users` (`id` INT NOT NULL, `status` VARCHAR(20) NULL COMMENT 'pending, paid or void') COMMENT 'Accounts that sign in'
+
+$users->toStatements(new PostgresDialect());
+// ['CREATE TABLE "users" ("id" INT NOT NULL, "status" VARCHAR(20) NULL)', 'COMMENT ON TABLE "users" IS \'Accounts that sign in\'',
+//   'COMMENT ON COLUMN "users"."status" IS \'pending, paid or void\'']
+
+$users->toSql(new PostgresDialect());
+// UnsupportedFeatureException: PostgreSQL takes a comment only in a COMMENT ON of its own, which Table::toStatements() gives the comment of status.
+```
+
+The comment is quoted as any string is, its quotes and backslashes escaped as the dialect escapes them, and an empty one, `''`, is no comment on either engine. SQLite keeps no comment, and its dialect refuses one on a table and on a column.
+
+**MariaDB keeps a comment only as long as its limits**, 1024 characters on a column and 2048 on a table, counted as characters rather than bytes. It rejects a longer one in its default strict mode and cuts it short outside it, so the MariaDB dialect refuses one. It keeps a comment in utf8mb3, which has no character beyond U+FFFF: over a utf8mb4 connection it writes `?` for one, such as an emoji, without a warning, on every version from 10.4 to 13.1. The dialect refuses that too, and PostgreSQL keeps either:
+
+```php
+Column::create('mood', DataType::VarChar)->length(8)->comment('one of 🙂 🙁')->toSql(new MariaDbDialect());
+// UnsupportedFeatureException: MariaDB keeps a comment in utf8mb3, which has no character beyond U+FFFF, such as an emoji; drop it from the comment of mood.
+```
+
+**In `ALTER TABLE`, `comment()` changes the table's comment**, in its place among the operations, and `comment('')` removes it. A column added or redefined with a comment carries it. On PostgreSQL each becomes a `COMMENT ON` after the `ALTER TABLE` that holds its operation, which goes on taking the operations after it, and one after `renameTo()` names the table as renamed:
+
+```php
+$users = Table::alter('users')
+    ->addColumn(Column::create('plan', DataType::VarChar)->length(10)->comment('free or paid'))
+    ->renameTo('accounts')
+    ->comment('');
+
+$users->toSql(new MariaDbDialect());
+// ALTER TABLE `users` ADD COLUMN `plan` VARCHAR(10) NULL COMMENT 'free or paid', RENAME TO `accounts`, COMMENT ''
+
+$users->toStatements(new PostgresDialect());
+// ['ALTER TABLE "users" ADD COLUMN "plan" VARCHAR(10) NULL', 'COMMENT ON COLUMN "users"."plan" IS \'free or paid\'',
+//   'ALTER TABLE "users" RENAME TO "accounts"', 'COMMENT ON TABLE "accounts" IS \'\'']
+```
+
+**`modifyColumn()` treats a comment as each engine does.** MariaDB's `MODIFY COLUMN` redefines the column whole and drops a comment it does not restate. PostgreSQL keeps a comment apart from the definition, so a column redefined without one keeps its own there. Restate the comment to keep it on both engines, or give `comment('')` to remove it on both.
+
 ### On PostgreSQL
 
 The PostgreSQL dialects render columns in PostgreSQL's own terms, since PostgreSQL rejects MySQL's:
@@ -280,9 +328,9 @@ Table::alter('users')
 //   RENAME TO `app_users`
 ```
 
-In ALTER mode, `column()` and `constraint()` are aliases for the `addColumn()` / `addConstraint()` variants, and `index()` adds `ADD INDEX name (columns)`, which PostgreSQL and SQLite refuse for the same reason as in CREATE. An index's `ifNotExists()` writes `ADD INDEX IF NOT EXISTS`, which MariaDB takes. Calling ALTER-only methods (`dropColumn`, `renameColumn`, `renameTo`, `modifyColumn`, `dropConstraint`) on a `Table::create()` builder throws.
+In ALTER mode, `column()` and `constraint()` are aliases for the `addColumn()` / `addConstraint()` variants, `index()` adds `ADD INDEX name (columns)`, which PostgreSQL and SQLite refuse for the same reason as in CREATE, and `comment()` changes the table's [comment](#comments--comment). An index's `ifNotExists()` writes `ADD INDEX IF NOT EXISTS`, which MariaDB takes. Calling ALTER-only methods (`dropColumn`, `renameColumn`, `renameTo`, `modifyColumn`, `dropConstraint`) on a `Table::create()` builder throws.
 
-PostgreSQL has no `MODIFY COLUMN`, so on its dialects `modifyColumn()` becomes the three changes that redefine the same properties: the type, `NOT NULL` set or dropped, and the default set or dropped, as `MODIFY COLUMN` drops a default it does not restate.
+PostgreSQL has no `MODIFY COLUMN`, so on its dialects `modifyColumn()` becomes the three changes that redefine the same properties: the type, `NOT NULL` set or dropped, and the default set or dropped, as `MODIFY COLUMN` drops a default it does not restate. A [comment](#comments--comment) is not among them, as PostgreSQL keeps one apart from the definition.
 
 ```php
 Table::alter('users')->modifyColumn(Column::create('email', DataType::VarChar)->length(320)->nullable(false))->toSql(new PostgresDialect());
@@ -295,7 +343,7 @@ PostgreSQL also takes a rename only as the one operation of its `ALTER TABLE`, s
 
 SQLite takes one operation per `ALTER TABLE`, of four kinds: `addColumn()`, `dropColumn()`, `renameColumn()` and `renameTo()`. Its dialect refuses `modifyColumn()`, `addConstraint()` and `dropConstraint()`, for which SQLite's way is to build a new table and copy the rows, and an added column that is a primary key. In `toSql()` it refuses a second operation and `index()` too. SQLite 3.54 adds and drops a `CHECK` constraint, which the dialect still refuses, as the versions before it reject one. `renameTo()` takes a name without a schema, as SQLite renames a table inside its own database.
 
-**`toStatements()` splits an `ALTER TABLE` where the engine takes an operation only in a statement of its own**: an index on PostgreSQL and SQLite, which becomes a `CREATE INDEX`, a rename on PostgreSQL, and every operation on SQLite. The operations keep their order, and a statement after `renameTo()` names the table as renamed, in the schema it was in, where PostgreSQL keeps a renamed table and SQLite its database:
+**`toStatements()` splits an `ALTER TABLE` where the engine takes an operation only in a statement of its own**: an index on PostgreSQL and SQLite, which becomes a `CREATE INDEX`, a rename and a comment on PostgreSQL, the comment as a `COMMENT ON`, and every operation on SQLite. The operations keep their order, and a statement after `renameTo()` names the table as renamed, in the schema it was in, where PostgreSQL keeps a renamed table and SQLite its database:
 
 ```php
 $users = Table::alter('users')

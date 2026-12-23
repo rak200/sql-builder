@@ -12,7 +12,8 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
 
 /**
  * Renders a {@see Column} definition: `"name" TYPE[(length)] NULL|NOT NULL
- * [GENERATED ALWAYS AS (expr) STORED|VIRTUAL] [DEFAULT expr] [AUTO_INCREMENT] [PRIMARY KEY]`.
+ * [GENERATED ALWAYS AS (expr) STORED|VIRTUAL] [DEFAULT expr] [AUTO_INCREMENT] [PRIMARY KEY]
+ * [COMMENT 'text']`.
  *
  * A generated column takes no default and no auto-increment on any engine, which each rejects beside
  * one, so a column with either is refused.
@@ -60,6 +61,10 @@ class ColumnRenderer implements ComponentRenderer
             $sql .= ' PRIMARY KEY';
         }
 
+        if ($component->comment !== null) {
+            $sql .= $this->renderComment($component, $component->comment);
+        }
+
         return $sql;
     }
 
@@ -98,6 +103,12 @@ class ColumnRenderer implements ComponentRenderer
     protected function renderDefault(ExpressionInterface $default): string
     {
         return $this->dialect->renderExpression($default);
+    }
+
+    /** ` COMMENT 'text'`, last in the definition, as MariaDB takes it. */
+    protected function renderComment(Column $component, string $comment): string
+    {
+        return ' COMMENT ' . $this->dialect->quoteValue($comment);
     }
 
     /** MySQL's `AUTO_INCREMENT`, which the default dialect and MariaDB take. */
