@@ -294,7 +294,8 @@ class Table implements Reversible
     /**
      * Queue a `RENAME TO new_name` for the whole table (ALTER mode only).
      *
-     * A new name without a schema keeps the table in the one it is in.
+     * A new name without a schema keeps the table in the one it is in. The PostgreSQL and SQLite
+     * dialects refuse one with a schema, as those engines rename a table inside its own.
      */
     public function renameTo(string $newName): static
     {

@@ -24,6 +24,10 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * Refuses a rename beside another operation: PostgreSQL 17 takes `RENAME COLUMN` and `RENAME TO` only
  * as the one operation of their ALTER TABLE, which {@see Table::toStatements()} gives each.
  *
+ * Refuses a schema in a table's new name, even the table's own: PostgreSQL renames a table inside its
+ * schema, and takes the new name alone. It moves a table to another schema with `SET SCHEMA`, which the
+ * builder has no form of.
+ *
  * Translates `modifyColumn()`, whose MODIFY COLUMN PostgreSQL has no form of, into ALTER COLUMN, and
  * a generated column's into `SET EXPRESSION` from 17, where PostgreSQL brought it.
  *
@@ -100,9 +104,15 @@ class TableRenderer extends BaseTableRenderer
      * Render one ALTER TABLE operation, translating MODIFY COLUMN into ALTER COLUMN.
      *
      * @param AlterOperation $operation
+     *
+     * @throws UnsupportedFeatureException for a new name of the table with a schema
      */
     protected function renderAlterOperation(Table $table, array $operation): string
     {
+        if ($operation['type'] === 'RENAME TO' && str_contains($operation['name'], '.')) {
+            throw new UnsupportedFeatureException("PostgreSQL renames a table inside its own schema, and moves it to another with SET SCHEMA; name {$operation['name']} without the schema.");
+        }
+
         return $operation['type'] === 'MODIFY COLUMN'
             ? $this->renderColumnChange($operation['column'], $operation['from'] ?? null)
             : parent::renderAlterOperation($table, $operation);
