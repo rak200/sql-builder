@@ -8,9 +8,11 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Dialect\Dialect;
 
 /**
- * A DDL statement that can say which statement undoes it, as a {@see Migration} needs to derive
- * its `down()`: a {@see Table}, an {@see Index}, a {@see View}, a {@see Sequence} or a
- * {@see Schema}.
+ * A DDL statement that can say which statement undoes it: a {@see Table}, an {@see Index}, a
+ * {@see View}, a {@see Sequence} or a {@see Schema}.
+ *
+ * A list of them is undone by each one's reverse, the last first, so that what was created last, and
+ * may depend on what came before it, goes first.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */

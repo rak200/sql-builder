@@ -92,9 +92,9 @@ class Schema implements Reversible
      * constraint that changes is dropped and added again. What goes is dropped first, under the names
      * the table has, and what comes is added last, under the names it gets, which renaming the table
      * and the columns `$renamedColumns` names gives it in between. Each operation holds what undoing
-     * it takes, so {@see Table::reverse()} turns the ALTER TABLE back, and a {@see Migration} whose
-     * `up()` returns it derives its `down()`. Where the two define the same table, the ALTER TABLE
-     * has no operation, and rendering it throws, as it does for any ALTER TABLE without one.
+     * it takes, so {@see Table::reverse()} turns the ALTER TABLE back. Where the two define the same
+     * table, the ALTER TABLE has no operation, and rendering it throws, as it does for any ALTER TABLE
+     * without one.
      *
      * A column, an index and a named constraint are the same in both under the same name; the diff
      * never guesses a rename, so a column renamed outside `$renamedColumns` is dropped, with its data,
