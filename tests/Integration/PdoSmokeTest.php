@@ -19,9 +19,11 @@ use Rak200\SqlBuilder\Common\Enum\Operator\Math;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -972,6 +974,36 @@ final class PdoSmokeTest extends TestCase
         $this->assertSame([], $this->column("SELECT `name` FROM `rep`.sqlite_master WHERE `type` = 'index'"));
     }
 
+    /**
+     * An index on an expression, on the rows a condition selects, and with a descending key, as SQLite
+     * builds them (#86): a row is checked against the expression and the condition, and the key keeps
+     * its direction. A B-tree is written as nothing, and an index created with its table writes no
+     * `concurrently()`, which SQLite has no form of.
+     */
+    public function testAnIndexIsBuiltAsItsDialectWritesIt(): void
+    {
+        $user = fn (int $id, string $name, string $email, int $active): bool => $this->inserts(
+            Insert::create()->into('users')->columns('id', 'name', 'email', 'active')->values($id, $name, $email, $active)->toSql($this->dialect)
+        );
+
+        $this->pdo->exec(Index::create('ux_users_email_lower')->table('users')->columns([Expr::func('LOWER', 'email')])->unique()->toSql($this->dialect));
+        $this->assertFalse($user(4, 'dave', 'A@EXAMPLE.COM', 1));
+
+        $this->pdo->exec(Index::create('ux_users_name_active')->table('users')->columns(['name'])->unique()->where(Expr::eq('active', 1))->using(IndexMethod::BTree)->toSql($this->dialect));
+        $this->assertTrue($user(4, 'carol', 'c2@example.com', 1));
+        $this->assertFalse($user(5, 'alice', 'a2@example.com', 1));
+
+        $this->pdo->exec(Index::create('ix_orders_amount')->table('orders')->columns(['user_id', new Order('amount', Direction::DESC)])->toSql($this->dialect));
+        $this->assertSame([0, 1], $this->column("SELECT `desc` FROM pragma_index_xinfo('ix_orders_amount') WHERE `key` = 1 ORDER BY `seqno`"));
+
+        $table = Table::create('ledger')->column(Column::create('a', DataType::Int))->index(Index::create('ix_ledger_a')->columns(['a'])->concurrently());
+
+        foreach ($table->toStatements($this->dialect) as $sql) {
+            $this->pdo->exec($sql);
+        }
+        $this->assertSame(['ix_ledger_a'], $this->column("SELECT `name` FROM `sqlite_master` WHERE `type` = 'index' AND `tbl_name` = 'ledger'"));
+    }
+
     public function testAFullJoinExecutes(): void
     {
         $version = $this->query('SELECT sqlite_version()')->fetchColumn();
@@ -1281,6 +1313,18 @@ final class PdoSmokeTest extends TestCase
         $sql = is_string($query) ? $query : $query->toSql($this->dialect);
 
         return array_values($this->query($sql)->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /** Whether SQLite runs a statement that writes, rather than rejecting it. */
+    private function inserts(string $sql): bool
+    {
+        try {
+            $this->pdo->exec($sql);
+
+            return true;
+        } catch (PDOException) {
+            return false;
+        }
     }
 
     /**

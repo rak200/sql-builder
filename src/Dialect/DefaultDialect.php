@@ -328,6 +328,12 @@ class DefaultDialect extends Dialect
         return $this->indexRenderer()->render($component);
     }
 
+    /** Render an index as part of its table's definition through {@see indexRenderer()}, as its CREATE INDEX renders. */
+    public function renderIndexDefinition(Index $component, Table $table): string
+    {
+        return $this->indexRenderer()->renderDefinition($component, $table);
+    }
+
     /** Render a CREATE, ALTER or DROP SCHEMA statement through {@see schemaRenderer()}, which a dialect overrides to change it. */
     public function renderSchema(Schema $component): string
     {

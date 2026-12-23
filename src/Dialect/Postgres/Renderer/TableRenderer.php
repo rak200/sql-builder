@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Dialect\Postgres\Renderer;
 
 use Rak200\SqlBuilder\Ddl\Column;
-use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as BaseTableRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
@@ -13,9 +12,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 /**
  * PostgreSQL table renderer.
  *
- * Refuses an index inside `CREATE TABLE` or `ALTER TABLE`: PostgreSQL has no index definition in
- * either statement, and creates an index only with a `CREATE INDEX` of its own, which
- * {@see Table::toStatements()} gives it.
+ * Refuses an index inside `CREATE TABLE` or `ALTER TABLE`, through {@see IndexRenderer}: PostgreSQL
+ * has no index definition in either statement, and creates an index only with a `CREATE INDEX` of its
+ * own, which {@see Table::toStatements()} gives it.
  *
  * Refuses a rename beside another operation: PostgreSQL 17 takes `RENAME COLUMN` and `RENAME TO` only
  * as the one operation of their ALTER TABLE, which {@see Table::toStatements()} gives each.
@@ -28,18 +27,6 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  */
 class TableRenderer extends BaseTableRenderer
 {
-    /**
-     * Refuse the index, which PostgreSQL creates only with a statement of its own.
-     *
-     * @throws UnsupportedFeatureException always
-     */
-    protected function renderIndexDefinition(Table $table, Index $index): string
-    {
-        throw new UnsupportedFeatureException(
-            "PostgreSQL has no index inside CREATE or ALTER TABLE; toStatements() gives {$index->name} a CREATE INDEX of its own."
-        );
-    }
-
     /** True: PostgreSQL creates an index only with a `CREATE INDEX` of its own. */
     protected function indexesApart(): bool
     {

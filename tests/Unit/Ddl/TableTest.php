@@ -230,6 +230,26 @@ final class TableTest extends TestCase
         $this->assertSame('TRUNCATE TABLE `t`', (string) Table::truncate('t')->ifNotExists());
     }
 
+    /**
+     * An ALTER TABLE that adds an index concurrently ends with `LOCK=NONE`, MariaDB's form, which holds
+     * for the whole statement; one that adds none concurrently writes nothing, and nor does CREATE
+     * TABLE, where an index is as new as its table.
+     */
+    public function testAnIndexAddedConcurrentlyMakesTheAlterTableLockNothing(): void
+    {
+        $index = static fn (string $name): Index => Index::create($name)->columns(['a']);
+
+        $this->assertSame(
+            'ALTER TABLE `t` ADD COLUMN `a` INT NULL, ADD INDEX `i` (`a`), ADD INDEX `j` (`a`), LOCK=NONE',
+            (string) Table::alter('t')->addColumn(Column::create('a', DataType::Int))->index($index('i'))->index($index('j')->concurrently())
+        );
+        $this->assertSame('ALTER TABLE `t` ADD INDEX `i` (`a`)', (string) Table::alter('t')->index($index('i')->concurrently()->concurrently(false)));
+        $this->assertSame(
+            'CREATE TABLE `t` (`a` INT NULL, INDEX `i` (`a`))',
+            (string) Table::create('t')->column(Column::create('a', DataType::Int))->index($index('i')->concurrently())
+        );
+    }
+
     /** MariaDB 10.4 to 13.1 reject `INDEX IF NOT EXISTS` inside CREATE TABLE, and take it in ALTER TABLE ... ADD. */
     public function testAnIndexWritesItsGuardInAlterTableAlone(): void
     {

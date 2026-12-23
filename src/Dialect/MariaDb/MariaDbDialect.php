@@ -88,8 +88,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  * - **Null-safe comparison**: rewrites `BinaryOperator::NullSafeEq` /
  *   `NullSafeNe` from the SQL-standard `IS [NOT] DISTINCT FROM` form to
  *   MariaDB's native `<=>` / `NOT (a <=> b)` (see {@see BinaryExpressionRenderer}).
- * - **DROP INDEX** requires the parent table (`DROP INDEX name ON table`)
- *   and does not accept `CASCADE`.
+ * - **Indexes**: DROP INDEX requires the parent table (`DROP INDEX name ON
+ *   table`) and does not accept `CASCADE`. An index takes no expression as a
+ *   key, no `NULLS FIRST` / `NULLS LAST`, no `WHERE` and no `INCLUDE`;
+ *   `concurrently()` writes `LOCK=NONE` (see {@see IndexRenderer}).
  * - **Column types**: `Jsonb` is `JSON` and `TimestampTz` is `TIMESTAMP` (see
  *   {@see columnType()}), and `Uuid` is `BINARY(16)` (see {@see ColumnRenderer}).
  * - **Sequences** write `NOCACHE` and `NOCYCLE`, and DROP SEQUENCE accepts
@@ -99,8 +101,8 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  * - **What arrived in a version**: `RETURNING` on DELETE renders from 10.0.5,
  *   on INSERT from 10.5 and on UPDATE from 13.0, an alias on DELETE from
  *   11.6, `SKIP LOCKED` from 10.6, `EXCEPT ALL` and `INTERSECT ALL` from
- *   10.5, and `ORDER BY` and `LIMIT` on a multi-table DELETE from 11.8 (see
- *   {@see supportedSince()}). Without a version, none of them does;
+ *   10.5, a descending index key from 10.8, and `ORDER BY` and `LIMIT` on a
+ *   multi-table DELETE from 11.8 (see {@see supportedSince()}). Without a version, none of them does;
  *   {@see MariaDb105Dialect} renders for 10.5.
  * - **Multi-table writes**: `Update::from()` and `Delete::using()` render as
  *   MariaDB's multi-table UPDATE and DELETE, which list the tables after
@@ -112,9 +114,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   {@see GroupingExpressionRenderer}, {@see SelectRenderer} and
  *   {@see ViewRenderer}).
  * - **What it runs as something else**: a `FULL` join, which it runs as an
- *   inner join, and `SET DEFAULT` on a foreign key, which it runs as
- *   `RESTRICT`, are rejected (see {@see JoinRenderer} and
- *   {@see ForeignKeyRenderer}).
+ *   inner join, `SET DEFAULT` on a foreign key, which it runs as `RESTRICT`,
+ *   a descending index key before 10.8, which it builds ascending, and an
+ *   index `USING HASH`, which InnoDB builds as a B-tree, are rejected (see
+ *   {@see JoinRenderer}, {@see ForeignKeyRenderer} and {@see IndexRenderer}).
  * - **What it spells differently**: a GROUP BY that is one `ROLLUP` renders as
  *   `WITH ROLLUP`, and a share lock as `LOCK IN SHARE MODE` (see
  *   {@see SelectRenderer}); `NULLS FIRST` / `NULLS LAST` are emulated with
@@ -132,7 +135,8 @@ class MariaDbDialect extends DefaultDialect
      *
      * Each version is the first of the releases measured, 10.4 to 13.1, that runs the feature, but
      * for `RETURNING` on DELETE: MariaDB documents it from 10.0.5, and 10.4, the oldest measured, runs
-     * it.
+     * it. A descending index key is from 10.8, the first that keeps one descending: 10.4 to 10.7 take
+     * `DESC` on a key and build it ascending.
      *
      * @return bool|string true for every version, false for none, or the first version that has it
      */
@@ -146,11 +150,13 @@ class MariaDbDialect extends DefaultDialect
             Feature::UpdateReturning => '13.0',
             Feature::LockSkipLocked => '10.6',
             Feature::ExceptAll, Feature::IntersectAll => '10.5',
+            Feature::DescendingIndex => '10.8',
             Feature::LockOf, Feature::DistinctOn, Feature::OnConflictConstraint, Feature::OnConflictWhere, Feature::UpdateFromOrderBy,
             Feature::UpdateFromReturning, Feature::DeleteUsingReturning,
             Feature::Merge, Feature::MergeReturning, Feature::LateralJoin, Feature::FullJoin, Feature::Cube,
             Feature::GroupingSets, Feature::ForeignKeySetDefault, Feature::NullsDistinct, Feature::TemporaryView,
-            Feature::Schemas, Feature::DropSequenceCascade => false,
+            Feature::Schemas, Feature::DropSequenceCascade, Feature::IndexExpression, Feature::IndexNullsPlacement,
+            Feature::PartialIndex, Feature::IndexInclude, Feature::NonBTreeIndex => false,
             default => parent::supportedSince($feature),
         };
     }

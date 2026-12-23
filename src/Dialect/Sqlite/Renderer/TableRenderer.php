@@ -7,7 +7,6 @@ namespace Rak200\SqlBuilder\Dialect\Sqlite\Renderer;
 use Rak200\Collections\Vector;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
-use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as BaseTableRenderer;
@@ -17,7 +16,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * SQLite table renderer.
  *
  * - **CREATE TABLE** declares the columns of a primary key as {@see ColumnRenderer} declares a column
- *   that is one, and refuses an index, which SQLite creates only with a statement of its own.
+ *   that is one. {@see IndexRenderer} refuses an index inside it, which SQLite creates only with a
+ *   statement of its own.
  * - **ALTER TABLE** takes one operation in SQLite, out of four: add, rename or drop a column, and
  *   rename the table. Any other is refused: SQLite's way there is to build a new table and copy the
  *   rows.
@@ -38,18 +38,6 @@ class TableRenderer extends BaseTableRenderer
     protected function renderCreate(Table $component): string
     {
         return parent::renderCreate($this->withKeyColumns($component));
-    }
-
-    /**
-     * Refuse the index, which SQLite creates only with a statement of its own.
-     *
-     * @throws UnsupportedFeatureException always
-     */
-    protected function renderIndexDefinition(Table $table, Index $index): string
-    {
-        throw new UnsupportedFeatureException(
-            "SQLite has no index inside CREATE or ALTER TABLE; toStatements() gives {$index->name} a CREATE INDEX of its own."
-        );
     }
 
     /** True: SQLite creates an index only with a `CREATE INDEX` of its own. */

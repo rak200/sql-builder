@@ -7,9 +7,12 @@ use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
 use Rak200\SqlBuilder\Common\Enum\CheckOption;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
+use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
+use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
@@ -469,6 +472,80 @@ Index::create('ix_kind')->table('rep.events')->columns(['kind'])->toSql(new Post
 Index::drop('ix_kind')->table('rep.events')->toSql(new PostgresDialect());
 // DROP INDEX "rep"."ix_kind"
 ```
+
+### Keys
+
+`columns()` takes each key as a column's name, an expression, or an `Order` over either, which gives the key its direction and where its NULLs sort:
+
+```php
+Index::create('ix_posts_feed')
+    ->table('posts')
+    ->columns(['author_id', new Order('created_at', Direction::DESC)]);
+// CREATE INDEX `ix_posts_feed` ON `posts` (`author_id`, `created_at` DESC)
+
+Index::create('ix_users_email_lower')
+    ->table('users')
+    ->columns([Expr::func('LOWER', 'email')])
+    ->toSql(new PostgresDialect());
+// CREATE INDEX "ix_users_email_lower" ON "users" ((LOWER("email")))
+```
+
+**A string is a column's name, whole**: `'created_at DESC'` names a column of that name, and the direction goes in an `Order`. **An expression renders in parentheses**, which PostgreSQL requires around one that is not a function call and the other engines take; a column, from `Expr::ref()` or `Expr::col()`, renders bare. A key sorted as a query sorts lets the index serve its `ORDER BY`, which is what [keyset pagination](select.md#keyset-pagination--seekafter) reads.
+
+- **MariaDB** takes neither an expression nor a NULLs placement as a key, and its dialect refuses both; an index on a generated column is how MariaDB indexes an expression. It keeps a key descending from 10.8: 10.4 to 10.7 take `DESC` and build the key ascending, so the MariaDB dialect refuses `Direction::DESC` below 10.8, and without a version.
+- **SQLite** rejects `NULLS FIRST` and `NULLS LAST` on a key, and its dialect refuses them.
+
+### Partial indexes — `where()`
+
+`where()` indexes only the rows that match its condition. A second call adds its condition with AND, as `Select::where()` does, and the values render inline, as in every DDL statement:
+
+```php
+Index::create('ux_users_email_live')
+    ->table('users')
+    ->columns(['email'])
+    ->unique()
+    ->where(Expr::isNull('deleted_at'));
+// CREATE UNIQUE INDEX `ux_users_email_live` ON `users` (`email`) WHERE (`deleted_at` IS NULL)
+```
+
+A unique partial index keeps the email unique among the rows it holds, so a deleted user's email can be taken again. MariaDB has no partial index, and its dialect refuses one.
+
+### Methods and `INCLUDE`
+
+`using()` names the structure the index is built as, an `IndexMethod`: `BTree`, `Hash`, `Gist`, `SpGist`, `Gin` or `Brin`. `include()` stores columns in the index beside its keys, without sorting on them, so a query that reads only them and the keys can read the index alone:
+
+```php
+Index::create('ix_docs_tags')->table('docs')->columns(['tags'])->using(IndexMethod::Gin)->toSql(new PostgresDialect());
+// CREATE INDEX "ix_docs_tags" ON "docs" USING GIN ("tags")
+
+Index::create('ix_orders_customer')->table('orders')->columns(['customer_id'])->include(['total'])->toSql(new PostgresDialect());
+// CREATE INDEX "ix_orders_customer" ON "orders" ("customer_id") INCLUDE ("total")
+```
+
+- **PostgreSQL** builds each method, and says itself which of them a key, uniqueness or `INCLUDE` suits: only a B-tree is unique or sorts its keys, and a hash index takes one key and no `INCLUDE`. The dialect leaves that to PostgreSQL's error, as it leaves whether a method has an operator class for the column's type.
+- **MariaDB** writes the method after the keys, and builds an index as a B-tree alone: InnoDB builds one `USING HASH` as a B-tree, or as a hash in a hidden column when it is unique. So its dialect refuses every method but `BTree`; a MEMORY table's index is a hash without `using()`.
+- **SQLite** builds every index as a B-tree and takes no `USING`, so its dialect writes nothing for `BTree` and refuses the rest.
+- **Neither MariaDB nor SQLite has `INCLUDE`**, and their dialects refuse it; adding the columns to the keys is their way.
+
+### Building without blocking writes — `concurrently()`
+
+`concurrently()` builds or drops the index while the table takes writes:
+
+```php
+Index::create('ix_orders_placed')->table('orders')->columns(['placed_at'])->concurrently();
+// PostgreSQL: CREATE INDEX CONCURRENTLY "ix_orders_placed" ON "orders" ("placed_at")
+// MariaDB:    CREATE INDEX `ix_orders_placed` ON `orders` (`placed_at`) LOCK=NONE
+
+Index::drop('ix_orders_placed')->table('orders')->concurrently();
+// PostgreSQL: DROP INDEX CONCURRENTLY "ix_orders_placed"
+// MariaDB:    ALTER TABLE `orders` DROP INDEX `ix_orders_placed`, LOCK=NONE
+```
+
+- **PostgreSQL** builds an index concurrently only outside a transaction, and drops one that way only without `CASCADE`, which its dialects refuse.
+- **MariaDB's `LOCK=NONE`** makes the change while the table takes writes, or fails rather than lock it. `DROP INDEX` rejects `LOCK=NONE`, so a concurrent drop is an `ALTER TABLE`. An `ALTER TABLE` that adds an index concurrently ends with `, LOCK=NONE`, which holds for every change in it.
+- **SQLite** builds and drops an index while it holds the write lock of the database, and its dialect refuses `concurrently()`.
+
+**Inside `CREATE TABLE`, `concurrently()` writes nothing**, and nor does it in the `CREATE INDEX` that `toStatements()` gives an index after its new table: an index is as new as its table there, and PostgreSQL refuses `CONCURRENTLY` inside the transaction such statements often run in. After `Table::alter()`, the table is in use, and the index keeps it.
 
 [↑ Back to top](#)
 

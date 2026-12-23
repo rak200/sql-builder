@@ -78,6 +78,7 @@ the components under `Rak200\SqlBuilder\`.
 | `renderView()` | `Ddl\View` | `Ddl\ViewRenderer` | `viewRenderer()` |
 | `renderSequence()` | `Ddl\Sequence` | `Ddl\SequenceRenderer` | `sequenceRenderer()` |
 | `renderIndex()` | `Ddl\Index` | `Ddl\IndexRenderer` | `indexRenderer()` |
+| `renderIndexDefinition()` | `Ddl\Index`, inside its `Ddl\Table` | `Ddl\IndexRenderer::renderDefinition()` | `indexRenderer()` |
 | `renderSchema()` | `Ddl\Schema` | `Ddl\SchemaRenderer` | `schemaRenderer()` |
 | `renderPrimaryKey()` | `Ddl\PrimaryKey` | `Ddl\PrimaryKeyRenderer` | `primaryKeyRenderer()` |
 | `renderUniqueKey()` | `Ddl\UniqueKey` | `Ddl\UniqueKeyRenderer` | `uniqueKeyRenderer()` |
@@ -162,7 +163,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `ForeignKeyRenderer` | refuses `SET DEFAULT`, which MariaDB takes without an error and runs as `RESTRICT` |
 | `FunctionExpressionRenderer` | moves an aggregate's filter into its argument, as a `CASE` that gives NULL for a row it leaves out, and refuses it on any function but `COUNT`, `SUM`, `AVG`, `MIN` and `MAX` |
 | `GroupingExpressionRenderer` | refuses `CUBE`, `GROUPING SETS`, and a `ROLLUP` that `WITH ROLLUP` cannot express |
-| `IndexRenderer` | renders `DROP INDEX name ON table`, and refuses `CASCADE` |
+| `IndexRenderer` | renders `DROP INDEX name ON table`, and refuses `CASCADE`; writes the method after the keys and `concurrently()` as `LOCK=NONE`, a concurrent drop as `ALTER TABLE … DROP INDEX`; refuses an expression or a NULLs placement as a key, a descending key before 10.8, `WHERE`, `INCLUDE`, and a method other than `BTree` |
 | `ExcludedExpressionRenderer` | writes the incoming row's column as `VALUES(column)`, as MariaDB has no `EXCLUDED` row |
 | `InsertRenderer` | renders `onConflict()->doUpdate()` as `ON DUPLICATE KEY UPDATE`, and `doNothing()` as one that sets a column to itself; writes `defaultValues()` as `() VALUES ()`; refuses a constraint as the conflict target and a conflict `WHERE`, and refuses `RETURNING` before 10.5 |
 | `JoinRenderer` | refuses a `LATERAL` join and a `FULL` join |
@@ -203,7 +204,7 @@ overrides `unboundedLimit()`.
 | `ConcatExpressionRenderer` | casts the first part to `TEXT`, as PostgreSQL concatenates no two operands of which neither is text |
 | `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
 | `ExtractExpressionRenderer` | rounds the second down, `FLOOR(EXTRACT(SECOND FROM x))`, to the whole second the other engines give |
-| `IndexRenderer` | writes the table's schema before the index's name on DROP, which names no table |
+| `IndexRenderer` | writes the table's schema before the index's name on DROP, which names no table; refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for, and a concurrent DROP INDEX with `CASCADE` |
 | `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form, and `DO UPDATE` without a conflict target, its columns or a constraint |
 | `LikeExpressionRenderer` | spells a match that ignores case `ILIKE` |
 | `MergeRenderer` | refuses MERGE before 15 and its `RETURNING` before 17 |
@@ -213,7 +214,7 @@ overrides `unboundedLimit()`.
 | `SequenceRenderer` | writes `noCache()` as `CACHE 1`, as PostgreSQL has no `NO CACHE` |
 | `SetRenderer` | refuses an operand that locks its rows |
 | `StringAggExpressionRenderer` | casts the value to `TEXT`, the one type PostgreSQL's `STRING_AGG()` takes |
-| `TableRenderer` | refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for, and a rename beside another operation, and gives each a statement of its own in `renderStatements()`; translates `MODIFY COLUMN` into `ALTER COLUMN` |
+| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index, a statement of its own in `renderStatements()`; translates `MODIFY COLUMN` into `ALTER COLUMN` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` before 15 |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
@@ -237,7 +238,7 @@ renderers, which write PostgreSQL's forms on `jsonb`.
 | `ExtractExpressionRenderer` | reads the part with `STRFTIME()`, cast to an integer |
 | `ForeignKeyRenderer` | refuses a parent table named with a schema |
 | `GroupingExpressionRenderer` | refuses `ROLLUP`, `CUBE` and `GROUPING SETS` |
-| `IndexRenderer` | moves the table's schema to the index name, and refuses DROP INDEX's `CASCADE` |
+| `IndexRenderer` | moves the table's schema to the index name, and refuses DROP INDEX's `CASCADE`; writes nothing for `BTree`; refuses an index inside CREATE or ALTER TABLE, a NULLs placement on a key, any other method, `INCLUDE` and `concurrently()` |
 | `InsertRenderer` | gives an INSERT … SELECT that has `ON CONFLICT` a `WHERE TRUE` when the SELECT has no WHERE; refuses `ON DUPLICATE KEY UPDATE`, a constraint as the conflict target, and an upsert after `DEFAULT VALUES` |
 | `JoinRenderer` | refuses a `LATERAL` join |
 | `JsonContainsExpressionRenderer` | searches with `json_each()`, as SQLite has no containment operator, testing each element's type beside its value |
@@ -253,7 +254,7 @@ renderers, which write PostgreSQL's forms on `jsonb`.
 | `SequenceRenderer` | refuses every sequence statement |
 | `SetRenderer` | renders each operand bare, and one with a `WITH`, `ORDER BY`, `LIMIT` or `OFFSET` as `SELECT * FROM (…)`; leaves the running result without parentheses before an `INTERSECT`, as SQLite already evaluates a chain left to right; refuses `EXCEPT ALL` and `INTERSECT ALL` |
 | `StringAggExpressionRenderer` | writes `GROUP_CONCAT(x, ', ' ORDER BY …)` |
-| `TableRenderer` | makes the columns of a primary key `NOT NULL` and moves a one-column key onto its auto-increment column; renders TRUNCATE as `DELETE FROM`; refuses an index inside CREATE or ALTER TABLE and more than one ALTER operation, and gives each a statement of its own in `renderStatements()`; refuses `MODIFY COLUMN`, `ADD` and `DROP CONSTRAINT`, an added primary key, a new name with a schema, TRUNCATE's `RESTART IDENTITY`, and `CASCADE` and `RESTRICT` on DROP and TRUNCATE |
+| `TableRenderer` | makes the columns of a primary key `NOT NULL` and moves a one-column key onto its auto-increment column; renders TRUNCATE as `DELETE FROM`; refuses more than one ALTER operation, and gives each, and each index, a statement of its own in `renderStatements()`; refuses `MODIFY COLUMN`, `ADD` and `DROP CONSTRAINT`, an added primary key, a new name with a schema, TRUNCATE's `RESTART IDENTITY`, and `CASCADE` and `RESTRICT` on DROP and TRUNCATE |
 | `UnaryExpressionRenderer` | refuses `ANY`, `SOME` and `ALL` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT` |
@@ -272,6 +273,16 @@ overrides too, `SetRenderer::renderOperand()`,
 `renderSetOperand()`, `renderRunningResult()` and `renderOperator()`, which MariaDB's overrides too,
 `InsertRenderer::renderSource()`, `ColumnRenderer::renderDefault()`, and
 `IndexRenderer::renderName()` and `renderTable()`.
+
+**An index renders each part through one step**, which `IndexRenderer::renderCreate()` and the
+public `renderDefinition()`, the index inside its table, share: `renderKey()`, which reads an
+expression through `renderKeyExpression()`, and `renderMethod()`, `renderInclude()` and
+`renderWhere()`. MariaDB's and SQLite's override them to refuse what their engine has no form of,
+so that a part is refused alike in `CREATE INDEX` and inside a table. `renderConcurrently()` writes
+`CONCURRENTLY` on CREATE and DROP INDEX, and SQLite's overrides it to refuse it. A dialect whose
+engine has no index inside a table refuses it in `renderDefinition()`, as PostgreSQL's and
+SQLite's do; `TableRenderer::renderIndexDefinition()` checks that the index can be part of the table,
+and then hands it to `Dialect::renderIndexDefinition()`.
 
 The function renderers share one shape. Each default renderer appends the alias in `render()` and
 writes the call in a protected step, which is all an engine's renderer overrides:

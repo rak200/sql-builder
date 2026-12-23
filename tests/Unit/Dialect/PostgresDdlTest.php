@@ -9,9 +9,12 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -308,6 +311,63 @@ final class PostgresDdlTest extends TestCase
         $this->assertSame('DROP INDEX "rep.ix"', Index::drop('rep.ix')->toSql($dialect));
         $this->assertSame('DROP INDEX "rep"."main.ix"', Index::drop('main.ix')->table('rep.t')->toSql($dialect));
         $this->assertSame('DROP INDEX "a""b.c"', Index::drop('a"b.c')->toSql($dialect));
+    }
+
+    /** PostgreSQL takes every part of an index, each where the base renders it (#86). */
+    public function testEveryPartOfAnIndexRenders(): void
+    {
+        $this->assertSame(
+            'CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "ix" ON "rep"."t" USING BTREE ((LOWER("email")) DESC NULLS LAST) INCLUDE ("name") WHERE ("deleted_at" IS NULL)',
+            Index::create('ix')->table('rep.t')
+                ->columns([new Order(Expression::func('LOWER', 'email'), Direction::DESC)->nullsLast()])
+                ->unique()->ifNotExists()->concurrently()
+                ->using(IndexMethod::BTree)->include(['name'])->where(Expression::isNull('deleted_at'))
+                ->toSql(new PostgresDialect())
+        );
+        $this->assertSame('CREATE INDEX "ix" ON "t" USING GIN ("tags")', Index::create('ix')->table('t')->columns(['tags'])->using(IndexMethod::Gin)->toSql(new PostgresDialect()));
+    }
+
+    /**
+     * An index drops concurrently in its table's schema, and with `CASCADE` only when it drops
+     * otherwise, which is all PostgreSQL takes.
+     */
+    public function testAnIndexDropsConcurrentlyOnlyWithoutCascade(): void
+    {
+        $dialect = new PostgresDialect();
+
+        $this->assertSame('DROP INDEX CONCURRENTLY IF EXISTS "rep"."ix"', Index::drop('ix')->table('rep.t')->ifExists()->concurrently()->toSql($dialect));
+        $this->assertSame('DROP INDEX "ix" CASCADE', Index::drop('ix')->cascade()->toSql($dialect));
+
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('PostgreSQL drops an index concurrently only without CASCADE.');
+
+        Index::drop('ix')->cascade()->concurrently()->toSql($dialect);
+    }
+
+    /**
+     * An index split from a new table is built as inside it, without `CONCURRENTLY`, which PostgreSQL
+     * refuses in the transaction the statements may run in; one split from ALTER TABLE keeps it, as the
+     * table is in use. The table's index keeps its own.
+     */
+    public function testAnIndexOfANewTableIsBuiltWithoutConcurrently(): void
+    {
+        $index = Index::create('i')->columns(['a'])->concurrently();
+
+        $this->assertSame(
+            ['CREATE TABLE "t" ("a" INT NULL)', 'CREATE INDEX "i" ON "t" ("a")'],
+            Table::create('t')->column(Column::create('a', DataType::Int))->index($index)->toStatements(new PostgresDialect())
+        );
+        $this->assertSame(['CREATE INDEX CONCURRENTLY "i" ON "t" ("a")'], Table::alter('t')->index($index)->toStatements(new PostgresDialect()));
+        $this->assertTrue($index->concurrently);
+    }
+
+    /** PostgreSQL has no index inside its table, so its dialects refuse one asked for directly. */
+    public function testAnIndexDefinitionIsRefused(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('PostgreSQL has no index inside CREATE or ALTER TABLE; toStatements() gives i a CREATE INDEX of its own.');
+
+        new PostgresDialect()->renderIndexDefinition(Index::create('i')->columns(['a']), Table::create('t'));
     }
 
     public function testRenderingLeavesTheIndexAsItWas(): void

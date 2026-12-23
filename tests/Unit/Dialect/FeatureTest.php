@@ -9,10 +9,13 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
+use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expression\Grouping;
+use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Schema;
@@ -90,6 +93,7 @@ final class FeatureTest extends TestCase
     {
         $this->assertSame('10.0.5', new MariaDbDialect()->supportedSince(Feature::DeleteReturning));
         $this->assertSame('10.5', new MariaDbDialect()->supportedSince(Feature::InsertReturning));
+        $this->assertSame('10.8', new MariaDbDialect()->supportedSince(Feature::DescendingIndex));
         $this->assertSame('11.6', new MariaDbDialect()->supportedSince(Feature::DeleteAlias));
         $this->assertSame('11.8', new MariaDbDialect()->supportedSince(Feature::DeleteUsingOrderByLimit));
         $this->assertSame('13.0', new MariaDbDialect()->supportedSince(Feature::UpdateReturning));
@@ -110,6 +114,7 @@ final class FeatureTest extends TestCase
         $query = static fn (): Select => Select::create()->select('a')->from('t');
         $grouped = static fn (Grouping $grouping): Select => $query()->groupBy($grouping);
         $column = static fn (string $name): Column => Column::create($name, DataType::Int);
+        $index = static fn (): Index => Index::create('i')->table('t');
 
         return match ($feature) {
             Feature::OnDuplicateKeyUpdate => [static fn (Dialect $d): string => $insert()->onDuplicateKeyUpdate('a', 2)->toSql($d)],
@@ -177,6 +182,22 @@ final class FeatureTest extends TestCase
             Feature::IndexInTable => [
                 static fn (Dialect $d): string => Table::create('t')->column($column('a'))->index(Index::create('t_a')->columns(['a']))->toSql($d),
                 static fn (Dialect $d): string => Table::alter('t')->index(Index::create('t_a')->columns(['a']))->toSql($d),
+            ],
+            Feature::IndexExpression => [static fn (Dialect $d): string => $index()->columns([Expr::func('LOWER', 'a')])->toSql($d)],
+            Feature::DescendingIndex => [static fn (Dialect $d): string => $index()->columns([new Order('a', Direction::DESC)])->toSql($d)],
+            Feature::IndexNullsPlacement => [
+                static fn (Dialect $d): string => $index()->columns([new Order('a')->nullsFirst()])->toSql($d),
+                static fn (Dialect $d): string => $index()->columns([new Order('a', Direction::DESC)->nullsLast()])->toSql($d),
+            ],
+            Feature::PartialIndex => [static fn (Dialect $d): string => $index()->columns(['a'])->where(Expr::isNull('b'))->toSql($d)],
+            Feature::IndexInclude => [static fn (Dialect $d): string => $index()->columns(['a'])->include(['b'])->toSql($d)],
+            Feature::NonBTreeIndex => array_values(array_map(
+                static fn (IndexMethod $method): Closure => static fn (Dialect $d): string => $index()->columns(['a'])->using($method)->toSql($d),
+                array_filter(IndexMethod::cases(), static fn (IndexMethod $method): bool => $method !== IndexMethod::BTree)
+            )),
+            Feature::ConcurrentIndex => [
+                static fn (Dialect $d): string => $index()->columns(['a'])->concurrently()->toSql($d),
+                static fn (Dialect $d): string => Index::drop('i')->table('t')->concurrently()->toSql($d),
             ],
             Feature::ModifyColumn => [static fn (Dialect $d): string => Table::alter('t')->modifyColumn($column('a'))->toSql($d)],
             Feature::RenameWithOtherChanges => [static fn (Dialect $d): string => Table::alter('t')->renameColumn('a', 'b')->addColumn($column('c'))->toSql($d)],

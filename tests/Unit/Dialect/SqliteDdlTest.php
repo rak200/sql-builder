@@ -10,10 +10,13 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
+use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr as Expression;
+use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
@@ -327,6 +330,31 @@ final class SqliteDdlTest extends TestCase
         $this->assertSame('DROP INDEX `rep`.`main.ix`', Index::drop('main.ix')->table('rep.t')->toSql($dialect));
     }
 
+    /**
+     * SQLite takes an expression and a descending key, and a partial index, and writes nothing for a
+     * B-tree, which is every index it builds (#86).
+     */
+    public function testWhatSqliteTakesOfAnIndexRenders(): void
+    {
+        $dialect = new SqliteDialect();
+
+        $this->assertSame(
+            'CREATE UNIQUE INDEX `ix` ON `t` ((LOWER(`a`)), `b` DESC) WHERE (`c` IS NULL)',
+            Index::create('ix')->table('t')->columns([Expression::func('LOWER', 'a'), new Order('b', Direction::DESC)])->unique()->where(Expression::isNull('c'))->toSql($dialect)
+        );
+        $this->assertSame('CREATE INDEX `ix` ON `t` (`a`)', Index::create('ix')->table('t')->columns(['a'])->using(IndexMethod::BTree)->toSql($dialect));
+        $this->assertSame('CREATE INDEX `ix` ON `t` (`a`)', Index::create('ix')->table('t')->columns(['a'])->using(null)->toSql($dialect));
+    }
+
+    /** An index split from a new table writes no `concurrently()`, which SQLite refuses where it renders. */
+    public function testAnIndexOfANewTableIsBuiltWithoutConcurrently(): void
+    {
+        $this->assertSame(
+            ['CREATE TABLE `t` (`a` INT NULL)', 'CREATE INDEX `ix` ON `t` (`a`)'],
+            Table::create('t')->column(Column::create('a', DataType::Int))->index(Index::create('ix')->columns(['a'])->concurrently())->toStatements(new SqliteDialect())
+        );
+    }
+
     public function testRenderingLeavesTheIndexAsItWas(): void
     {
         $index = Index::create('ix')->table('rep.t')->columns(['a']);
@@ -374,8 +402,17 @@ final class SqliteDdlTest extends TestCase
         $noOperation = 'SQLite has no ALTER TABLE ... %s; build a new table and copy the rows instead.';
         $notTheKey = 'SQLite auto-increments only an integer column that is the whole primary key, which id is not.';
         $noCascade = 'SQLite %s does not support CASCADE / RESTRICT.';
+        $concurrently = 'SQLite builds and drops an index while it holds the write lock of the database; drop concurrently().';
+        $methods = [];
 
-        return [
+        foreach ([IndexMethod::Hash, IndexMethod::Gist, IndexMethod::SpGist, IndexMethod::Gin, IndexMethod::Brin] as $method) {
+            $methods["USING {$method->value}"] = [
+                static fn (Dialect $d): string => $index()->table('t')->using($method)->toSql($d),
+                "SQLite has no {$method->value} index; it builds every index as a B-tree.",
+            ];
+        }
+
+        return $methods + [
             'autoIncrement() on a column that is no key' => [static fn (Dialect $d): string => $column()->autoIncrement()->toSql($d), $notTheKey],
             'autoIncrement() on a key that is not an integer' => [
                 static fn (Dialect $d): string => Column::create('id', DataType::VarChar)->autoIncrement()->primaryKey()->toSql($d),
@@ -403,6 +440,21 @@ final class SqliteDdlTest extends TestCase
             'DROP SCHEMA' => [static fn (Dialect $d): string => Schema::drop('s')->toSql($d), $noSchema],
             'an index inside CREATE TABLE' => [static fn (Dialect $d): string => Table::create('t')->column($column())->index($index())->toSql($d), $noIndex],
             'an index inside ALTER TABLE' => [static fn (Dialect $d): string => $alter()->index($index())->toSql($d), $noIndex],
+            'an index definition, asked for directly' => [static fn (Dialect $d): string => $d->renderIndexDefinition($index(), Table::create('t')), $noIndex],
+            'NULLS LAST on an index key' => [
+                static fn (Dialect $d): string => Index::create('ix')->table('t')->columns([new Order('a', Direction::DESC)->nullsLast()])->toSql($d),
+                'SQLite has no NULLS FIRST or NULLS LAST on an index key.',
+            ],
+            'INCLUDE on an index' => [
+                static fn (Dialect $d): string => $index()->table('t')->include(['b'])->toSql($d),
+                'SQLite has no INCLUDE on an index; add the columns to its keys.',
+            ],
+            'an index created concurrently' => [static fn (Dialect $d): string => $index()->table('t')->concurrently()->toSql($d), $concurrently],
+            'an index dropped concurrently' => [static fn (Dialect $d): string => Index::drop('ix')->concurrently()->toSql($d), $concurrently],
+            'an index added concurrently to a table in use' => [
+                static fn (Dialect $d): string => implode('; ', $alter()->index($index()->concurrently())->toStatements($d)),
+                $concurrently,
+            ],
             'two operations' => [static fn (Dialect $d): string => $alter()->dropColumn('a')->dropColumn('b')->toSql($d), $oneOperation],
             'MODIFY COLUMN' => [static fn (Dialect $d): string => $alter()->modifyColumn($column())->toSql($d), sprintf($noOperation, 'MODIFY COLUMN')],
             'ADD CONSTRAINT' => [static fn (Dialect $d): string => $alter()->constraint(UniqueKey::create('uq')->columns(['a']))->toSql($d), sprintf($noOperation, 'ADD CONSTRAINT')],
