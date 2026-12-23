@@ -28,6 +28,10 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JoinRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JsonContainsExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JsonExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JsonLengthExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JsonTextExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\RandomExpressionRenderer;
@@ -345,6 +349,10 @@ final class MariaDbDialectTest extends TestCase
             'randomExpressionRenderer' => ['randomExpressionRenderer', RandomExpressionRenderer::class],
             'dateAddExpressionRenderer' => ['dateAddExpressionRenderer', DateAddExpressionRenderer::class],
             'stringAggExpressionRenderer' => ['stringAggExpressionRenderer', StringAggExpressionRenderer::class],
+            'jsonExpressionRenderer' => ['jsonExpressionRenderer', JsonExpressionRenderer::class],
+            'jsonTextExpressionRenderer' => ['jsonTextExpressionRenderer', JsonTextExpressionRenderer::class],
+            'jsonContainsExpressionRenderer' => ['jsonContainsExpressionRenderer', JsonContainsExpressionRenderer::class],
+            'jsonLengthExpressionRenderer' => ['jsonLengthExpressionRenderer', JsonLengthExpressionRenderer::class],
             'functionExpressionRenderer' => ['functionExpressionRenderer', FunctionExpressionRenderer::class],
         ];
     }

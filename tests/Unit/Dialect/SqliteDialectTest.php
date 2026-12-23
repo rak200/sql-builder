@@ -31,6 +31,10 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JoinRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JsonContainsExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JsonExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JsonLengthExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JsonTextExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\NextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\RandomExpressionRenderer;
@@ -419,6 +423,10 @@ final class SqliteDialectTest extends TestCase
             'extractExpressionRenderer' => ['extractExpressionRenderer', ExtractExpressionRenderer::class],
             'dateAddExpressionRenderer' => ['dateAddExpressionRenderer', DateAddExpressionRenderer::class],
             'stringAggExpressionRenderer' => ['stringAggExpressionRenderer', StringAggExpressionRenderer::class],
+            'jsonExpressionRenderer' => ['jsonExpressionRenderer', JsonExpressionRenderer::class],
+            'jsonTextExpressionRenderer' => ['jsonTextExpressionRenderer', JsonTextExpressionRenderer::class],
+            'jsonContainsExpressionRenderer' => ['jsonContainsExpressionRenderer', JsonContainsExpressionRenderer::class],
+            'jsonLengthExpressionRenderer' => ['jsonLengthExpressionRenderer', JsonLengthExpressionRenderer::class],
         ];
     }
 

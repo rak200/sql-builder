@@ -15,6 +15,10 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\DateAddExpressionRenderer as Defau
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ExtractExpressionRenderer as DefaultExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\GroupingExpressionRenderer as DefaultGroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\JoinRenderer as DefaultJoinRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JsonContainsExpressionRenderer as DefaultJsonContainsExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JsonExpressionRenderer as DefaultJsonExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JsonLengthExpressionRenderer as DefaultJsonLengthExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\JsonTextExpressionRenderer as DefaultJsonTextExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer as DefaultNextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RandomExpressionRenderer as DefaultRandomExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer as DefaultRegexpExpressionRenderer;
@@ -45,6 +49,10 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JoinRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JsonContainsExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JsonExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JsonLengthExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JsonTextExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\NextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\RandomExpressionRenderer;
@@ -279,5 +287,25 @@ class SqliteDialect extends DefaultDialect
     protected function stringAggExpressionRenderer(): DefaultStringAggExpressionRenderer
     {
         return $this->stringAggExpressionRenderer ??= new StringAggExpressionRenderer($this);
+    }
+
+    protected function jsonExpressionRenderer(): DefaultJsonExpressionRenderer
+    {
+        return $this->jsonExpressionRenderer ??= new JsonExpressionRenderer($this);
+    }
+
+    protected function jsonTextExpressionRenderer(): DefaultJsonTextExpressionRenderer
+    {
+        return $this->jsonTextExpressionRenderer ??= new JsonTextExpressionRenderer($this);
+    }
+
+    protected function jsonContainsExpressionRenderer(): DefaultJsonContainsExpressionRenderer
+    {
+        return $this->jsonContainsExpressionRenderer ??= new JsonContainsExpressionRenderer($this);
+    }
+
+    protected function jsonLengthExpressionRenderer(): DefaultJsonLengthExpressionRenderer
+    {
+        return $this->jsonLengthExpressionRenderer ??= new JsonLengthExpressionRenderer($this);
     }
 }

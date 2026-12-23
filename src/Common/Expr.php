@@ -22,6 +22,9 @@ use Rak200\SqlBuilder\Common\Expression\Exists;
 use Rak200\SqlBuilder\Common\Expression\Extract;
 use Rak200\SqlBuilder\Common\Expression\Func;
 use Rak200\SqlBuilder\Common\Expression\Grouping;
+use Rak200\SqlBuilder\Common\Expression\Json;
+use Rak200\SqlBuilder\Common\Expression\JsonContains;
+use Rak200\SqlBuilder\Common\Expression\JsonLength;
 use Rak200\SqlBuilder\Common\Expression\Like;
 use Rak200\SqlBuilder\Common\Expression\Param;
 use Rak200\SqlBuilder\Common\Expression\Random;
@@ -610,6 +613,38 @@ abstract class Expr implements ExpressionInterface
     public static function dateAdd(mixed $expression, ExpressionInterface|int $amount, DatePart $unit): DateAdd
     {
         return new DateAdd($expression, $amount, $unit);
+    }
+
+    /**
+     * A JSON document, a column named by a string or an expression that gives JSON text, read at a
+     * path with {@see Json::path()}, as text with {@see Json::text()}, and tested for a key with
+     * {@see Json::hasKey()}. A {@see Json} is returned as it is.
+     */
+    public static function json(mixed $document): Json
+    {
+        return $document instanceof Json ? $document : new Json($document);
+    }
+
+    /**
+     * Whether a JSON document is a scalar, or an array that holds it as one of its own elements: `@>`,
+     * MariaDB's `JSON_CONTAINS()`, and a search with `json_each()` on SQLite. The document is a column
+     * named by a string, an expression, or a {@see Json} read at a path.
+     *
+     * @throws InvalidArgumentException for a float that is not finite, or a string that is not valid
+     *                                  UTF-8
+     */
+    public static function jsonContains(mixed $document, bool|float|int|string|null $value): JsonContains
+    {
+        return new JsonContains(self::json($document), $value);
+    }
+
+    /**
+     * The number of elements of a JSON array, and NULL for any other value. The document is a column
+     * named by a string, an expression, or a {@see Json} read at a path.
+     */
+    public static function jsonLength(mixed $document): JsonLength
+    {
+        return new JsonLength(self::json($document));
     }
 
     /**

@@ -41,6 +41,7 @@ use Rak200\SqlBuilder\Dml\Set;
 use Rak200\SqlBuilder\Dml\Update;
 use Rak200\SqlBuilder\Prepared\PreparedStatement;
 use Rak200\SqlBuilder\Tests\Fixtures\Status;
+use UnexpectedValueException;
 
 /**
  * Statements executed on MariaDB and PostgreSQL, with PDO preparing on the server and emulating it.
@@ -826,6 +827,88 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A JSON document reads alike on MariaDB and PostgreSQL (#81), a `json` column reaching
+     * PostgreSQL's operators through the cast to `jsonb`: each value as text, the string `"null"` as
+     * itself and a JSON `null` as NULL, a key whose value is a JSON `null` and one that is not there,
+     * an index that is and one that is not, the length of an array and of nothing else, and a scalar
+     * searched for with its type. Only
+     * MariaDB finds a scalar in an array inside the array. A document bound as a value runs where a
+     * dialect writes it more than once. Every key is ASCII, as the connection need not be UTF-8.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testAJsonDocumentReadsAlikeOnEveryEngine(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec('CREATE TEMPORARY TABLE sqlb_json (id INT PRIMARY KEY, doc JSON)');
+        $insert = $this->pdo->prepare('INSERT INTO sqlb_json (id, doc) VALUES (?, ?)');
+        foreach ([
+            1 => '{"name": "Ann", "address": {"city": "Lisbon", "zip": null}, "tags": ["php", "sql"], "score": 1.50, "active": true}',
+            2 => '{"name": "null", "address": {"city": "Porto"}, "tags": [], "score": 2, "it\'s": "q", "a\\\b": "bs", "say \"hi\"": "hi", "a/b": "s"}',
+            3 => '{"name": null, "tags": "php", "active": false}',
+            4 => '{"tags": [["php"]], "ids": [1, 2.5, "3"]}',
+            5 => null,
+        ] as $id => $document) {
+            $insert->execute([$id, $document]);
+        }
+        $doc = Expr::json('doc');
+        $each = fn (ExpressionInterface $value): array => array_map(self::text(...), $this->rows(Select::create()->select($value)->from('sqlb_json')->orderBy('id')->prepare($this->dialect)));
+
+        $this->assertSame(['Ann', 'null', null, null, null], $each($doc->path('name')->text()));
+        $this->assertSame(['Lisbon', 'Porto', null, null, null], $each($doc->path('address', 'city')->text()));
+        $this->assertSame([null, null, null, '2.5', null], $each($doc->path('ids', 1)->text()));
+        $this->assertSame(['1.50', '2', null, null, null], $each($doc->path('score')->text()));
+        $this->assertSame(['true', null, 'false', null, null], $each($doc->path('active')->text()));
+        $this->assertSame([null, 'q', null, null, null], $each($doc->path("it's")->text()));
+        $this->assertSame([null, 'bs', null, null, null], $each($doc->path('a\b')->text()));
+        $this->assertSame([null, 'hi', null, null, null], $each($doc->path('say "hi"')->text()));
+        $this->assertSame([null, 's', null, null, null], $each($doc->path('a/b')->text()));
+        $addresses = array_map(static function (?string $json): mixed {
+            $address = json_decode((string) $json, true);
+            is_array($address) && ksort($address);
+
+            return $address;
+        }, $each($doc->path('address')->text()));
+        $this->assertSame([['city' => 'Lisbon', 'zip' => null], ['city' => 'Porto'], null, null, null], $addresses);
+
+        $this->assertSame(['1', '0', '0', '0', '0'], $each($doc->path('address')->hasKey('zip')));
+        $this->assertSame(['1', '1', '1', '0', '0'], $each($doc->hasKey('name')));
+        $this->assertSame(['1', '0', '0', '0', '0'], $each($doc->path('tags')->hasKey(1)));
+        $this->assertSame(['2', '0', null, '1', null], $each(Expr::jsonLength($doc->path('tags'))));
+        $this->assertSame([null, null, null, '1', null], $each(Expr::jsonLength($doc->path('tags', 0))));
+        $this->assertSame([null, null, null, null, null], $each(Expr::jsonLength($doc)));
+
+        $nested = $engine === 'mariadb' ? '1' : '0';
+        $this->assertSame(['1', '0', '1', $nested, null], $each(Expr::jsonContains($doc->path('tags'), 'php')));
+        $this->assertSame([null, null, null, '1', null], $each(Expr::jsonContains($doc->path('ids'), 1)));
+        $this->assertSame([null, null, null, '1', null], $each(Expr::jsonContains($doc->path('ids'), 1.0)));
+        $this->assertSame([null, null, null, '1', null], $each(Expr::jsonContains($doc->path('ids'), 2.5)));
+        $this->assertSame([null, null, null, '0', null], $each(Expr::jsonContains($doc->path('ids'), 3)));
+        $this->assertSame([null, null, null, '1', null], $each(Expr::jsonContains($doc->path('ids'), '3')));
+        $this->assertSame(['1', null, '0', null, null], $each(Expr::jsonContains($doc->path('active'), true)));
+        $this->assertSame(['1', null, null, null, null], $each(Expr::jsonContains($doc->path('address', 'zip'), null)));
+        $this->assertSame(['0', '0', '0', '0', null], $each(Expr::jsonContains($doc, 'php')));
+
+        $this->assertEquals(
+            $engine === 'mariadb' ? [1, 3, 4] : [1, 3],
+            $this->rows(Select::create()->select('id')->from('sqlb_json')->where(Expr::jsonContains($doc->path('tags'), 'php'))->orderBy('id')->prepare($this->dialect))
+        );
+        $this->assertEquals([2], $this->rows(Select::create()->select('id')->from('sqlb_json')->where(Expr::eq($doc->path('address', 'city')->text(), 'Porto'))->prepare($this->dialect)));
+
+        $bound = Select::create()->select(
+            Expr::jsonLength(Expr::val('[1, 2, 3]')),
+            Expr::json(Expr::val('{"a": "b"}'))->path('a')->text(),
+            Expr::jsonContains(Expr::val('[1, 2]'), 2),
+            Expr::jsonContains(Expr::val('["2"]'), 2),
+            Expr::jsonContains(Expr::val('[{"a":1}]'), '{"a":1}'),
+        )->prepare($this->dialect);
+        $statement = $this->prepare($bound);
+        $statement->execute($bound->parameters);
+        $this->assertSame(['3', 'b', '1', '0', '0'], array_map(self::text(...), (array) $statement->fetch(PDO::FETCH_NUM)));
+    }
+
+    /**
      * DISTINCT ON keeps the first row of each group on PostgreSQL, and the `ROW_NUMBER()` form its
      * refusal names keeps the same rows on MariaDB (#89). On PostgreSQL, the forms the docs give in
      * place of what is refused run: a page sought in an outer query, and a lock on the rows a
@@ -1386,6 +1469,17 @@ final class EngineTest extends TestCase
     private function emails(ExpressionInterface $condition): array
     {
         return $this->rows(Select::create()->select('email')->from('users')->where($condition)->orderBy('id')->prepare($this->dialect));
+    }
+
+    /** A value as text, a boolean as `1` or `0`, so that one list compares strictly whatever the engine or the prepare mode returns. */
+    private static function text(mixed $value): ?string
+    {
+        return match (true) {
+            $value === null => null,
+            is_bool($value) => $value ? '1' : '0',
+            is_int($value), is_float($value), is_string($value) => (string) $value,
+            default => throw new UnexpectedValueException('The engine returned ' . get_debug_type($value) . '.'),
+        };
     }
 
     /**

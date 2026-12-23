@@ -102,6 +102,11 @@ the components under `Rak200\SqlBuilder\`.
 | `renderExtractExpression()` | `Common\Expression\Extract` | `Common\ExtractExpressionRenderer` | `extractExpressionRenderer()` |
 | `renderDateAddExpression()` | `Common\Expression\DateAdd` | `Common\DateAddExpressionRenderer` | `dateAddExpressionRenderer()` |
 | `renderStringAggExpression()` | `Common\Expression\StringAgg` | `Common\StringAggExpressionRenderer` | `stringAggExpressionRenderer()` |
+| `renderJsonExpression()` | `Common\Expression\Json` | `Common\JsonExpressionRenderer` | `jsonExpressionRenderer()` |
+| `renderJsonTextExpression()` | `Common\Expression\JsonText` | `Common\JsonTextExpressionRenderer` | `jsonTextExpressionRenderer()` |
+| `renderJsonHasKeyExpression()` | `Common\Expression\JsonHasKey` | `Common\JsonHasKeyExpressionRenderer` | `jsonHasKeyExpressionRenderer()` |
+| `renderJsonContainsExpression()` | `Common\Expression\JsonContains` | `Common\JsonContainsExpressionRenderer` | `jsonContainsExpressionRenderer()` |
+| `renderJsonLengthExpression()` | `Common\Expression\JsonLength` | `Common\JsonLengthExpressionRenderer` | `jsonLengthExpressionRenderer()` |
 | `renderGroupingExpression()` | `Common\Expression\Grouping` | `Common\GroupingExpressionRenderer` | `groupingExpressionRenderer()` |
 | `renderExistsExpression()` | `Common\Expression\Exists` | `Common\ExistsExpressionRenderer` | `existsExpressionRenderer()` |
 | `renderNextValueExpression()` | `Common\Expression\NextValue` | `Common\NextValueExpressionRenderer` | `nextValueExpressionRenderer()` |
@@ -157,6 +162,10 @@ Each extends the default renderer of the same name and changes only what its eng
 | `ExcludedExpressionRenderer` | writes the incoming row's column as `VALUES(column)`, as MariaDB has no `EXCLUDED` row |
 | `InsertRenderer` | renders `onConflict()->doUpdate()` as `ON DUPLICATE KEY UPDATE`, and `doNothing()` as one that sets a column to itself; writes `defaultValues()` as `() VALUES ()`; refuses a constraint as the conflict target and a conflict `WHERE`, and refuses `RETURNING` before 10.5 |
 | `JoinRenderer` | refuses a `LATERAL` join and a `FULL` join |
+| `JsonContainsExpressionRenderer` | writes `JSON_CONTAINS(x, ?)`, which also searches an array inside the array |
+| `JsonExpressionRenderer` | reads a path with `JSON_EXTRACT(doc, '$."key"[0]')` |
+| `JsonLengthExpressionRenderer` | tests for an array with `JSON_TYPE()` before `JSON_LENGTH()`, which also counts an object's members and gives 1 for a scalar |
+| `JsonTextExpressionRenderer` | writes `CASE JSON_TYPE(x) WHEN 'NULL' THEN NULL ELSE JSON_UNQUOTE(x) END`, as `JSON_UNQUOTE()` gives a JSON `null` as the text `null` |
 | `MergeRenderer` | refuses MERGE, which neither MariaDB nor MySQL implements |
 | `OrderRenderer` | emulates `NULLS FIRST` / `NULLS LAST` with `expr IS NULL DESC` / `ASC` |
 | `RandomExpressionRenderer` | writes `RAND()` |
@@ -207,7 +216,8 @@ overrides `unboundedLimit()`.
 | `ViewRenderer` | refuses `CREATE VIEW IF NOT EXISTS`, where `orReplace()` is the PostgreSQL form |
 
 `PostgresDialect` also overrides `quoteIdentifier()`, `quoteSingleIdentifier()`, `quoteValue()`,
-`dateTimeLiteral()`, `unboundedLimit()` and `columnType()`.
+`dateTimeLiteral()`, `unboundedLimit()` and `columnType()`. It reads JSON through the default
+renderers, which write PostgreSQL's forms on `jsonb`.
 
 ### SQLite
 
@@ -226,6 +236,10 @@ overrides `unboundedLimit()`.
 | `IndexRenderer` | moves the table's schema to the index name, and refuses DROP INDEX's `CASCADE` |
 | `InsertRenderer` | gives an INSERT … SELECT that has `ON CONFLICT` a `WHERE TRUE` when the SELECT has no WHERE; refuses `ON DUPLICATE KEY UPDATE`, a constraint as the conflict target, and an upsert after `DEFAULT VALUES` |
 | `JoinRenderer` | refuses a `LATERAL` join |
+| `JsonContainsExpressionRenderer` | searches with `json_each()`, as SQLite has no containment operator, testing each element's type beside its value |
+| `JsonExpressionRenderer` | reads a path with `doc -> '$."key"[0]'`; refuses a key that holds a double quote, which SQLite 3.46 and earlier never find |
+| `JsonLengthExpressionRenderer` | tests for an array with `json_type()` before `json_array_length()`, which gives 0 for anything else |
+| `JsonTextExpressionRenderer` | reads only a string with `->>`, and any other value as the JSON text `->` gives, which keeps a number as the document writes it |
 | `MergeRenderer` | refuses MERGE |
 | `NextValueExpressionRenderer` | refuses `nextVal()`, as SQLite has no sequences |
 | `RandomExpressionRenderer` | scales `RANDOM()`, a 64-bit integer, to the range from 0 to 1 the other engines give |
@@ -256,6 +270,14 @@ writes the call in a protected step, which is all an engine's renderer overrides
 `DateAddExpressionRenderer::renderDateAdd()`, `StringAggExpressionRenderer::renderAggregate()` and
 `renderValue()`, beside `renderOrderBy()` and `renderFilter()`, and
 `FunctionExpressionRenderer::renderCall()`.
+
+The JSON renderers have the same shape: `JsonExpressionRenderer::renderJson()`,
+`JsonTextExpressionRenderer::renderText()`, `JsonLengthExpressionRenderer::renderLength()` and
+`JsonContainsExpressionRenderer::renderContains()`. `JsonHasKeyExpressionRenderer` writes the JSON
+its dialect renders, with `IS NOT NULL`, and has no step of its own. A renderer reads the path in the
+SQL/JSON path language from `Json::jsonPath()`, and the scalar searched for as JSON text from
+`JsonContains::jsonValue()`. **A step that writes the JSON more than once renders it once for each
+place**, in the order the places are written, so that a value in it binds once for each placeholder.
 
 [↑ Back to top](#)
 
