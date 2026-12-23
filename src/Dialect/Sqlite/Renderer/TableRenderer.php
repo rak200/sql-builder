@@ -7,6 +7,7 @@ namespace Rak200\SqlBuilder\Dialect\Sqlite\Renderer;
 use Rak200\Collections\Vector;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as BaseTableRenderer;
@@ -21,8 +22,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * - **ALTER TABLE** takes one operation in SQLite, out of four: add, rename or drop a column, and
  *   rename the table. Any other is refused: SQLite's way there is to build a new table and copy the
  *   rows.
- * - **{@see Table::toStatements()}** gives an index a `CREATE INDEX` of its own and each operation
- *   an ALTER TABLE of its own.
+ * - **{@see Table::toStatements()}** gives an index a `CREATE INDEX` of its own, its drop a
+ *   `DROP INDEX` of its own, and each operation an ALTER TABLE of its own. A drop of an index inside
+ *   ALTER TABLE is refused.
  * - **A comment** is refused, as SQLite keeps none.
  * - **DROP TABLE** takes neither `CASCADE` nor `RESTRICT`.
  * - **TRUNCATE TABLE** is `DELETE FROM`, which SQLite runs without visiting each row. It fires the
@@ -92,6 +94,17 @@ class TableRenderer extends BaseTableRenderer
         }
 
         return parent::renderAlterOperation($table, $operation);
+    }
+
+    /**
+     * Refuses the drop of an index inside ALTER TABLE, which SQLite takes only in a `DROP INDEX` of its
+     * own.
+     *
+     * @throws UnsupportedFeatureException always
+     */
+    protected function renderIndexDrop(Table $table, string $name, ?Index $index): never
+    {
+        throw new UnsupportedFeatureException("SQLite has no DROP INDEX inside ALTER TABLE; toStatements() gives {$name} a DROP INDEX of its own.");
     }
 
     /**

@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Rak200\SqlBuilder\Ddl\IrreversibleException;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
@@ -218,5 +219,30 @@ final class SequenceTest extends TestCase
         $this->expectExceptionMessage('Unsupported sequence mode: BOGUS');
 
         (string) $component;
+    }
+
+    public function testACreateReversesToADrop(): void
+    {
+        $sequence = Sequence::create('s')->startWith(5);
+
+        $this->assertSame('DROP SEQUENCE "s"', $sequence->reverse()->toSql(new PostgresDialect()));
+        $this->assertSame('DROP SEQUENCE IF EXISTS "s"', Sequence::create('s')->ifNotExists()->reverse()->toSql(new PostgresDialect()));
+        $this->assertSame(Sequence::MODE_CREATE, $sequence->mode);
+    }
+
+    public function testAnAlterCannotBeReversed(): void
+    {
+        $this->expectException(IrreversibleException::class);
+        $this->expectExceptionMessage('ALTER SEQUENCE holds s as it will be, not as it was, so it cannot be reversed.');
+
+        Sequence::alter('s')->restart(1)->reverse();
+    }
+
+    public function testADropCannotBeReversed(): void
+    {
+        $this->expectException(IrreversibleException::class);
+        $this->expectExceptionMessage('DROP SEQUENCE holds no definition of s, so it cannot be reversed.');
+
+        Sequence::drop('s')->reverse();
     }
 }

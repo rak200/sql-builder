@@ -26,7 +26,10 @@ use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
+use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
+use Rak200\SqlBuilder\Ddl\Migration;
+use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\UniqueKey;
@@ -1860,6 +1863,112 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A migration run up and then down leaves the schema as up found it, but for what each engine does
+     * beside a reverse: the column added back goes last, and MariaDB keeps the index it gave a foreign
+     * key that had none of its own. The first ALTER TABLE adds an index named for its table and then
+     * renames the table, so the reverse drops the index from the table as renamed. Each ALTER TABLE adds
+     * a foreign key beside a primary key, so each reverse drops the foreign key in a statement that
+     * rebuilds the table: there MariaDB's DROP CONSTRAINT keeps the key on a table that keeps its name,
+     * and 10.4 keeps it in its dictionary, under the old name, on one the statement renames, where no
+     * information_schema view shows it and only running up again finds it. So the case runs up and down
+     * twice. MariaDB takes no foreign key between temporary tables, so the case creates its tables and
+     * drops them; PostgreSQL runs DDL inside a transaction, and the case rolls it back.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testAMigrationRunDownLeavesTheSchemaAsUpFoundIt(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $drop = function (): void {
+            foreach (['sqlb_m_kid', 'sqlb_m_child', 'sqlb_m_new', 'sqlb_m_other', 'sqlb_m_parent'] as $table) {
+                $this->execute("DROP TABLE IF EXISTS {$table}");
+            }
+        };
+        $engine === 'postgres' ? $this->pdo->beginTransaction() : $drop();
+
+        try {
+            $this->execute('CREATE TABLE sqlb_m_parent (id INT NOT NULL PRIMARY KEY)');
+            $this->execute('CREATE TABLE sqlb_m_child (id INT NOT NULL, a INT, legacy INT, parent_id INT)');
+            $this->execute('CREATE INDEX sqlb_m_legacy ON sqlb_m_child (legacy)');
+            $this->execute('CREATE TABLE sqlb_m_other (id INT NOT NULL, parent_id INT)');
+            $migration = new class extends Migration {
+                public function up(): array
+                {
+                    return [
+                        Table::create('sqlb_m_new')
+                            ->column(Column::create('id', DataType::Int)->nullable(false))
+                            ->column(Column::create('parent_id', DataType::Int))
+                            ->constraint(ForeignKey::create('sqlb_m_new_fk')->columns(['parent_id'])->references('sqlb_m_parent', ['id']))
+                            ->comment('New'),
+                        Index::create('sqlb_m_new_id')->table('sqlb_m_new')->columns(['id'])->unique(),
+                        Table::alter('sqlb_m_child')
+                            ->addColumn(Column::create('plan', DataType::VarChar)->length(10))
+                            ->index(Index::create('sqlb_m_plan')->table('sqlb_m_child')->columns(['plan']))
+                            ->dropIndex(Index::create('sqlb_m_legacy')->columns(['legacy']))
+                            ->dropColumn(Column::create('legacy', DataType::Int))
+                            ->constraint(PrimaryKey::create('sqlb_m_pk')->columns(['id']))
+                            ->constraint(UniqueKey::create('sqlb_m_uq')->columns(['a']))
+                            ->index(Index::create('sqlb_m_parent_ix')->columns(['parent_id']))
+                            ->constraint(ForeignKey::create('sqlb_m_fk')->columns(['parent_id'])->references('sqlb_m_parent', ['id']))
+                            ->renameTo('sqlb_m_kid'),
+                        Table::alter('sqlb_m_other')
+                            ->constraint(PrimaryKey::create('sqlb_m_other_pk')->columns(['id']))
+                            ->constraint(ForeignKey::create('sqlb_m_other_fk')->columns(['parent_id'])->references('sqlb_m_parent', ['id'])),
+                    ];
+                }
+            };
+            [$int, $varchar, $primary] = ['mariadb' => ['int(11)', 'varchar(10)', 'PRIMARY'], 'postgres' => ['integer', 'character varying', 'sqlb_m_parent_pkey']][$engine];
+            $parent = ["column id {$int} NO", "index {$primary} (id)", "key {$primary} PRIMARY KEY"];
+            $other = ["column id {$int} NO", "column parent_id {$int} YES"];
+            $this->assertSame([
+                'sqlb_m_child' => ["column id {$int} NO", "column a {$int} YES", "column legacy {$int} YES", "column parent_id {$int} YES", 'index sqlb_m_legacy (legacy)'],
+                'sqlb_m_other' => $other,
+                'sqlb_m_parent' => $parent,
+            ], $this->migrated($engine));
+
+            foreach ([1, 2] as $run) {
+                foreach ($migration->upStatements($this->dialect) as $sql) {
+                    $this->execute($sql);
+                }
+                $up = $this->migrated($engine);
+                $this->assertSame(['sqlb_m_kid', 'sqlb_m_new', 'sqlb_m_other', 'sqlb_m_parent'], array_keys($up), "Up, run {$run}.");
+                $this->assertSame([
+                    "column id {$int} NO", "column a {$int} YES", "column parent_id {$int} YES", "column plan {$varchar} YES",
+                    ...match ($engine) {
+                        'mariadb' => [
+                            'index PRIMARY (id)', 'index sqlb_m_parent_ix (parent_id)', 'index sqlb_m_plan (plan)', 'index sqlb_m_uq (a)',
+                            'key PRIMARY PRIMARY KEY', 'key sqlb_m_fk FOREIGN KEY', 'key sqlb_m_uq UNIQUE',
+                        ],
+                        'postgres' => [
+                            'index sqlb_m_parent_ix (parent_id)', 'index sqlb_m_pk (id)', 'index sqlb_m_plan (plan)', 'index sqlb_m_uq (a)',
+                            'key sqlb_m_fk FOREIGN KEY', 'key sqlb_m_pk PRIMARY KEY', 'key sqlb_m_uq UNIQUE',
+                        ],
+                    },
+                ], $up['sqlb_m_kid'], "Up, run {$run}.");
+                $this->assertSame([
+                    ...$other,
+                    ...match ($engine) {
+                        'mariadb' => ['index PRIMARY (id)', 'index sqlb_m_other_fk (parent_id)', 'key PRIMARY PRIMARY KEY', 'key sqlb_m_other_fk FOREIGN KEY'],
+                        'postgres' => ['index sqlb_m_other_pk (id)', 'key sqlb_m_other_fk FOREIGN KEY', 'key sqlb_m_other_pk PRIMARY KEY'],
+                    },
+                ], $up['sqlb_m_other'], "Up, run {$run}.");
+
+                foreach ($migration->downStatements($this->dialect) as $sql) {
+                    $this->execute($sql);
+                }
+                $this->assertSame([
+                    'sqlb_m_child' => ["column id {$int} NO", "column a {$int} YES", "column parent_id {$int} YES", "column legacy {$int} YES", 'index sqlb_m_legacy (legacy)'],
+                    'sqlb_m_other' => [...$other, ...($engine === 'mariadb' ? ['index sqlb_m_other_fk (parent_id)'] : [])],
+                    'sqlb_m_parent' => $parent,
+                ], $this->migrated($engine), "Down, run {$run}.");
+            }
+        } finally {
+            $engine === 'postgres' ? $this->pdo->rollBack() : $drop();
+        }
+    }
+
+    /**
      * Connect to an engine in one prepare mode, or skip without its DSN, and seed the table the cases read.
      *
      * @param 'mariadb'|'postgres' $engine
@@ -2124,6 +2233,42 @@ final class EngineTest extends TestCase
         }
 
         return $columns;
+    }
+
+    /**
+     * The tables named `sqlb_m_*`, each with its columns as `column name type nullable`, in order,
+     * then its indexes as `index name (keys)` and its keys as `key name type`, each by name.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     *
+     * @return array<string, list<string>>
+     */
+    private function migrated(string $engine): array
+    {
+        $queries = match ($engine) {
+            'mariadb' => [
+                "SELECT table_name, CONCAT('column ', column_name, ' ', column_type, ' ', is_nullable) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name LIKE 'sqlb\\_m\\_%' ORDER BY table_name, ordinal_position",
+                "SELECT table_name, CONCAT('index ', index_name, ' (', GROUP_CONCAT(column_name ORDER BY seq_in_index), ')') FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name LIKE 'sqlb\\_m\\_%' GROUP BY table_name, index_name ORDER BY table_name, index_name",
+                "SELECT table_name, CONCAT('key ', constraint_name, ' ', constraint_type) FROM information_schema.table_constraints WHERE constraint_schema = DATABASE() AND table_name LIKE 'sqlb\\_m\\_%' ORDER BY table_name, constraint_name",
+            ],
+            'postgres' => [
+                "SELECT table_name, 'column ' || column_name || ' ' || data_type || ' ' || is_nullable FROM information_schema.columns WHERE table_schema = current_schema() AND table_name LIKE 'sqlb\\_m\\_%' ORDER BY table_name, ordinal_position",
+                "SELECT tablename, 'index ' || indexname || ' ' || regexp_replace(indexdef, '^.* USING btree ', '') FROM pg_indexes WHERE schemaname = current_schema() AND tablename LIKE 'sqlb\\_m\\_%' ORDER BY tablename, indexname",
+                "SELECT table_name, 'key ' || constraint_name || ' ' || constraint_type FROM information_schema.table_constraints WHERE table_schema = current_schema() AND table_name LIKE 'sqlb\\_m\\_%' AND constraint_type IN ('PRIMARY KEY', 'UNIQUE', 'FOREIGN KEY') ORDER BY table_name, constraint_name",
+            ],
+        };
+        $schema = [];
+        foreach ($queries as $query) {
+            $statement = $this->pdo->query($query);
+            $this->assertInstanceOf(PDOStatement::class, $statement);
+            foreach ($statement->fetchAll(PDO::FETCH_NUM) as $row) {
+                $this->assertIsArray($row);
+                $schema[(string) self::text($row[0])][] = (string) self::text($row[1]);
+            }
+        }
+        ksort($schema);
+
+        return $schema;
     }
 
     /** Skip a case that returns what it inserts, on a server too old to. */

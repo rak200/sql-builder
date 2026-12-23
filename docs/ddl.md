@@ -39,6 +39,8 @@ Each DDL builder has factory methods for the statement variant it can emit:
 
 Constraint builders (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`) have only `create()`; the constraint name is optional (omit for unnamed) and they're added to a `Table` via `->constraint()` / `->constraints()`.
 
+Every builder but the constraints also gives `reverse()`, the statement that undoes it, which [Migrations](migrations.md) describes with the `Migration` built on it.
+
 ## Contents
 
 - [Data types](#data-types)
@@ -328,7 +330,25 @@ Table::alter('users')
 //   RENAME TO `app_users`
 ```
 
-In ALTER mode, `column()` and `constraint()` are aliases for the `addColumn()` / `addConstraint()` variants, `index()` adds `ADD INDEX name (columns)`, which PostgreSQL and SQLite refuse for the same reason as in CREATE, and `comment()` changes the table's [comment](#comments--comment). An index's `ifNotExists()` writes `ADD INDEX IF NOT EXISTS`, which MariaDB takes. Calling ALTER-only methods (`dropColumn`, `renameColumn`, `renameTo`, `modifyColumn`, `dropConstraint`) on a `Table::create()` builder throws.
+In ALTER mode, `column()` and `constraint()` are aliases for the `addColumn()` / `addConstraint()` variants, `index()` adds `ADD INDEX name (columns)`, which PostgreSQL and SQLite refuse for the same reason as in CREATE, and `comment()` changes the table's [comment](#comments--comment). An index's `ifNotExists()` writes `ADD INDEX IF NOT EXISTS`, which MariaDB takes. Calling ALTER-only methods (`dropColumn`, `dropIndex`, `renameColumn`, `renameTo`, `modifyColumn`, `dropConstraint`) on a `Table::create()` builder throws.
+
+**`dropIndex()` drops an index among the operations**, by its name or given the `Index`, whose `ifExists()` writes `DROP INDEX IF EXISTS` and whose `concurrently()` ends the statement with `, LOCK=NONE` on MariaDB, as `index()`'s does. PostgreSQL and SQLite drop an index only in a `DROP INDEX` of its own, so their dialects refuse it in `toSql()`, and `toStatements()` gives it one. `dropColumn()` and `dropConstraint()` take the definition too, the `Column` or the constraint, and drop it by its name, so that [`reverse()`](migrations.md#undoing-an-alter-table) can add it back. On MariaDB's dialects a `PrimaryKey` given to `dropConstraint()` drops as `DROP PRIMARY KEY`, as MariaDB names every primary key `PRIMARY`, and a `ForeignKey` as `DROP FOREIGN KEY`, as its `DROP CONSTRAINT` keeps a foreign key in an `ALTER TABLE` that rebuilds the table ([On each engine](migrations.md#on-each-engine)).
+
+```php
+$nick = Table::alter('users')->dropIndex(Index::drop('ix_nick')->ifExists())->dropColumn('nick');
+// ALTER TABLE `users` DROP INDEX IF EXISTS `ix_nick`, DROP COLUMN `nick`
+
+$nick->toStatements(new PostgresDialect());
+// ['DROP INDEX IF EXISTS "ix_nick"', 'ALTER TABLE "users" DROP COLUMN "nick"']
+
+Table::alter('users')->dropConstraint(PrimaryKey::create('pk_users')->columns(['id']));
+// MariaDB: ALTER TABLE `users` DROP PRIMARY KEY
+// PostgreSQL: ALTER TABLE "users" DROP CONSTRAINT "pk_users"
+
+Table::alter('orders')->dropConstraint(ForeignKey::create('fk_orders_user')->columns(['user_id'])->references('users', ['id']));
+// MariaDB: ALTER TABLE `orders` DROP FOREIGN KEY `fk_orders_user`
+// PostgreSQL: ALTER TABLE "orders" DROP CONSTRAINT "fk_orders_user"
+```
 
 PostgreSQL has no `MODIFY COLUMN`, so on its dialects `modifyColumn()` becomes the three changes that redefine the same properties: the type, `NOT NULL` set or dropped, and the default set or dropped, as `MODIFY COLUMN` drops a default it does not restate. A [comment](#comments--comment) is not among them, as PostgreSQL keeps one apart from the definition.
 
@@ -343,7 +363,7 @@ PostgreSQL also takes a rename only as the one operation of its `ALTER TABLE`, s
 
 SQLite takes one operation per `ALTER TABLE`, of four kinds: `addColumn()`, `dropColumn()`, `renameColumn()` and `renameTo()`. Its dialect refuses `modifyColumn()`, `addConstraint()` and `dropConstraint()`, for which SQLite's way is to build a new table and copy the rows, and an added column that is a primary key. In `toSql()` it refuses a second operation and `index()` too. SQLite 3.54 adds and drops a `CHECK` constraint, which the dialect still refuses, as the versions before it reject one. `renameTo()` takes a name without a schema, as SQLite renames a table inside its own database.
 
-**`toStatements()` splits an `ALTER TABLE` where the engine takes an operation only in a statement of its own**: an index on PostgreSQL and SQLite, which becomes a `CREATE INDEX`, a rename and a comment on PostgreSQL, the comment as a `COMMENT ON`, and every operation on SQLite. The operations keep their order, and a statement after `renameTo()` names the table as renamed, in the schema it was in, where PostgreSQL keeps a renamed table and SQLite its database:
+**`toStatements()` splits an `ALTER TABLE` where the engine takes an operation only in a statement of its own**: an index on PostgreSQL and SQLite, which becomes a `CREATE INDEX`, or a `DROP INDEX` where `dropIndex()` drops it, a rename and a comment on PostgreSQL, the comment as a `COMMENT ON`, and every operation on SQLite. The operations keep their order, and a statement after `renameTo()` names the table as renamed, in the schema it was in, where PostgreSQL keeps a renamed table and SQLite its database:
 
 ```php
 $users = Table::alter('users')

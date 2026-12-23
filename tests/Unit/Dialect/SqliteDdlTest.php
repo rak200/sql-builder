@@ -292,6 +292,15 @@ final class SqliteDdlTest extends TestCase
         );
     }
 
+    /** An index dropped in ALTER TABLE is a DROP INDEX of its own, in the database of the table. */
+    public function testAnIndexDroppedInAlterTableIsADropIndexOfItsOwn(): void
+    {
+        $this->assertSame(
+            ['ALTER TABLE `rep`.`t` ADD COLUMN `b` INT NULL', 'DROP INDEX IF EXISTS `rep`.`ix`'],
+            Table::alter('rep.t')->addColumn(Column::create('b', DataType::Int))->dropIndex(Index::drop('ix')->ifExists())->toStatements(new SqliteDialect())
+        );
+    }
+
     public function testWhatSqliteHasNoFormOfIsRefusedApartToo(): void
     {
         $this->expectException(UnsupportedFeatureException::class);
@@ -495,6 +504,10 @@ final class SqliteDdlTest extends TestCase
             'DROP SCHEMA' => [static fn (Dialect $d): string => Schema::drop('s')->toSql($d), $noSchema],
             'an index inside CREATE TABLE' => [static fn (Dialect $d): string => Table::create('t')->column($column())->index($index())->toSql($d), $noIndex],
             'an index inside ALTER TABLE' => [static fn (Dialect $d): string => $alter()->index($index())->toSql($d), $noIndex],
+            'an index dropped inside ALTER TABLE' => [
+                static fn (Dialect $d): string => $alter()->dropIndex('ix')->toSql($d),
+                'SQLite has no DROP INDEX inside ALTER TABLE; toStatements() gives ix a DROP INDEX of its own.',
+            ],
             'an index definition, asked for directly' => [static fn (Dialect $d): string => $d->renderIndexDefinition($index(), Table::create('t')), $noIndex],
             'NULLS LAST on an index key' => [
                 static fn (Dialect $d): string => Index::create('ix')->table('t')->columns([new Order('a', Direction::DESC)->nullsLast()])->toSql($d),

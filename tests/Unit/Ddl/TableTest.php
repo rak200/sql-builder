@@ -10,16 +10,19 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\Collections\Vector;
+use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Index;
+use Rak200\SqlBuilder\Ddl\IrreversibleException;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
+use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use ReflectionProperty;
 
 /**
@@ -422,6 +425,7 @@ final class TableTest extends TestCase
             'renderAlterOperation' => ['renderAlterOperation', [$table, ['type' => 'DROP COLUMN', 'name' => 'a']], 'DROP COLUMN `a`'],
             'renderDrop' => ['renderDrop', [Table::drop('t')->ifExists()], 'DROP TABLE IF EXISTS `t`'],
             'renderComment' => ['renderComment', [$table, "It's"], "COMMENT 'It''s'"],
+            'renderIndexDrop' => ['renderIndexDrop', [$table, 'i', Index::drop('i')->ifExists()], 'DROP INDEX IF EXISTS `i`'],
         ];
     }
 
@@ -627,5 +631,266 @@ final class TableTest extends TestCase
         $this->expectExceptionMessage('Unsupported table mode: BOGUS');
 
         (string) $component;
+    }
+
+    public function testDropColumnTakesTheColumnsDefinitionAndDropsItByName(): void
+    {
+        $column = Column::create('a', DataType::Int);
+        $table = Table::alter('t')->dropColumn($column);
+
+        $this->assertSame('ALTER TABLE `t` DROP COLUMN `a`', (string) $table);
+        $this->assertSame([['type' => 'DROP COLUMN', 'name' => 'a', 'column' => $column]], $table->alterOperations);
+        $this->assertSame([['type' => 'DROP COLUMN', 'name' => 'a']], Table::alter('t')->dropColumn('a')->alterOperations);
+    }
+
+    public function testDropConstraintTakesTheConstraintsDefinitionAndDropsItByName(): void
+    {
+        $key = UniqueKey::create('uq')->columns(['a']);
+        $table = Table::alter('t')->dropConstraint($key);
+
+        $this->assertSame('ALTER TABLE `t` DROP CONSTRAINT `uq`', (string) $table);
+        $this->assertSame([['type' => 'DROP CONSTRAINT', 'name' => 'uq', 'constraint' => $key]], $table->alterOperations);
+        $this->assertSame([['type' => 'DROP CONSTRAINT', 'name' => 'uq']], Table::alter('t')->dropConstraint('uq')->alterOperations);
+    }
+
+    public function testDropConstraintRefusesAConstraintWithNoName(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('dropConstraint() drops a constraint by its name, and the one given has none.');
+
+        Table::alter('t')->dropConstraint(UniqueKey::create()->columns(['a']));
+    }
+
+    public function testDropIndexDropsTheIndexAmongTheOperations(): void
+    {
+        $index = Index::create('ix')->table('t')->columns(['a']);
+        $table = Table::alter('t')->dropIndex($index)->addColumn(Column::create('b', DataType::Int));
+
+        $this->assertSame('ALTER TABLE `t` DROP INDEX `ix`, ADD COLUMN `b` INT NULL', (string) $table);
+        $this->assertSame(['type' => 'DROP INDEX', 'name' => 'ix', 'index' => $index], $table->alterOperations[0]);
+        $this->assertSame([['type' => 'DROP INDEX', 'name' => 'ix']], Table::alter('t')->dropIndex('ix')->alterOperations);
+        $this->assertSame('ALTER TABLE `t` DROP INDEX IF EXISTS `ix`', (string) Table::alter('t')->dropIndex(Index::drop('ix')->ifExists()));
+    }
+
+    public function testAnIndexDroppedConcurrentlyMakesTheAlterTableLockNothing(): void
+    {
+        $this->assertSame('ALTER TABLE `t` DROP INDEX `ix`, LOCK=NONE', (string) Table::alter('t')->dropIndex(Index::drop('ix')->concurrently()));
+        $this->assertSame('ALTER TABLE `t` DROP INDEX `ix`', (string) Table::alter('t')->dropIndex('ix'));
+    }
+
+    public function testDropIndexRefusesAnIndexOfAnotherTable(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Index ix belongs to table u, not to t.');
+
+        (string) Table::alter('t')->dropIndex(Index::drop('ix')->table('u'));
+    }
+
+    public function testDropIndexAmongTheOperationsTakesNoCascade(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('DROP INDEX inside ALTER TABLE takes no CASCADE, so ix cannot drop with one.');
+
+        (string) Table::alter('t')->dropIndex(Index::drop('ix')->cascade());
+    }
+
+    public function testDropIndexRefusesCreateMode(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('This method is only available in ALTER mode. Use Table::alter().');
+
+        Table::create('t')->dropIndex('ix');
+    }
+
+    /**
+     * A renderer that gives every operation a statement of its own queues each drop with what it was
+     * given: the definition, where it was given one.
+     */
+    public function testASplitKeepsEachOperationWhole(): void
+    {
+        $renderer = new class(new DefaultDialect()) extends TableRenderer {
+            /** @var list<array<string, mixed>> */
+            public array $seen = [];
+
+            protected function standsAlone(array $operation): bool
+            {
+                return true;
+            }
+
+            protected function renderAlterOperation(Table $table, array $operation): string
+            {
+                $this->seen[] = $operation;
+
+                return parent::renderAlterOperation($table, $operation);
+            }
+        };
+        $table = Table::alter('t')
+            ->dropColumn(Column::create('a', DataType::Int))
+            ->dropConstraint(UniqueKey::create('uq')->columns(['b']))
+            ->dropIndex(Index::create('ix')->columns(['c']))
+            ->dropColumn('d')
+        ;
+
+        $this->assertCount(4, $renderer->renderStatements($table));
+        $this->assertSame($table->alterOperations, $renderer->seen);
+    }
+
+    public function testACreateReversesToADrop(): void
+    {
+        $table = Table::create('t')->column(Column::create('a', DataType::Int))->index(Index::create('i')->columns(['a']));
+
+        $this->assertSame('DROP TABLE `t`', (string) $table->reverse());
+        $this->assertSame('DROP TABLE IF EXISTS `t`', (string) Table::create('t')->column(Column::create('a', DataType::Int))->ifNotExists()->reverse());
+        $this->assertSame('CREATE TABLE `t` (`a` INT NULL, INDEX `i` (`a`))', (string) $table);
+    }
+
+    public function testADropCannotBeReversed(): void
+    {
+        $this->expectException(IrreversibleException::class);
+        $this->expectExceptionMessage('DROP TABLE holds no definition of t, so it cannot be reversed.');
+
+        Table::drop('t')->reverse();
+    }
+
+    public function testATruncateCannotBeReversed(): void
+    {
+        $this->expectException(IrreversibleException::class);
+        $this->expectExceptionMessage('TRUNCATE TABLE holds none of the rows it removes from t, so it cannot be reversed.');
+
+        Table::truncate('t')->reverse();
+    }
+
+    /**
+     * An ALTER TABLE reverses to one that undoes each operation, the last first, on the table by the
+     * name its rename leaves it with; reversed again, it is the ALTER TABLE it was.
+     */
+    public function testAnAlterReversesEachOperationTheLastFirst(): void
+    {
+        $table = Table::alter('t')
+            ->addColumn(Column::create('plan', DataType::VarChar)->length(10))
+            ->index(Index::create('ix')->columns(['plan'])->ifNotExists())
+            ->constraint(UniqueKey::create('uq')->columns(['plan']))
+            ->dropColumn(Column::create('legacy', DataType::Int))
+            ->dropIndex(Index::create('ix_old')->columns(['legacy']))
+            ->dropConstraint(UniqueKey::create('uq_old')->columns(['legacy']))
+            ->renameColumn('mail', 'email')
+            ->renameTo('u')
+        ;
+        $sql = (string) $table;
+
+        $this->assertSame(
+            'ALTER TABLE `u` RENAME TO `t`, RENAME COLUMN `email` TO `mail`, ADD CONSTRAINT `uq_old` UNIQUE (`legacy`), '
+            . 'ADD INDEX `ix_old` (`legacy`), ADD COLUMN `legacy` INT NULL, DROP CONSTRAINT `uq`, DROP INDEX IF EXISTS `ix`, '
+            . 'DROP COLUMN `plan`',
+            (string) $table->reverse()
+        );
+        $this->assertSame($sql, (string) $table->reverse()->reverse());
+        $this->assertSame($sql, (string) $table);
+    }
+
+    /** The reverse holds copies of the definitions, so a change to one leaves the other statement alone. */
+    public function testTheReverseHoldsCopiesOfTheDefinitions(): void
+    {
+        $table = Table::alter('t')
+            ->addColumn(Column::create('a', DataType::Int))
+            ->dropColumn(Column::create('b', DataType::Int))
+            ->constraint(UniqueKey::create('uq')->columns(['a']))
+            ->dropConstraint(UniqueKey::create('uq_b')->columns(['b']))
+            ->index(Index::create('ix')->columns(['a']))
+            ->dropIndex(Index::create('ix_b')->columns(['b']))
+        ;
+        $definitions = static fn (Table $table): array => array_values(array_filter(
+            array_map(static fn (array $operation): ?object => $operation['column'] ?? $operation['constraint'] ?? $operation['index'] ?? null, $table->alterOperations)
+        ));
+        $original = $definitions($table);
+        $reversed = $definitions($table->reverse());
+
+        $this->assertCount(6, $reversed);
+        foreach ($reversed as $definition) {
+            $this->assertNotContains($definition, $original);
+        }
+    }
+
+    /**
+     * An index that names its table names it, in the reverse, by the name this ALTER TABLE leaves it
+     * with, which is where the reverse starts; an index that names none stays without one.
+     */
+    public function testAnIndexInTheReverseNamesTheTableAsTheReverseDoes(): void
+    {
+        $index = Index::create('ix')->table('rep.t')->columns(['a']);
+        $table = Table::alter('rep.t')->index($index)->dropIndex(Index::create('iy')->columns(['b']))->renameTo('u');
+        $reversed = $table->reverse();
+        $indexOf = static function (Table $table, int $at): Index {
+            $index = $table->alterOperations[$at]['index'] ?? null;
+            self::assertInstanceOf(Index::class, $index);
+
+            return $index;
+        };
+
+        $this->assertSame('ALTER TABLE `rep`.`u` RENAME TO `t`, ADD INDEX `iy` (`b`), DROP INDEX `ix`', (string) $reversed);
+        $this->assertSame(['rep.u', ''], [$indexOf($reversed, 2)->table, $indexOf($reversed, 1)->table]);
+        $this->assertSame('rep.t', $indexOf($reversed->reverse(), 0)->table);
+        $this->assertSame((string) $table, (string) $reversed->reverse());
+        $this->assertSame('rep.t', $index->table);
+    }
+
+    /** A table is renamed back to the name it had: with its schema where the rename gave one, and without where it did not. */
+    public function testARenameReversesToTheNameTheTableHad(): void
+    {
+        $this->assertSame('ALTER TABLE `u` RENAME TO `t`', (string) Table::alter('t')->renameTo('u')->reverse());
+        $this->assertSame('ALTER TABLE `rep`.`u` RENAME TO `t`', (string) Table::alter('rep.t')->renameTo('u')->reverse());
+        $this->assertSame('ALTER TABLE `arch`.`u` RENAME TO `rep`.`t`', (string) Table::alter('rep.t')->renameTo('arch.u')->reverse());
+        $this->assertSame('ALTER TABLE `rep`.`v` RENAME TO `u`, RENAME TO `t`', (string) Table::alter('rep.t')->renameTo('u')->renameTo('v')->reverse());
+    }
+
+    /**
+     * @param Closure(): Table $table
+     */
+    #[DataProvider('irreversibleProvider')]
+    public function testAnAlterThatDoesNotHoldWhatUndoingItTakesCannotBeReversed(Closure $table, string $message): void
+    {
+        $this->expectException(IrreversibleException::class);
+        $this->expectExceptionMessage($message);
+
+        $table()->reverse();
+    }
+
+    /** @return array<string, array{Closure(): Table, string}> */
+    public static function irreversibleProvider(): array
+    {
+        return [
+            'a modified column' => [
+                static fn (): Table => Table::alter('t')->modifyColumn(Column::create('a', DataType::BigInt)),
+                'modifyColumn() holds a as it will be, not as it was, so it cannot be reversed.',
+            ],
+            'a changed comment, after a rename' => [
+                static fn (): Table => Table::alter('t')->renameTo('u')->comment('x'),
+                'comment() holds the comment of u as it will be, not as it was, so it cannot be reversed.',
+            ],
+            'a column dropped by name' => [
+                static fn (): Table => Table::alter('t')->addColumn(Column::create('b', DataType::Int))->dropColumn('a'),
+                'dropColumn() holds no definition of a to add it back; give it the Column.',
+            ],
+            'an index dropped by name' => [
+                static fn (): Table => Table::alter('t')->dropIndex('ix'),
+                'dropIndex() holds no definition of ix to create it again; give it the Index, from Index::create().',
+            ],
+            'an index dropped as Index::drop() gives it' => [
+                static fn (): Table => Table::alter('t')->dropIndex(Index::drop('ix')->ifExists()),
+                'dropIndex() holds no definition of ix to create it again; give it the Index, from Index::create().',
+            ],
+            'a constraint dropped by name' => [
+                static fn (): Table => Table::alter('t')->dropConstraint('uq'),
+                'dropConstraint() holds no definition of uq to add it back; give it the constraint.',
+            ],
+            'a constraint added with no name' => [
+                static fn (): Table => Table::alter('t')->constraint(UniqueKey::create()->columns(['a'])),
+                'A constraint added to t with no name cannot be dropped by one; name it.',
+            ],
+            'a constraint added as an expression' => [
+                static fn (): Table => Table::alter('t')->constraint(Expr::raw('CHECK (a > 0)')),
+                'A constraint added to t with no name cannot be dropped by one; name it.',
+            ],
+        ];
     }
 }

@@ -16,6 +16,7 @@ use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\Index;
+use Rak200\SqlBuilder\Ddl\IrreversibleException;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
@@ -257,5 +258,28 @@ final class IndexTest extends TestCase
         $this->expectExceptionMessage('Unsupported index mode: BOGUS');
 
         (string) $component;
+    }
+
+    public function testACreateReversesToADropOnTheSameTable(): void
+    {
+        $index = Index::create('ix')->table('s.t')->columns(['a'])->unique();
+
+        $this->assertSame('DROP INDEX "s"."ix"', $index->reverse()->toSql(new PostgresDialect()));
+        $this->assertSame('CREATE UNIQUE INDEX "ix" ON "s"."t" ("a")', $index->toSql(new PostgresDialect()));
+    }
+
+    public function testTheReverseTurnsTheGuardAroundAndKeepsTheConcurrency(): void
+    {
+        $index = Index::create('ix')->table('t')->columns(['a'])->ifNotExists()->concurrently();
+
+        $this->assertSame('DROP INDEX CONCURRENTLY IF EXISTS "ix"', $index->reverse()->toSql(new PostgresDialect()));
+    }
+
+    public function testADropCannotBeReversed(): void
+    {
+        $this->expectException(IrreversibleException::class);
+        $this->expectExceptionMessage('DROP INDEX holds no definition of ix, so it cannot be reversed.');
+
+        Index::drop('ix')->table('t')->reverse();
     }
 }

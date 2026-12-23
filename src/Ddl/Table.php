@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Rak200\Collections\Vector;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
 
 /**
  * DDL Table builder.
@@ -20,7 +21,7 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  *
  * {@see toSql()} renders one statement, and {@see toStatements()} the statements the table takes on a
  * dialect whose engine creates an index, keeps a comment, or runs an ALTER TABLE operation, only in
- * one of its own.
+ * one of its own. {@see reverse()} gives the statement that undoes this one.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  *
@@ -31,14 +32,15 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  *     | array{type: 'MODIFY COLUMN', column: Column}
  *     | array{type: 'ADD INDEX', index: Index}
  *     | array{type: 'ADD CONSTRAINT', constraint: ExpressionInterface}
- *     | array{type: 'DROP COLUMN', name: string}
- *     | array{type: 'DROP CONSTRAINT', name: string}
+ *     | array{type: 'DROP COLUMN', name: string, column?: Column}
+ *     | array{type: 'DROP CONSTRAINT', name: string, constraint?: Constraint}
+ *     | array{type: 'DROP INDEX', name: string, index?: Index}
  *     | array{type: 'RENAME TO', name: string}
  *     | array{type: 'RENAME COLUMN', old: string, new: string}
  *     | array{type: 'COMMENT', comment: string}
  * )
  */
-class Table implements ExpressionInterface
+class Table implements Reversible
 {
     /** Builds `CREATE TABLE`. */
     public const string MODE_CREATE = 'CREATE';
@@ -236,11 +238,20 @@ class Table implements ExpressionInterface
         return $this;
     }
 
-    /** Queue a `DROP COLUMN` (ALTER mode only). */
-    public function dropColumn(string $columnName): static
+    /**
+     * Queue a `DROP COLUMN` (ALTER mode only), of the column named or of the one given.
+     *
+     * Given the column's definition, the drop holds what it takes to add the column back, so
+     * {@see reverse()} can undo it; given only the name, it cannot.
+     *
+     * @param Column|string $columnName the column's name, or its definition
+     */
+    public function dropColumn(Column|string $columnName): static
     {
         $this->ensureMode(self::MODE_ALTER, 'alter');
-        $this->alterOperations[] = ['type' => 'DROP COLUMN', 'name' => $columnName];
+        $this->alterOperations[] = $columnName instanceof Column
+            ? ['type' => 'DROP COLUMN', 'name' => $columnName->name, 'column' => $columnName]
+            : ['type' => 'DROP COLUMN', 'name' => $columnName];
 
         return $this;
     }
@@ -296,11 +307,50 @@ class Table implements ExpressionInterface
         return $this;
     }
 
-    /** Queue a `DROP CONSTRAINT name` (ALTER mode only). */
-    public function dropConstraint(string $constraintName): static
+    /**
+     * Queue a `DROP CONSTRAINT name` (ALTER mode only), of the constraint named or of the one given.
+     *
+     * Given the constraint's definition, the drop holds what it takes to add the constraint back, so
+     * {@see reverse()} can undo it, and the dialect knows its kind: MariaDB's drops a primary key with
+     * `DROP PRIMARY KEY`, as MariaDB names every one `PRIMARY`, and a foreign key with `DROP FOREIGN
+     * KEY`, as its `DROP CONSTRAINT` keeps one in an ALTER TABLE that rebuilds the table. A constraint
+     * is dropped by its name, so the one given needs one.
+     *
+     * @param Constraint|string $constraintName the constraint's name, or its definition
+     *
+     * @throws InvalidArgumentException for a constraint with no name
+     */
+    public function dropConstraint(Constraint|string $constraintName): static
     {
         $this->ensureMode(self::MODE_ALTER, 'alter');
-        $this->alterOperations[] = ['type' => 'DROP CONSTRAINT', 'name' => $constraintName];
+        if ($constraintName instanceof Constraint && $constraintName->name === '') {
+            throw new InvalidArgumentException('dropConstraint() drops a constraint by its name, and the one given has none.');
+        }
+
+        $this->alterOperations[] = $constraintName instanceof Constraint
+            ? ['type' => 'DROP CONSTRAINT', 'name' => $constraintName->name, 'constraint' => $constraintName]
+            : ['type' => 'DROP CONSTRAINT', 'name' => $constraintName];
+
+        return $this;
+    }
+
+    /**
+     * Queue a `DROP INDEX` (ALTER mode only), of the index named or of the one given.
+     *
+     * Given the index, the drop takes its `ifExists()` and its `concurrently()`. Given it as created,
+     * through `Index::create()`, the drop holds what it takes to create the index again, so
+     * {@see reverse()} can undo it; given only the name, or an index made by `Index::drop()`, it
+     * cannot. MariaDB takes the drop inside ALTER TABLE; PostgreSQL and SQLite take it only in a
+     * `DROP INDEX` of its own, which {@see toStatements()} gives it.
+     *
+     * @param Index|string $index the index's name, or the index
+     */
+    public function dropIndex(Index|string $index): static
+    {
+        $this->ensureMode(self::MODE_ALTER, 'alter');
+        $this->alterOperations[] = $index instanceof Index
+            ? ['type' => 'DROP INDEX', 'name' => $index->name, 'index' => $index]
+            : ['type' => 'DROP INDEX', 'name' => $index];
 
         return $this;
     }
@@ -406,6 +456,35 @@ class Table implements ExpressionInterface
     }
 
     /**
+     * The statement that undoes this one, as a new table; this one is left as it was.
+     *
+     * CREATE TABLE reverses to DROP TABLE, with `IF EXISTS` where it had `IF NOT EXISTS`, which drops
+     * its indexes and comments with it. ALTER TABLE reverses to an ALTER TABLE of the table by the
+     * name its renames leave it with, which undoes each operation, the last first:
+     *
+     * - an added column, index or constraint is dropped, holding its definition;
+     * - a column, index or constraint dropped with its definition is added back. A column added
+     *   back goes last among the table's columns, wherever it was before;
+     * - a renamed column or table is renamed back. The table is renamed to the name it had, with its
+     *   schema where the rename gave the new name one, and without where it did not.
+     *
+     * @throws IrreversibleException for DROP TABLE and TRUNCATE TABLE, which hold neither the
+     *                               table's definition nor its rows; for an ALTER TABLE that
+     *                               modifies a column or changes the comment, which it holds only as
+     *                               they will be; for a drop given only a name; and for a constraint
+     *                               added with no name to drop it by
+     */
+    public function reverse(): static
+    {
+        return match ($this->mode) {
+            self::MODE_CREATE => static::drop($this->name)->ifExists($this->ifNotExists),
+            self::MODE_ALTER => $this->reverseAlter(),
+            self::MODE_DROP => throw new IrreversibleException("DROP TABLE holds no definition of {$this->name}, so it cannot be reversed."),
+            default => throw new IrreversibleException("TRUNCATE TABLE holds none of the rows it removes from {$this->name}, so it cannot be reversed."),
+        };
+    }
+
+    /**
      * Render the statements the table takes on a dialect, in the order they run.
      *
      * They are one where the engine takes the whole table in one statement, as MariaDB does. The
@@ -420,6 +499,102 @@ class Table implements ExpressionInterface
     public function toStatements(Dialect $dialect): array
     {
         return $dialect->renderTableStatements($this);
+    }
+
+    /**
+     * The ALTER TABLE that undoes this one: each operation undone, the last first, on the table by
+     * the name this one leaves it with.
+     */
+    private function reverseAlter(): static
+    {
+        $name = $this->name;
+        $undone = [];
+        foreach ($this->alterOperations as $operation) {
+            $undone[] = self::undo($operation, $name);
+            if ($operation['type'] === 'RENAME TO') {
+                $name = self::renamed($name, $operation['name']);
+            }
+        }
+
+        // A table checks an index that names its table against its own name before any rename, and
+        // the reverse starts where this one leaves the table: an index named for it moves with it.
+        foreach ($undone as $operation) {
+            if (isset($operation['index']) && $operation['index']->table !== '') {
+                $operation['index']->table($name);
+            }
+        }
+
+        $reversed = static::alter($name);
+        $reversed->alterOperations = array_reverse($undone);
+
+        return $reversed;
+    }
+
+    /**
+     * The operation that undoes one, on the table by the name it has before it.
+     *
+     * @param AlterOperation $operation
+     *
+     * @return (
+     *     array{type: 'ADD COLUMN', column: Column}
+     *     | array{type: 'DROP COLUMN', name: string, column: Column}
+     *     | array{type: 'ADD INDEX', index: Index}
+     *     | array{type: 'DROP INDEX', name: string, index: Index}
+     *     | array{type: 'ADD CONSTRAINT', constraint: Constraint}
+     *     | array{type: 'DROP CONSTRAINT', name: string, constraint: Constraint}
+     *     | array{type: 'RENAME COLUMN', old: string, new: string}
+     *     | array{type: 'RENAME TO', name: string}
+     * )
+     *
+     * @throws IrreversibleException where the operation does not hold what undoing it takes
+     */
+    private static function undo(array $operation, string $name): array
+    {
+        return match ($operation['type']) {
+            'ADD COLUMN' => ['type' => 'DROP COLUMN', 'name' => $operation['column']->name, 'column' => clone $operation['column']],
+            'DROP COLUMN' => isset($operation['column'])
+                ? ['type' => 'ADD COLUMN', 'column' => clone $operation['column']]
+                : throw new IrreversibleException("dropColumn() holds no definition of {$operation['name']} to add it back; give it the Column."),
+            'ADD INDEX' => ['type' => 'DROP INDEX', 'name' => $operation['index']->name, 'index' => self::flipped($operation['index'])],
+            'DROP INDEX' => isset($operation['index']) && $operation['index']->mode === Index::MODE_CREATE
+                ? ['type' => 'ADD INDEX', 'index' => self::flipped($operation['index'])]
+                : throw new IrreversibleException("dropIndex() holds no definition of {$operation['name']} to create it again; give it the Index, from Index::create()."),
+            'ADD CONSTRAINT' => $operation['constraint'] instanceof Constraint && $operation['constraint']->name !== ''
+                ? ['type' => 'DROP CONSTRAINT', 'name' => $operation['constraint']->name, 'constraint' => clone $operation['constraint']]
+                : throw new IrreversibleException("A constraint added to {$name} with no name cannot be dropped by one; name it."),
+            'DROP CONSTRAINT' => isset($operation['constraint'])
+                ? ['type' => 'ADD CONSTRAINT', 'constraint' => clone $operation['constraint']]
+                : throw new IrreversibleException("dropConstraint() holds no definition of {$operation['name']} to add it back; give it the constraint."),
+            'RENAME COLUMN' => ['type' => 'RENAME COLUMN', 'old' => $operation['new'], 'new' => $operation['old']],
+            'RENAME TO' => ['type' => 'RENAME TO', 'name' => str_contains($operation['name'], '.') ? $name : self::unqualified($name)],
+            'MODIFY COLUMN' => throw new IrreversibleException("modifyColumn() holds {$operation['column']->name} as it will be, not as it was, so it cannot be reversed."),
+            'COMMENT' => throw new IrreversibleException("comment() holds the comment of {$name} as it will be, not as it was, so it cannot be reversed."),
+        };
+    }
+
+    /** A copy of the index with its guard turned the other way: `IF NOT EXISTS` for `IF EXISTS`, and back. */
+    private static function flipped(Index $index): Index
+    {
+        return (clone $index)->ifExists($index->ifNotExists)->ifNotExists($index->ifExists);
+    }
+
+    /** The name without its schema. */
+    private static function unqualified(string $name): string
+    {
+        $dot = strrpos($name, '.');
+
+        return $dot === false ? $name : substr($name, $dot + 1);
+    }
+
+    /**
+     * The table's name after a rename, by the rule {@see TableRenderer} names it by: a new name that
+     * names no schema keeps the table in the one it was in.
+     */
+    private static function renamed(string $name, string $new): string
+    {
+        $dot = strrpos($name, '.');
+
+        return $dot === false || str_contains($new, '.') ? $new : substr($name, 0, $dot + 1) . $new;
     }
 
     private function ensureMode(string $mode, string $factoryHint): void

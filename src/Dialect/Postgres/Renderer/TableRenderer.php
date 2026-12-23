@@ -7,6 +7,7 @@ namespace Rak200\SqlBuilder\Dialect\Postgres\Renderer;
 use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as BaseTableRenderer;
@@ -17,7 +18,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *
  * Refuses an index inside `CREATE TABLE` or `ALTER TABLE`, through {@see IndexRenderer}: PostgreSQL
  * has no index definition in either statement, and creates an index only with a `CREATE INDEX` of its
- * own, which {@see Table::toStatements()} gives it.
+ * own, which {@see Table::toStatements()} gives it. It refuses a drop of one inside `ALTER TABLE` too,
+ * which takes a `DROP INDEX` of its own.
  *
  * Refuses a rename beside another operation: PostgreSQL 17 takes `RENAME COLUMN` and `RENAME TO` only
  * as the one operation of their ALTER TABLE, which {@see Table::toStatements()} gives each.
@@ -38,6 +40,17 @@ class TableRenderer extends BaseTableRenderer
     protected function indexesApart(): bool
     {
         return true;
+    }
+
+    /**
+     * Refuses the drop of an index inside ALTER TABLE, which PostgreSQL takes only in a `DROP INDEX` of
+     * its own.
+     *
+     * @throws UnsupportedFeatureException always
+     */
+    protected function renderIndexDrop(Table $table, string $name, ?Index $index): never
+    {
+        throw new UnsupportedFeatureException("PostgreSQL has no DROP INDEX inside ALTER TABLE; toStatements() gives {$name} a DROP INDEX of its own.");
     }
 
     /** True: PostgreSQL keeps a comment only through a `COMMENT ON` of its own. */

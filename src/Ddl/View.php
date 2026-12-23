@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Ddl;
 
 use Rak200\SqlBuilder\Common\Enum\CheckOption;
-use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
@@ -22,7 +21,7 @@ use Rak200\SqlBuilder\Dml\Set;
  *
  * @phpstan-consistent-constructor
  */
-class View implements ExpressionInterface
+class View implements Reversible
 {
     /** Builds `CREATE VIEW`. */
     public const string MODE_CREATE = 'CREATE';
@@ -187,6 +186,24 @@ class View implements ExpressionInterface
     public function toSql(Dialect $dialect): string
     {
         return $dialect->renderView($this);
+    }
+
+    /**
+     * The statement that undoes this one, as a new view; this one is left as it was.
+     *
+     * CREATE VIEW reverses to DROP VIEW, with `IF EXISTS` where it had `IF NOT EXISTS`.
+     *
+     * @throws IrreversibleException for DROP VIEW, which holds no definition of the view, and for
+     *                               `CREATE OR REPLACE VIEW`, which may replace a view it holds no
+     *                               definition of
+     */
+    public function reverse(): static
+    {
+        return match (true) {
+            $this->mode === self::MODE_DROP => throw new IrreversibleException("DROP VIEW holds no definition of {$this->name}, so it cannot be reversed."),
+            $this->orReplace => throw new IrreversibleException("CREATE OR REPLACE VIEW may replace a view {$this->name} it holds no definition of, so it cannot be reversed."),
+            default => static::drop($this->name)->ifExists($this->ifNotExists),
+        };
     }
 
     /** Render this view statement in the default dialect. */

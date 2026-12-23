@@ -138,6 +138,35 @@ on PostgreSQL. `modifyColumn()` leaves a comment it does not restate to each eng
 take a `COMMENT ON` that `toSql()` has no room for, so the two renderings of one ALTER TABLE would
 do different things.
 
+## A statement reverses from what it holds
+
+**`reverse()` undoes what a builder holds the definition of, and refuses the rest.** A `CREATE`
+holds everything its `DROP` needs, and an `ALTER TABLE` operation holds its opposite where it was
+given the definition: an added column holds the column, while a column dropped by its name holds
+only the name. So a reverse is derived from the statement alone, never from the database, and a
+statement only the database could undo is refused with an `IrreversibleException` before anything
+renders: a drop by name, a `DROP TABLE`, or `modifyColumn()`, which holds a column as it will be and
+not as it was. Reading the old definition from the catalog would make `reverse()` a query, and the
+library runs none.
+
+**A `Migration` derives `down()` and runs nothing.** `down()` reverses `up()` the last first, so that
+what depends on what came before it goes first, and a migration with a statement that cannot be
+reversed writes `down()` by hand. Running the statements and recording which ran are left to the
+application, as the engines differ in what a runner would have to promise: PostgreSQL and SQLite roll
+DDL back in a transaction, and MariaDB commits each statement, so a migration that fails there stops
+partway.
+
+**A reverse undoes the statement, not what the engine did beside it.** MariaDB gives a foreign key an
+index and keeps it once the key is dropped, every engine adds a column back at the end of its table,
+and MariaDB and PostgreSQL drop an index with its column. The reverse brings back what the statement
+holds, and [Migrations](docs/migrations.md#on-each-engine) says what each engine leaves different.
+
+**A drop given the definition renders by the constraint's kind.** MariaDB names every primary key
+`PRIMARY`, and its `DROP CONSTRAINT` keeps a foreign key, still enforced and without a word, in an
+`ALTER TABLE` that rebuilds the table, so its dialect drops the one with `DROP PRIMARY KEY` and the
+other with `DROP FOREIGN KEY`, which it can do only when the drop holds the constraint. A drop by
+name renders as `DROP CONSTRAINT` on every dialect, as a name does not say what it names.
+
 ## A value is quoted or refused
 
 **An inlined value is quoted only if the dialect knows what it is**: null, a bool, an int, a float,

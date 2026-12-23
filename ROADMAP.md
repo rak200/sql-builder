@@ -18,5 +18,4 @@ dialects' answers.
 
 ### DDL
 
-1. **Reversible DDL** (#93). A migration written once, with its `down()` derived.
-2. **Schema diff** (#94). Last, as the largest entry.
+1. **Schema diff** (#94). Last, as the largest entry.

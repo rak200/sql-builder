@@ -236,7 +236,7 @@ since MariaDB writes them as its multi-table UPDATE and DELETE and SQLite writes
 | `filter()` on an aggregate | ✅ | ✅ | ✅ *(as a `CASE` in `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`, `stringAgg()`)* | ✅ |
 | `Expr::json()` with `path()`, `text()` and `hasKey()`, and `Expr::jsonLength()` | ✅ *(as on PostgreSQL)* | ✅ *(on `jsonb`, through a cast)* | ✅ *(with `JSON_EXTRACT()`)* | ✅ *(with `->`, refusing a key that holds a double quote)* |
 | `Expr::jsonContains()` | ✅ *(as `@>`)* | ✅ *(as `@>`)* | ✅ *(as `JSON_CONTAINS()`, which also searches an array inside the array)* | ✅ *(with `json_each()`)* |
-| Index inside `CREATE TABLE` / `ALTER TABLE` — `Feature::IndexInTable` | ✅ | ❌ | ✅ | ❌ |
+| Index inside `CREATE TABLE` / `ALTER TABLE`, or dropped inside `ALTER TABLE` — `Feature::IndexInTable` | ✅ | ❌ | ✅ | ❌ |
 | An expression as an index key — `Feature::IndexExpression` | ✅ | ✅ | ❌ *(index a generated column)* | ✅ |
 | A descending index key — `Feature::DescendingIndex` | ✅ | ✅ | ✅ *(from 10.8)* | ✅ |
 | `NULLS FIRST` / `NULLS LAST` on an index key — `Feature::IndexNullsPlacement` | ✅ | ✅ | ❌ | ❌ |

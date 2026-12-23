@@ -17,8 +17,10 @@ use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
+use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
+use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
@@ -182,6 +184,63 @@ final class MariaDbDdlTest extends TestCase
             'comments, in one statement' => [
                 static fn (): string => implode('; ', Table::create('t')->column(Column::create('a', DataType::Int)->comment('a'))->comment('t')->toStatements(new MariaDbDialect())),
                 "CREATE TABLE `t` (`a` INT NULL COMMENT 'a') COMMENT 't'",
+            ],
+            'a primary key dropped by its definition, which MariaDB names PRIMARY' => [
+                static fn (): string => Table::alter('t')->dropConstraint(PrimaryKey::create('pk')->columns(['id']))->toSql(new MariaDbDialect()),
+                'ALTER TABLE `t` DROP PRIMARY KEY',
+            ],
+            'a primary key added, reversed' => [
+                static fn (): string => Table::alter('t')->constraint(PrimaryKey::create('pk')->columns(['id']))->reverse()->toSql(new MariaDbDialect()),
+                'ALTER TABLE `t` DROP PRIMARY KEY',
+            ],
+            'a foreign key dropped by its definition, which DROP CONSTRAINT may keep' => [
+                static fn (): string => Table::alter('t')->dropConstraint(ForeignKey::create('fk')->columns(['a'])->references('p', ['id']))->toSql(new MariaDbDialect()),
+                'ALTER TABLE `t` DROP FOREIGN KEY `fk`',
+            ],
+            'a primary key and a foreign key added, which stay additions' => [
+                static fn (): string => Table::alter('t')
+                    ->constraint(PrimaryKey::create('pk')->columns(['id']))
+                    ->constraint(ForeignKey::create('fk')->columns(['a'])->references('p', ['id']))
+                    ->toSql(new MariaDbDialect()),
+                'ALTER TABLE `t` ADD CONSTRAINT `pk` PRIMARY KEY (`id`), ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `p` (`id`)',
+            ],
+            'a foreign key added beside a primary key, reversed' => [
+                static fn (): string => Table::alter('t')
+                    ->constraint(PrimaryKey::create('pk')->columns(['id']))
+                    ->constraint(ForeignKey::create('fk')->columns(['a'])->references('p', ['id']))
+                    ->reverse()
+                    ->toSql(new MariaDbDialect()),
+                'ALTER TABLE `t` DROP FOREIGN KEY `fk`, DROP PRIMARY KEY',
+            ],
+            'a foreign key replaced by another in one statement, which DROP CONSTRAINT would keep' => [
+                static fn (): string => Table::alter('t')
+                    ->dropConstraint(ForeignKey::create('fk')->columns(['a'])->references('p', ['id']))
+                    ->constraint(ForeignKey::create('fk2')->columns(['a'])->references('p', ['id'])->onUpdate(ForeignKeyAction::CASCADE))
+                    ->toSql(new MariaDbDialect()),
+                'ALTER TABLE `t` DROP FOREIGN KEY `fk`, ADD CONSTRAINT `fk2` FOREIGN KEY (`a`) REFERENCES `p` (`id`) ON UPDATE CASCADE',
+            ],
+            'a foreign key replaced by another, reversed' => [
+                static fn (): string => Table::alter('t')
+                    ->dropConstraint(ForeignKey::create('fk')->columns(['a'])->references('p', ['id']))
+                    ->constraint(ForeignKey::create('fk2')->columns(['a'])->references('p', ['id'])->onUpdate(ForeignKeyAction::CASCADE))
+                    ->reverse()
+                    ->toSql(new MariaDbDialect()),
+                'ALTER TABLE `t` DROP FOREIGN KEY `fk2`, ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `p` (`id`)',
+            ],
+            'another constraint dropped by its definition' => [
+                static fn (): string => Table::alter('t')->dropConstraint(UniqueKey::create('uq')->columns(['a']))->toSql(new MariaDbDialect()),
+                'ALTER TABLE `t` DROP CONSTRAINT `uq`',
+            ],
+            'a constraint dropped by name, which may be the primary key' => [
+                static fn (): string => Table::alter('t')->dropConstraint('pk')->toSql(new MariaDbDialect()),
+                'ALTER TABLE `t` DROP CONSTRAINT `pk`',
+            ],
+            'an index dropped among the operations, concurrently' => [
+                static fn (): string => Table::alter('rep.t')
+                    ->dropIndex(Index::drop('ix')->ifExists()->concurrently())
+                    ->addColumn(Column::create('b', DataType::Int))
+                    ->toSql(new MariaDbDialect()),
+                'ALTER TABLE `rep_t` DROP INDEX IF EXISTS `ix`, ADD COLUMN `b` INT NULL, LOCK=NONE',
             ],
         ];
     }

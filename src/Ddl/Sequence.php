@@ -7,7 +7,6 @@ namespace Rak200\SqlBuilder\Ddl;
 use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\NextValue;
-use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Dialect\Dialect;
 
 /**
@@ -21,7 +20,7 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  *
  * @phpstan-consistent-constructor
  */
-class Sequence implements ExpressionInterface
+class Sequence implements Reversible
 {
     /** Builds `CREATE SEQUENCE`. */
     public const string MODE_CREATE = 'CREATE';
@@ -295,6 +294,23 @@ class Sequence implements ExpressionInterface
     public function toSql(Dialect $dialect): string
     {
         return $dialect->renderSequence($this);
+    }
+
+    /**
+     * The statement that undoes this one, as a new sequence; this one is left as it was.
+     *
+     * CREATE SEQUENCE reverses to DROP SEQUENCE, with `IF EXISTS` where it had `IF NOT EXISTS`.
+     *
+     * @throws IrreversibleException for ALTER SEQUENCE, which holds the sequence only as it will be,
+     *                               and for DROP SEQUENCE, which holds no definition of it
+     */
+    public function reverse(): static
+    {
+        return match ($this->mode) {
+            self::MODE_CREATE => static::drop($this->name)->ifExists($this->ifNotExists),
+            self::MODE_ALTER => throw new IrreversibleException("ALTER SEQUENCE holds {$this->name} as it will be, not as it was, so it cannot be reversed."),
+            default => throw new IrreversibleException("DROP SEQUENCE holds no definition of {$this->name}, so it cannot be reversed."),
+        };
     }
 
     /** Render this sequence statement in the default dialect. */

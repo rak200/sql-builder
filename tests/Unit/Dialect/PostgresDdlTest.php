@@ -698,7 +698,40 @@ final class PostgresDdlTest extends TestCase
             'of another table, in ALTER' => [static fn (): Table => Table::alter('orders')->index(Index::create('i')->table('users')->columns(['a'])), $other],
             'that drops, in CREATE' => [static fn (): Table => Table::create('orders')->index(Index::drop('i')), 'Index i drops an index, which a table definition cannot hold.'],
             'that drops, in ALTER' => [static fn (): Table => Table::alter('orders')->index(Index::drop('i')), 'Index i drops an index, which a table definition cannot hold.'],
+            'dropped, of another table' => [static fn (): Table => Table::alter('orders')->dropIndex(Index::drop('i')->table('users')), $other],
         ];
+    }
+
+    /**
+     * An index dropped in ALTER TABLE is a DROP INDEX of its own, in the schema of the table as the
+     * operations before it leave it, and drops as the index it is given does: guarded, concurrently,
+     * with CASCADE.
+     */
+    public function testAnIndexDroppedInAlterTableIsADropIndexOfItsOwn(): void
+    {
+        $this->assertSame(
+            [
+                'DROP INDEX CONCURRENTLY IF EXISTS "rep"."ix"',
+                'ALTER TABLE "rep"."t" ADD COLUMN "b" INT NULL',
+                'ALTER TABLE "rep"."t" RENAME TO "u"',
+                'DROP INDEX "rep"."iy" CASCADE',
+            ],
+            Table::alter('rep.t')
+                ->dropIndex(Index::drop('ix')->ifExists()->concurrently())
+                ->addColumn(Column::create('b', DataType::Int))
+                ->renameTo('u')
+                ->dropIndex(Index::drop('iy')->table('rep.t')->cascade())
+                ->toStatements(new PostgresDialect())
+        );
+        $this->assertSame(['DROP INDEX "ix"'], Table::alter('t')->dropIndex('ix')->toStatements(new PostgresDialect()));
+    }
+
+    public function testAnIndexDroppedInAlterTableIsRefusedInOneStatement(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('PostgreSQL has no DROP INDEX inside ALTER TABLE; toStatements() gives ix a DROP INDEX of its own.');
+
+        Table::alter('t')->dropIndex('ix')->toSql(new PostgresDialect());
     }
 
     public function testStatementsLeaveTheTableAsItWas(): void
