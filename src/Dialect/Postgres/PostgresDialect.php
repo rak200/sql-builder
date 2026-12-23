@@ -69,6 +69,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   (see {@see IndexRenderer}).
  * - **A generated column** is refused as a primary key where it is virtual, and its expression
  *   changes through `SET EXPRESSION` (see {@see ColumnRenderer} and {@see TableRenderer}).
+ * - **A rename** is the one operation of its ALTER TABLE, and a table's new name takes no schema (see
+ *   {@see TableRenderer}).
  * - **A comment** is a `COMMENT ON` of its own, which `Table::toStatements()` gives it; `toSql()`
  *   refuses one (see {@see TableRenderer}).
  * - **A lock** is refused on a query with GROUP BY, HAVING or DISTINCT, and on an operand of a set

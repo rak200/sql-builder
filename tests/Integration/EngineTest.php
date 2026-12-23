@@ -1511,6 +1511,37 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A schema in a table's new name, which the dialect refuses and the server rejects as a syntax error:
+     * the schema the table is in, as any other (#145). The same name without one renames the table.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('postgres')]
+    public function testATablesNewNameTakesNoSchema(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec('CREATE TEMPORARY TABLE sqlb_t (a INT)');
+
+        foreach (['pg_temp.sqlb_u', 'public.sqlb_u'] as $name) {
+            try {
+                Table::alter('sqlb_t')->renameTo($name)->toSql($this->dialect);
+                $this->fail("The dialect renames a table to {$name}.");
+            } catch (UnsupportedFeatureException) {
+            }
+
+            try {
+                $this->pdo->exec("ALTER TABLE sqlb_t RENAME TO {$name}");
+                $this->fail("PostgreSQL renames a table to {$name}.");
+            } catch (PDOException $rejection) {
+                $this->assertSame('42601', $rejection->getCode());
+            }
+        }
+
+        $this->pdo->exec(Table::alter('sqlb_t')->renameTo('sqlb_u')->toSql($this->dialect));
+        $this->assertSame(['a integer'], $this->temporaryColumns($engine, 'sqlb_u'));
+    }
+
+    /**
      * PostgreSQL alone, for a case only its dialect renders. DDL binds nothing, so one prepare mode is
      * enough.
      *

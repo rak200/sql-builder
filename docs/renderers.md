@@ -214,7 +214,7 @@ overrides `unboundedLimit()`.
 | `SequenceRenderer` | writes `noCache()` as `CACHE 1`, as PostgreSQL has no `NO CACHE` |
 | `SetRenderer` | refuses an operand that locks its rows |
 | `StringAggExpressionRenderer` | casts the value to `TEXT`, the one type PostgreSQL's `STRING_AGG()` takes |
-| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index added or dropped, a statement of its own in `renderStatements()`; refuses a comment, and gives each a `COMMENT ON` there; translates `MODIFY COLUMN` into `ALTER COLUMN`, and a generated column's into `SET EXPRESSION` from 17, keeping an identity that the change says was one |
+| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index added or dropped, a statement of its own in `renderStatements()`; refuses a schema in a table's new name; refuses a comment, and gives each a `COMMENT ON` there; translates `MODIFY COLUMN` into `ALTER COLUMN`, and a generated column's into `SET EXPRESSION` from 17, keeping an identity that the change says was one |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` before 15 |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |

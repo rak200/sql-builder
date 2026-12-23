@@ -392,6 +392,32 @@ final class PostgresDdlTest extends TestCase
     {
         $this->assertSame('ALTER TABLE "t" RENAME COLUMN "a" TO "b"', Table::alter('t')->renameColumn('a', 'b')->toSql(new PostgresDialect()));
         $this->assertSame('ALTER TABLE "t" RENAME TO "u"', Table::alter('t')->renameTo('u')->toSql(new Postgres15Dialect()));
+        $this->assertSame('ALTER TABLE "rep"."t" RENAME TO "u"', Table::alter('rep.t')->renameTo('u')->toSql(new PostgresDialect()));
+    }
+
+    /**
+     * A schema in the new name is a syntax error to PostgreSQL 14 to 18, the table's own as any other (#145).
+     *
+     * @param Closure(): mixed $render
+     */
+    #[DataProvider('qualifiedRenameProvider')]
+    public function testASchemaInATablesNewNameIsRefused(Closure $render, string $name): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage("PostgreSQL renames a table inside its own schema, and moves it to another with SET SCHEMA; name {$name} without the schema.");
+
+        $render();
+    }
+
+    /** @return array<string, array{Closure(): mixed, string}> */
+    public static function qualifiedRenameProvider(): array
+    {
+        return [
+            'another schema' => [static fn (): string => Table::alter('rep.t')->renameTo('arch.u')->toSql(new PostgresDialect()), 'arch.u'],
+            "the table's own schema" => [static fn (): string => Table::alter('rep.t')->renameTo('rep.u')->toSql(new PostgresDialect('18')), 'rep.u'],
+            'a table in no schema' => [static fn (): string => Table::alter('t')->renameTo('arch.u')->toSql(new Postgres15Dialect()), 'arch.u'],
+            'a statement of its own' => [static fn (): array => Table::alter('rep.t')->dropColumn('a')->renameTo('arch.u')->toStatements(new PostgresDialect()), 'arch.u'],
+        ];
     }
 
     /** @param Closure(): Table $table */

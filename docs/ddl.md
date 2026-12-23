@@ -374,7 +374,7 @@ Table::alter('users')
 // ALTER TABLE "users" ALTER COLUMN "id" TYPE BIGINT, ALTER COLUMN "id" SET NOT NULL
 ```
 
-PostgreSQL also takes a rename only as the one operation of its `ALTER TABLE`, so its dialects refuse `renameColumn()` or `renameTo()` beside any other operation in `toSql()`.
+PostgreSQL also takes a rename only as the one operation of its `ALTER TABLE`, so its dialects refuse `renameColumn()` or `renameTo()` beside any other operation in `toSql()`. `renameTo()` takes a new name with no schema there, not even the table's own, as PostgreSQL renames a table inside its schema. `ALTER TABLE ... SET SCHEMA`, which the builder has no form of, moves a table to another schema.
 
 SQLite takes one operation per `ALTER TABLE`, of four kinds: `addColumn()`, `dropColumn()`, `renameColumn()` and `renameTo()`. Its dialect refuses `modifyColumn()`, `addConstraint()` and `dropConstraint()`, for which SQLite's way is to build a new table and copy the rows, and an added column that is a primary key. In `toSql()` it refuses a second operation and `index()` too. SQLite 3.54 adds and drops a `CHECK` constraint, which the dialect still refuses, as the versions before it reject one. `renameTo()` takes a name without a schema, as SQLite renames a table inside its own database.
 
