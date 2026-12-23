@@ -632,6 +632,27 @@ final class SchemaTest extends TestCase
         ], $renamed->reverse()->toStatements(new MariaDbDialect('13.1')));
     }
 
+    /** On MariaDB a diff renames a table within its schema, under its prefix, where its reverse finds it (#162). */
+    public function testADiffInASchemaKeepsTheTableUnderItsPrefixOnMariaDb(): void
+    {
+        $diff = Schema::diff(
+            Table::create('rep.t')->column(Column::create('a', DataType::Int)),
+            Table::create('rep.u')->column(Column::create('b', DataType::BigInt)),
+            ['a' => 'b']
+        );
+
+        $this->assertSame([
+            'ALTER TABLE `rep_t` RENAME COLUMN `a` TO `b`',
+            'ALTER TABLE `rep_t` MODIFY COLUMN `b` BIGINT NULL',
+            'ALTER TABLE `rep_t` RENAME TO `rep_u`',
+        ], $diff->toStatements(new MariaDbDialect('13.1')));
+        $this->assertSame([
+            'ALTER TABLE `rep_u` MODIFY COLUMN `b` INT NULL',
+            'ALTER TABLE `rep_u` RENAME COLUMN `b` TO `a`',
+            'ALTER TABLE `rep_u` RENAME TO `rep_t`',
+        ], $diff->reverse()->toStatements(new MariaDbDialect('13.1')));
+    }
+
     /**
      * @param Closure(): Table          $before
      * @param Closure(): Table          $after

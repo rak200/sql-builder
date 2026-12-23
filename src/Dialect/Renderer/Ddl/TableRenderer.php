@@ -283,7 +283,8 @@ class TableRenderer implements ComponentRenderer
 
     /**
      * The table's name after a rename. A new name that names no schema keeps the table in the one it
-     * was in, as PostgreSQL keeps it in its schema and SQLite in its database.
+     * was in, as PostgreSQL keeps it in its schema, SQLite in its database, and the MariaDB dialects
+     * under its prefix.
      */
     protected function renamed(string $name, string $new): string
     {

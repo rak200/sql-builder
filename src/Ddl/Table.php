@@ -291,7 +291,11 @@ class Table implements Reversible
         return $this;
     }
 
-    /** Queue a `RENAME TO new_name` for the whole table (ALTER mode only). */
+    /**
+     * Queue a `RENAME TO new_name` for the whole table (ALTER mode only).
+     *
+     * A new name without a schema keeps the table in the one it is in.
+     */
     public function renameTo(string $newName): static
     {
         $this->ensureMode(self::MODE_ALTER, 'alter');
