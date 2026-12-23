@@ -1600,6 +1600,34 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A column marked as the primary key and left nullable, in a table as it is created and added to one
+     * that exists. PostgreSQL 18 rejects one written `NULL PRIMARY KEY`, which the versions before it and
+     * MariaDB build as NOT NULL (#161). The builder renders no temporary table, so the case makes each
+     * table one.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testAPrimaryKeyLeftNullableTakesNoNull(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $key = Column::create('code', DataType::Char)->length(2)->primaryKey();
+        $created = Table::create('sqlb_k')->column($key)->column(Column::create('n', DataType::Int));
+        $altered = Table::create('sqlb_a')->column(Column::create('n', DataType::Int));
+
+        foreach ([$created, $altered] as $table) {
+            $this->execute(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $table->toSql($this->dialect)));
+        }
+        $this->execute(Table::alter('sqlb_a')->addColumn($key)->toSql($this->dialect));
+
+        foreach (['sqlb_k', 'sqlb_a'] as $table) {
+            $this->assertTrue($this->writes("INSERT INTO {$table} (code, n) VALUES ('br', 1)"));
+            $this->assertFalse($this->writes("INSERT INTO {$table} (code, n) VALUES ('br', 2)"), "{$table} took the key twice.");
+            $this->assertFalse($this->writes("INSERT INTO {$table} (code, n) VALUES (NULL, 3)"), "{$table} took a NULL key.");
+        }
+    }
+
+    /**
      * An index named with a dot, created on its own, inside a table's definition and by ALTER TABLE,
      * then dropped. MariaDB keeps the dot in the name, where the name split at it was a syntax error
      * (#128). The builder renders no temporary table, so the case makes it one.

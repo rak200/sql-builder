@@ -80,9 +80,9 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ViewRenderer;
  *   has an ON CONFLICT gets a WHERE when the SELECT has none (see {@see SetRenderer} and
  *   {@see InsertRenderer}).
  * - **Null-safe comparison** is `IS` and `IS NOT` (see {@see BinaryExpressionRenderer}).
- * - **DDL** takes SQLite's own forms: `INTEGER PRIMARY KEY AUTOINCREMENT`, `NOT NULL` on a primary
- *   key, parentheses around a DEFAULT that is not a literal, and `DELETE FROM` for TRUNCATE (see
- *   {@see ColumnRenderer} and {@see TableRenderer}).
+ * - **DDL** takes SQLite's own forms: `INTEGER PRIMARY KEY AUTOINCREMENT`, `NOT NULL` on each column
+ *   that a primary key constraint names, parentheses around a DEFAULT that is not a literal, and
+ *   `DELETE FROM` for TRUNCATE (see {@see ColumnRenderer} and {@see TableRenderer}).
  * - **What SQLite has no form of** is refused: MERGE, sequences, schemas, `LATERAL`, `ROLLUP` and
  *   its kin, `ANY` and `ALL`, `ON DUPLICATE KEY UPDATE`, row locks (see {@see SelectRenderer}),
  *   `EXCEPT ALL` and `INTERSECT ALL` (see {@see SetRenderer}), a primary key on a generated column

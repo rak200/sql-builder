@@ -148,6 +148,15 @@ final class ColumnTest extends TestCase
         $this->assertSame('`id` INT NOT NULL PRIMARY KEY', $sql);
     }
 
+    public function testAPrimaryKeyIsNotNullWhateverTheColumnDeclares(): void
+    {
+        $key = Column::create('id', DataType::Int)->nullable()->primaryKey();
+
+        $this->assertSame('`id` INT NOT NULL PRIMARY KEY', (string) $key);
+        $this->assertSame('`id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY', (string) (clone $key)->autoIncrement());
+        $this->assertSame('`id` INT NULL', (string) $key->primaryKey(false));
+    }
+
     public function testSequenceDefaultEmitsTheNextValue(): void
     {
         $seq = Sequence::create('order_id_seq');

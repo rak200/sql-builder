@@ -164,6 +164,12 @@ Column::create('id', DataType::BigInt)->sequence($seq);
 
 `default()` accepts scalars (wrapped in `Expr::val()`), expressions (`Expr::raw('NOW()')`), or sequence-bound expressions via `->sequence(Sequence)`.
 
+**A column marked `primaryKey()` renders `NOT NULL`**, whatever it declares; any other column is nullable until `nullable(false)`. PostgreSQL 18 rejects a key written `NULL PRIMARY KEY`, which the versions before it and MariaDB build as `NOT NULL`:
+
+```php
+Column::create('code', DataType::Char)->length(2)->primaryKey();    // `code` CHAR(2) NOT NULL PRIMARY KEY
+```
+
 ### Generated columns — `generatedAs()`
 
 `generatedAs()` makes a column hold an expression of the other columns of its row, which the engine computes and no statement writes. The column is `VIRTUAL`, computed when it is read, unless `stored: true` makes it `STORED`, computed when its row is written and kept:
@@ -307,7 +313,7 @@ Table::create('users')
 //   `created_at` DATETIME NULL DEFAULT (CURRENT_TIMESTAMP))
 ```
 
-**Every column of a primary key renders `NOT NULL`**, whatever it declares. SQLite, alone among these engines, lets a primary key hold NULL unless the column says otherwise, and a column here is nullable until `nullable(false)`. **A default that is not a literal goes in parentheses**, the form SQLite takes for an expression; a literal renders bare. SQLite still refuses a default that is an expression in an `ADD COLUMN` on a table that has rows.
+**Every column that a `PrimaryKey` constraint names renders `NOT NULL` too**, whatever it declares. SQLite, alone among these engines, lets a primary key hold NULL unless the column says otherwise. **A default that is not a literal goes in parentheses**, the form SQLite takes for an expression; a literal renders bare. SQLite still refuses a default that is an expression in an `ADD COLUMN` on a table that has rows.
 
 [↑ Back to top](#)
 
