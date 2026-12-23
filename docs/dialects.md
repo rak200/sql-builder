@@ -249,7 +249,7 @@ since MariaDB writes them as its multi-table UPDATE and DELETE and SQLite writes
 | A stored generated column, `Column::generatedAs(…, stored: true)` | ✅ | ✅ | ✅ | ✅ |
 | A virtual generated column, `Column::generatedAs()` — `Feature::VirtualGeneratedColumn` | ✅ | ✅ *(from 18)* | ✅ | ✅ |
 | A generated column's expression changed by `modifyColumn()` — `Feature::ModifyGeneratedColumn` | ✅ | ✅ *(from 17)*, as `SET EXPRESSION` | ✅ | ❌ |
-| A rename beside another `ALTER TABLE` operation — `Feature::RenameWithOtherChanges` | ✅ | ❌ | ✅ *(but a change to the column it renames, which `toStatements()` gives an ALTER TABLE of its own)* | ❌ |
+| A rename beside another `ALTER TABLE` operation — `Feature::RenameWithOtherChanges` | ✅ | ❌ | ✅ *(a column's, but beside a change to that column; `toStatements()` gives such a change, and a table's rename, an ALTER TABLE of its own)* | ❌ |
 | A foreign key dropped and added again by its name in one `ALTER TABLE` — `Feature::RedefineForeignKey` | ✅ | ✅ | ✅ *(from 12.1)* | ❌ |
 | A comment on a table or a column, `comment()` — `Feature::Comments` | ✅ | ✅ *(as `COMMENT ON`, through `toStatements()`)* | ✅ *(up to 1024 characters on a column and 2048 on a table, none beyond U+FFFF)* | ❌ |
 | A comment inside `CREATE TABLE`, `ALTER TABLE` or a column definition — `Feature::CommentInTable` | ✅ | ❌ | ✅ | ❌ |
@@ -283,10 +283,15 @@ own, and `toSql()` refuses it. That boundary was measured on 10.4, 10.5, 10.6, 1
 11.8, 12.0, 12.1 and 13.1, where a `CHECK` or an index dropped and added again by its name runs in
 one statement on every version. **No version takes a change to a column, or its drop, beside its
 rename**: 10.5 to 13.1 report the column unknown by either name and in either order, so the dialect
-splits that on every version. The pipeline runs every
-version gate against the servers of its database job, MariaDB 11.8 and PostgreSQL 17, rendered by
-the dialect `fromPdo()` gives each, and the test suite renders a statement for each `Feature` on
-every dialect, so that the table, the dialects' answers and the renderers cannot disagree.
+splits that on every version. **A table's rename is split on every version too, though each runs it
+beside another operation**: where that statement copies the table, 10.4 to 13.1 drop the table's
+foreign keys without a word ([MDEV-25885](https://jira.mariadb.org/browse/MDEV-25885), open), and
+which statement copies it depends on the table. So `toSql()` refuses a table's rename beside any
+other operation, and `toStatements()` runs it last, alone ([DDL](ddl.md#alter-table)). The pipeline
+runs every version gate against the servers of its database job, MariaDB 11.8 and PostgreSQL 17,
+rendered by the dialect `fromPdo()` gives each, and the test suite renders a statement for each
+`Feature` on every dialect, so that the table, the dialects' answers and the renderers cannot
+disagree.
 
 **MariaDB's `WITH ROLLUP` covers the whole `GROUP BY`**, so a `ROLLUP` renders that way only when it is the entire clause and its items are plain expressions, and never beside `ORDER BY`, which MariaDB refuses (*Incorrect usage of CUBE/ROLLUP and ORDER BY*). **`NULLS FIRST` and `NULLS LAST` are emulated** by sorting on `expr IS NULL` first, `DESC` or `ASC`, so under `prepare()` a value in the expression binds twice. **A `FULL JOIN` is refused rather than rendered**: MariaDB has no full outer join and reads `FULL` as an alias for the table before it, so `a FULL JOIN b USING (id)` runs as an inner join and returns its rows without an error ([MDEV-13648](https://jira.mariadb.org/browse/MDEV-13648) tracks the join). **`SET DEFAULT` on a foreign key is refused for the same reason**: MariaDB creates the constraint with no error and no warning, and records `RESTRICT`. The rest of the MariaDB column was measured by executing each feature against MariaDB 11.8 and 13.1. **The PostgreSQL dialects refuse what PostgreSQL 17 rejects**: `DO UPDATE` without a conflict target, `IF NOT EXISTS` on a view, where `orReplace()` is its form, a rename that is not the one operation of its `ALTER TABLE`, and `ORDER BY` or `LIMIT` on UPDATE and DELETE. A targetless `DO NOTHING` stays, as PostgreSQL accepts it.
 

@@ -247,14 +247,19 @@ Table::alter('orders')->constraint(PrimaryKey::create('pk_orders')->columns(['id
 
 **MariaDB drops a foreign key with `DROP FOREIGN KEY`**, given the `ForeignKey` or reversing one
 added, because its `DROP CONSTRAINT` keeps a foreign key, still enforced and without a word, in an
-`ALTER TABLE` that rebuilds the table, as dropping the primary key, changing a column's type or
+`ALTER TABLE` that copies the table, as dropping the primary key, changing a column's type or
 adding a foreign key does ([MDEV-28904](https://jira.mariadb.org/browse/MDEV-28904) and
-[MDEV-32270](https://jira.mariadb.org/browse/MDEV-32270), open).
-Where the same statement renames the table, MariaDB 10.4 drops the key from the table but keeps it
-in its dictionary under the old name, where no `information_schema` view shows it, and hands it to
-the next table created by that name, which it then refuses or gives the old key. A foreign key
-dropped by its name alone keeps `DROP CONSTRAINT`, as nothing says what kind of constraint the name
-is.
+[MDEV-32270](https://jira.mariadb.org/browse/MDEV-32270), open). A foreign key dropped by its name
+alone keeps `DROP CONSTRAINT`, as nothing says what kind of constraint the name is.
+
+**MariaDB renames a table last, up and down.** In one `ALTER TABLE` with other operations the rename
+can lose the table's foreign keys, so `toStatements()` gives it one of its own, after the others
+([DDL](ddl.md#alter-table)), wherever the rename or its reverse stands among them:
+
+```php
+$alter->reverse()->toStatements(new MariaDbDialect());
+// ['ALTER TABLE `accounts` ADD COLUMN `legacy` INT NULL, DROP INDEX `ix_plan`, DROP COLUMN `plan`', 'ALTER TABLE `accounts` RENAME TO `users`']
+```
 
 **MariaDB gives a foreign key an index of its own** where no index starts with the key's columns,
 and dropping the key leaves that index behind. So the reverse of an added foreign key leaves the

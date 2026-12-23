@@ -175,12 +175,12 @@ final class MariaDbDdlTest extends TestCase
             ],
             'comments changed beside a rename' => [
                 static fn (): string => Table::alter('t')
-                    ->renameTo('u')
+                    ->renameColumn('c', 'd')
                     ->comment('x')
                     ->addColumn(Column::create('b', DataType::Int)->comment('b'))
                     ->modifyColumn(Column::create('a', DataType::BigInt)->comment(''))
                     ->toSql(new MariaDbDialect()),
-                "ALTER TABLE `t` RENAME TO `u`, COMMENT 'x', ADD COLUMN `b` INT NULL COMMENT 'b', MODIFY COLUMN `a` BIGINT NULL COMMENT ''",
+                "ALTER TABLE `t` RENAME COLUMN `c` TO `d`, COMMENT 'x', ADD COLUMN `b` INT NULL COMMENT 'b', MODIFY COLUMN `a` BIGINT NULL COMMENT ''",
             ],
             'comments, in one statement' => [
                 static fn (): string => implode('; ', Table::create('t')->column(Column::create('a', DataType::Int)->comment('a'))->comment('t')->toStatements(new MariaDbDialect())),
@@ -250,7 +250,9 @@ final class MariaDbDdlTest extends TestCase
      * What MariaDB refuses in one ALTER TABLE beside an operation before it starts the next ALTER
      * TABLE, which the operations after it join: a change to a column, or its drop, beside its rename,
      * by either name and in either order, and before 12.1 a foreign key added by the name of one
-     * dropped. Every other operation joins the one before it.
+     * dropped. Every other operation joins the one before it, but a rename of the table (#163). That
+     * one comes after them all, wherever it was queued, in an ALTER TABLE of its own, so the others name
+     * the table as it was, a foreign key on the table itself included.
      *
      * @param Closure(): Table $table
      * @param list<string>     $statements
@@ -320,7 +322,71 @@ final class MariaDbDdlTest extends TestCase
                 new MariaDbDialect('11.8'),
                 ['ALTER TABLE `t` DROP CONSTRAINT `ck`, ADD CONSTRAINT `ck` CHECK (a > 1), DROP COLUMN `fk`, ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `r` (`id`)'],
             ],
+            'a rename of the table alone' => [
+                static fn (): Table => Table::alter('t')->renameTo('u'),
+                new MariaDbDialect(),
+                ['ALTER TABLE `t` RENAME TO `u`'],
+            ],
+            'a rename of the table after the other operations' => [
+                static fn (): Table => Table::alter('t')->modifyColumn($big('b'))->dropColumn('c')->renameTo('u'),
+                new MariaDbDialect(),
+                ['ALTER TABLE `t` MODIFY COLUMN `b` BIGINT NULL, DROP COLUMN `c`', 'ALTER TABLE `t` RENAME TO `u`'],
+            ],
+            'a rename of the table before the other operations, one of them an index that names it' => [
+                static fn (): Table => Table::alter('t')->renameTo('u')->modifyColumn($big('b'))->index(Index::create('ix')->table('t')->columns(['b'])->concurrently()),
+                new MariaDb105Dialect('13.1'),
+                ['ALTER TABLE `t` MODIFY COLUMN `b` BIGINT NULL, ADD INDEX `ix` (`b`), LOCK=NONE', 'ALTER TABLE `t` RENAME TO `u`'],
+            ],
+            'a rename of the table between two drops and what replaces them, which stay in one statement' => [
+                static fn (): Table => Table::alter('t')->dropIndex('ix')->dropConstraint(PrimaryKey::create('pk')->columns(['id']))
+                    ->renameTo('u')
+                    ->constraint(PrimaryKey::create('pk')->columns(['id', 'b']))->index(Index::create('ix')->columns(['a', 'b'])),
+                new MariaDbDialect('11.8'),
+                ['ALTER TABLE `t` DROP INDEX `ix`, DROP PRIMARY KEY, ADD CONSTRAINT `pk` PRIMARY KEY (`id`, `b`), ADD INDEX `ix` (`a`, `b`)', 'ALTER TABLE `t` RENAME TO `u`'],
+            ],
+            'a rename of the table between a rename of a column and a change to it' => [
+                static fn (): Table => Table::alter('t')->renameColumn('a', 'b')->renameTo('u')->modifyColumn($big('b')),
+                new MariaDbDialect('13.1'),
+                ['ALTER TABLE `t` RENAME COLUMN `a` TO `b`', 'ALTER TABLE `t` MODIFY COLUMN `b` BIGINT NULL', 'ALTER TABLE `t` RENAME TO `u`'],
+            ],
+            'a table renamed twice, with a foreign key on itself between and after' => [
+                static fn (): Table => Table::alter('t')->renameTo('u')->constraint($key()->references('u', ['id']))->renameTo('v')->constraint($key('fk2')->references('v', ['id'])),
+                new MariaDbDialect(),
+                [
+                    'ALTER TABLE `t` ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `t` (`id`), ADD CONSTRAINT `fk2` FOREIGN KEY (`a`) REFERENCES `t` (`id`)',
+                    'ALTER TABLE `t` RENAME TO `v`',
+                ],
+            ],
+            'foreign keys on the table itself by either name, and on another, in a schema' => [
+                static fn (): Table => Table::alter('rep.t')
+                    ->constraint($key('fk_old')->references('rep.t', ['id']))
+                    ->renameTo('rep.u')
+                    ->constraint($key('fk_new')->references('rep.u', ['id', 'b'])->onDelete(ForeignKeyAction::CASCADE)->onUpdate(ForeignKeyAction::SET_NULL))
+                    ->constraint($key()),
+                new MariaDbDialect(),
+                [
+                    'ALTER TABLE `rep_t` ADD CONSTRAINT `fk_old` FOREIGN KEY (`a`) REFERENCES `rep_t` (`id`), '
+                    . 'ADD CONSTRAINT `fk_new` FOREIGN KEY (`a`) REFERENCES `rep_t` (`id`, `b`) ON DELETE CASCADE ON UPDATE SET NULL, '
+                    . 'ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `r` (`id`)',
+                    'ALTER TABLE `rep_t` RENAME TO `rep_u`',
+                ],
+            ],
+            'a foreign key on the table itself, dropped after its rename' => [
+                static fn (): Table => Table::alter('t')->renameTo('u')->dropConstraint($key()->references('u', ['id'])),
+                new MariaDbDialect(),
+                ['ALTER TABLE `t` DROP FOREIGN KEY `fk`', 'ALTER TABLE `t` RENAME TO `u`'],
+            ],
         ];
+    }
+
+    /** A foreign key given the table's old name in its statement keeps the new one in its definition. */
+    public function testARenameLeavesTheForeignKeyOnItsTableAsItWasDefined(): void
+    {
+        $key = ForeignKey::create('fk')->columns(['a'])->references('u', ['id']);
+        $statements = Table::alter('t')->renameTo('u')->constraint($key)->toStatements(new MariaDbDialect());
+
+        $this->assertSame(['ALTER TABLE `t` ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `t` (`id`)', 'ALTER TABLE `t` RENAME TO `u`'], $statements);
+        $this->assertSame('u', $key->referenceTable);
     }
 
     #[DataProvider('actionProvider')]
@@ -363,7 +429,16 @@ final class MariaDbDdlTest extends TestCase
         $expression = 'MariaDB takes no expression as an index key; index a generated column that holds it.';
         $descending = 'MariaDB supports a descending index key from 10.8, and this dialect ';
         $apart = ' Table::toStatements() gives it an ALTER TABLE of its own.';
+        $lost = "MariaDB can lose a table's foreign keys to its rename beside another operation in one ALTER TABLE.{$apart}";
         $refusals = [
+            'a rename of the table after another operation' => [
+                static fn (): string => Table::alter('t')->addColumn(Column::create('b', DataType::Int))->renameTo('u')->toSql(new MariaDbDialect('13.1')),
+                $lost,
+            ],
+            'a rename of the table before another operation' => [
+                static fn (): string => Table::alter('t')->renameTo('u')->comment('x')->toSql(new MariaDb105Dialect()),
+                $lost,
+            ],
             'a change to a column beside its rename' => [
                 static fn (): string => Table::alter('t')->renameColumn('a', 'b')->modifyColumn(Column::create('b', DataType::BigInt))->toSql(new MariaDbDialect('13.1')),
                 "MariaDB takes no change to column b beside its rename in one ALTER TABLE.{$apart}",

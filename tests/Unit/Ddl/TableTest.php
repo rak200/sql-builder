@@ -430,8 +430,9 @@ final class TableTest extends TestCase
     }
 
     /**
-     * The four steps toStatements() splits a table by are reachable from a subclass, and the
-     * default renderer answers each with the table whole, a change beside its rename included.
+     * The five steps toStatements() splits a table by are reachable from a subclass, and the
+     * default renderer answers each with the table whole, a change beside its rename included, and
+     * its operations in the order they were queued in.
      *
      * PostgreSQL's, SQLite's and MariaDB's renderers override them, so they stay protected.
      */
@@ -448,6 +449,8 @@ final class TableTest extends TestCase
         $this->assertFalse($renderer->call('commentsApart'));
         $this->assertFalse($renderer->call('standsAlone', ['type' => 'RENAME TO', 'name' => 'u']));
         $this->assertFalse($renderer->call('apartFrom', [['type' => 'RENAME COLUMN', 'old' => 'a', 'new' => 'b']], ['type' => 'MODIFY COLUMN', 'column' => Column::create('b', DataType::Int)]));
+        $table = Table::alter('t')->renameTo('u')->dropColumn('a');
+        $this->assertSame($table->alterOperations, $renderer->call('inOrder', $table));
     }
 
     /**

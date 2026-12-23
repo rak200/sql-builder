@@ -197,9 +197,8 @@ final class AddOrderStatus extends Migration
 
 ## On each engine
 
-**MariaDB takes some operations of a diff only in an `ALTER TABLE` of their own.** `toStatements()`
-splits the diff there and keeps the operations in their order. `toSql()` renders one statement, so
-it refuses either case:
+**On MariaDB some operations of a diff take an `ALTER TABLE` of their own.** `toStatements()` splits
+the diff there. `toSql()` renders one statement, so it refuses each case:
 
 - **A change to a column, or its drop, beside the column's rename.** MariaDB refuses it whichever
   name the change uses and whichever operation comes first, on every release measured from 10.5 to
@@ -209,6 +208,11 @@ it refuses either case:
   ([MDEV-30416](https://jira.mariadb.org/browse/MDEV-30416), open). 12.1 names foreign keys per
   table rather than per database ([MDEV-28933](https://jira.mariadb.org/browse/MDEV-28933)), and
   takes the drop and the add in one statement.
+- **The table's rename, beside any other operation.** MariaDB runs it, and can lose the table's
+  foreign keys to it without a word, the ones that are the same in both definitions included
+  ([MDEV-25885](https://jira.mariadb.org/browse/MDEV-25885), open). So the rename runs last, after
+  the other operations, which keep their order and name the table as it was
+  ([DDL](ddl.md#alter-table)).
 
 ```php
 $diff->toStatements(new MariaDbDialect('11.8'));
@@ -221,6 +225,12 @@ $diff->toSql(new MariaDbDialect('11.8'));
 
 Schema::diff($mail, $email, renamedColumns: ['mail' => 'email'])->toStatements(new MariaDbDialect('13.1'));
 // ['ALTER TABLE `users` RENAME COLUMN `mail` TO `email`', 'ALTER TABLE `users` MODIFY COLUMN `email` VARCHAR(320) NULL']
+
+$legacy = Table::create('old_orders')->column(Column::create('id', DataType::Int)->nullable(false));
+$orders = Table::create('orders')->column(Column::create('id', DataType::BigInt)->nullable(false));
+
+Schema::diff($legacy, $orders)->toStatements(new MariaDbDialect('13.1'));
+// ['ALTER TABLE `old_orders` MODIFY COLUMN `id` BIGINT NOT NULL', 'ALTER TABLE `old_orders` RENAME TO `orders`']
 ```
 
 **PostgreSQL** splits a diff as it splits any `ALTER TABLE` ([DDL](ddl.md#alter-table)): a rename

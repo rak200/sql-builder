@@ -180,7 +180,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `SequenceRenderer` | writes `NOCACHE` and `NOCYCLE`, and refuses DROP SEQUENCE's `CASCADE` and `RESTRICT` |
 | `SetRenderer` | reads an operand with a `WITH` of its own from a named derived table, as MariaDB parses no `WITH` inside an operand in parentheses; refuses `EXCEPT ALL` and `INTERSECT ALL` before 10.5 |
 | `StringAggExpressionRenderer` | writes `GROUP_CONCAT(x ORDER BY … SEPARATOR ', ')`, with a filter as a `CASE` in its argument |
-| `TableRenderer` | renders a `PrimaryKey` given to `dropConstraint()` as `DROP PRIMARY KEY`, MariaDB naming every primary key `PRIMARY`, and a `ForeignKey` as `DROP FOREIGN KEY`, as MariaDB's `DROP CONSTRAINT` keeps a foreign key in a statement that rebuilds the table; refuses a change to a column, or its drop, beside its rename, and before 12.1 a foreign key added by the name of one the statement drops, and gives each a statement of its own in `renderStatements()`; refuses a comment past 2048 characters or with a character beyond U+FFFF, and TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
+| `TableRenderer` | renders a `PrimaryKey` given to `dropConstraint()` as `DROP PRIMARY KEY`, MariaDB naming every primary key `PRIMARY`, and a `ForeignKey` as `DROP FOREIGN KEY`, as MariaDB's `DROP CONSTRAINT` keeps a foreign key in a statement that copies the table; refuses a change to a column, or its drop, beside its rename, before 12.1 a foreign key added by the name of one the statement drops, and a rename of the table beside any other operation, to which MariaDB can lose the table's foreign keys, and gives each a statement of its own in `renderStatements()`, the table's rename last; refuses a comment past 2048 characters or with a character beyond U+FFFF, and TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | writes `FROM` as a multi-table UPDATE, `UPDATE t AS x, s SET x.a = …`, each column set qualified by the target, and refuses `ORDER BY` and `RETURNING` there; refuses `RETURNING` on an UPDATE of one table before 13.0 |
 | `UuidInputExpressionRenderer` | converts the text UUID to bytes with `UNHEX(REPLACE(…, '-', ''))` |
@@ -260,13 +260,14 @@ renderers, which write PostgreSQL's forms on `jsonb`.
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT` |
 | `ViewRenderer` | refuses `orReplace()`, `WITH CHECK OPTION`, and DROP VIEW's `CASCADE` and `RESTRICT` |
 
-**A table splits into statements through four protected steps** of the default `TableRenderer`:
+**A table splits into statements through five protected steps** of the default `TableRenderer`:
 `indexesApart()`, whether an index is a `CREATE INDEX` of its own, `commentsApart()`, whether a
 comment is a `COMMENT ON` of its own, and `standsAlone()`, whether an ALTER TABLE operation is the
 only one of its statement, which PostgreSQL's and SQLite's override; and `apartFrom()`, whether an
-operation starts the next ALTER TABLE, given the operations queued before it in the current one,
-which MariaDB's overrides. `renderStatements()` reads all four, and renders each statement through
-`render()`, so a statement it splits off is refused where `toSql()` would refuse it.
+operation starts the next ALTER TABLE, given the operations queued before it in the current one, and
+`inOrder()`, the operations in the order the statements run them, which MariaDB's overrides.
+`renderStatements()` reads all five, and renders each statement through `render()`, so a statement
+it splits off is refused where `toSql()` would refuse it.
 
 **An index dropped in ALTER TABLE renders through `renderIndexDrop()`**, which writes
 `DROP INDEX [IF EXISTS] name`, refuses `CASCADE`, which MariaDB rejects on a `DROP INDEX` inside

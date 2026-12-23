@@ -591,7 +591,9 @@ final class SchemaTest extends TestCase
     /**
      * The diff runs as each dialect's statements, which split it where the engine takes it only in
      * parts: MariaDB before 12.1 takes a foreign key added again apart from its drop, and no MariaDB
-     * a column changed beside its rename; PostgreSQL takes a rename alone, and a comment apart.
+     * a column changed beside its rename; PostgreSQL takes a rename alone, and a comment apart. A
+     * table renamed gets its new name last on MariaDB, in both directions, so a foreign key on the
+     * table itself is added again by the name the table has until then (#163).
      */
     public function testADiffRunsAsEachDialectSplitsIt(): void
     {
@@ -614,6 +616,20 @@ final class SchemaTest extends TestCase
             'COMMENT ON TABLE "t" IS \'New\'',
         ], $diff->toStatements(new PostgresDialect('17')));
         $this->assertSame(['ALTER TABLE `t` RENAME COLUMN `note` TO `remark`', 'ALTER TABLE `t` MODIFY COLUMN `remark` BIGINT NULL'], $changed->toStatements(new MariaDbDialect('13.1')));
+
+        $own = static fn (string $table): ForeignKey => ForeignKey::create('fk_up')->columns(['up'])->references($table, ['id']);
+        $renamed = Schema::diff(
+            Table::create('t')->columns($int('id'), $int('up'), $int('a'))->constraint($key())->constraint($own('t')),
+            Table::create('u')->columns($int('id'), $int('up'), Column::create('a', DataType::BigInt))->constraint($key())->constraint($own('u')->onDelete(ForeignKeyAction::CASCADE)),
+        );
+        $this->assertSame([
+            'ALTER TABLE `t` DROP FOREIGN KEY `fk_up`, MODIFY COLUMN `a` BIGINT NULL, ADD CONSTRAINT `fk_up` FOREIGN KEY (`up`) REFERENCES `t` (`id`) ON DELETE CASCADE',
+            'ALTER TABLE `t` RENAME TO `u`',
+        ], $renamed->toStatements(new MariaDbDialect('13.1')));
+        $this->assertSame([
+            'ALTER TABLE `u` DROP FOREIGN KEY `fk_up`, MODIFY COLUMN `a` INT NULL, ADD CONSTRAINT `fk_up` FOREIGN KEY (`up`) REFERENCES `u` (`id`)',
+            'ALTER TABLE `u` RENAME TO `t`',
+        ], $renamed->reverse()->toStatements(new MariaDbDialect('13.1')));
     }
 
     /**

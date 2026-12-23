@@ -330,7 +330,7 @@ class Table implements Reversible
      * Given the constraint's definition, the drop holds what it takes to add the constraint back, so
      * {@see reverse()} can undo it, and the dialect knows its kind: MariaDB's drops a primary key with
      * `DROP PRIMARY KEY`, as MariaDB names every one `PRIMARY`, and a foreign key with `DROP FOREIGN
-     * KEY`, as its `DROP CONSTRAINT` keeps one in an ALTER TABLE that rebuilds the table. A constraint
+     * KEY`, as its `DROP CONSTRAINT` keeps one in an ALTER TABLE that copies the table. A constraint
      * is dropped by its name, so the one given needs one.
      *
      * @param Constraint|string $constraintName the constraint's name, or its definition
@@ -507,12 +507,14 @@ class Table implements Reversible
     /**
      * Render the statements the table takes on a dialect, in the order they run.
      *
-     * They are one where the engine takes the whole table in one statement, as MariaDB does. The
-     * PostgreSQL and SQLite dialects create each index after the table, with a `CREATE INDEX` of its
-     * own, and give an ALTER TABLE operation a statement of its own where the engine takes it in no
-     * other: a rename on PostgreSQL, every operation on SQLite. PostgreSQL gives each comment a
-     * `COMMENT ON` of its own, after the statement that defines what it describes. An operation after
-     * a table's rename names the table as renamed, in the schema it was in.
+     * They are one where the engine takes the whole table in one statement, as MariaDB does a CREATE
+     * TABLE. The PostgreSQL and SQLite dialects create each index after the table, with a `CREATE
+     * INDEX` of its own, and give an ALTER TABLE operation a statement of its own where the engine
+     * takes it in no other: a rename on PostgreSQL, every operation on SQLite. PostgreSQL gives each
+     * comment a `COMMENT ON` of its own, after the statement that defines what it describes. MariaDB's
+     * starts a new ALTER TABLE at an operation MariaDB refuses beside one before it, and renames the
+     * table last, in one of its own, as MariaDB can lose the table's foreign keys otherwise. An
+     * operation after a table's rename names the table as renamed, in the schema it was in.
      *
      * @return list<string>
      */
