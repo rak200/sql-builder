@@ -6,18 +6,17 @@ namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 
 use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\SchemaNames;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SchemaRenderer as BaseSchemaRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
 /**
- * MariaDB Schema renderer.
+ * MariaDB Schema renderer, which always refuses.
  *
- * MariaDB has no first-class schema namespace inside a database — `SCHEMA`
- * is an alias for `DATABASE`. To keep the schema/database boundary intact,
- * this dialect refuses to emit DDL that would create, drop or rename a
- * physical database. Schemas are still honoured at the *table* level: any
- * `schema.table` reference is flattened to `schema_table` by
- * {@see MariaDbDialect::resolveTableName()}.
+ * MariaDB has no schemas inside a database — `SCHEMA` is an alias for `DATABASE` — and this dialect
+ * creates, drops and renames no database. A schema is honoured in a table's name alone, which
+ * {@see MariaDbDialect::resolveTableName()} writes as {@see SchemaNames} says: under the schema as a
+ * prefix, or in the database of its name.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -26,27 +25,25 @@ class SchemaRenderer extends BaseSchemaRenderer
     protected function renderCreate(Schema $component): string
     {
         throw new UnsupportedFeatureException(
-            'MariaDB has no first-class schemas; this dialect simulates them as table-name prefixes. '
-            . 'CREATE SCHEMA would either be a no-op or modify the database — neither is desired. '
-            . 'Create tables with a `schema.table` name and the prefix will be applied automatically.'
+            'MariaDB has no schemas inside a database: SCHEMA is its alias for DATABASE, and this dialect creates none. '
+            . "The schema in a table's name is a prefix of it, which takes no statement, "
+            . 'or with SchemaNames::Database a database, which has to be there already.'
         );
     }
 
     protected function renderDrop(Schema $component): string
     {
         throw new UnsupportedFeatureException(
-            'MariaDB has no first-class schemas; this dialect simulates them as table-name prefixes. '
-            . 'DROP SCHEMA cannot be expressed without dropping the database itself. '
-            . 'Drop the individual `schema_table` tables instead.'
+            'MariaDB has no schemas inside a database: SCHEMA is its alias for DATABASE, which it drops with every table in it, '
+            . "and this dialect drops none. Drop the schema's tables instead."
         );
     }
 
     protected function renderAlter(Schema $component): string
     {
         throw new UnsupportedFeatureException(
-            'MariaDB has no first-class schemas; this dialect simulates them as table-name prefixes. '
-            . 'ALTER SCHEMA ... RENAME TO is not expressible — rename each `oldschema_table` '
-            . 'to `newschema_table` individually via ALTER TABLE.'
+            'MariaDB has no schemas inside a database: SCHEMA is its alias for DATABASE, and no statement renames one. '
+            . "Rename the schema's tables instead, each with a new name in the other schema."
         );
     }
 }

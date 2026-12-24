@@ -35,7 +35,7 @@ Each DDL builder has factory methods for the statement variant it can emit:
 | `View` | `create()`, `drop()` | |
 | `Index` | `create()`, `drop()` | The name is one identifier, dots included; the schema goes on `->table()`, which DROP on MariaDB requires |
 | `Sequence` | `create()`, `alter()`, `drop()` | `alter()` enables `restart()` |
-| `Schema` | `create()`, `alter()`, `drop()` | On MariaDB simulated as table-name prefixing — see [Dialects](dialects.md) |
+| `Schema` | `create()`, `alter()`, `drop()` | Refused on MariaDB, where a schema is a prefix of a table's name, or a database — see [Dialects](dialects.md#schema-simulation-mariadb) |
 
 Constraint builders (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`) have only `create()`; the constraint name is optional (omit for unnamed) and they're added to a `Table` via `->constraint()` / `->constraints()`.
 
@@ -378,7 +378,7 @@ PostgreSQL also takes a rename only as the one operation of its `ALTER TABLE`, s
 
 SQLite takes one operation per `ALTER TABLE`, of four kinds: `addColumn()`, `dropColumn()`, `renameColumn()` and `renameTo()`. Its dialect refuses `modifyColumn()`, `addConstraint()` and `dropConstraint()`, for which SQLite's way is to build a new table and copy the rows, and an added column that is a primary key. In `toSql()` it refuses a second operation and `index()` too. SQLite 3.54 adds and drops a `CHECK` constraint, which the dialect still refuses, as the versions before it reject one. `renameTo()` takes a name without a schema, as SQLite renames a table inside its own database.
 
-**`toStatements()` splits an `ALTER TABLE` where the engine takes an operation only in a statement of its own**: an index on PostgreSQL and SQLite, which becomes a `CREATE INDEX`, or a `DROP INDEX` where `dropIndex()` drops it, a rename and a comment on PostgreSQL, the comment as a `COMMENT ON`, and every operation on SQLite. On MariaDB it starts a new statement at an operation MariaDB refuses beside one before it: a change to a column, or its drop, beside its rename, and before 12.1 a foreign key added by the name of one the statement drops ([Schema diff](schema-diff.md#on-each-engine)). The operations keep their order, but for a table's rename on MariaDB, which goes last. `renameTo()` with a name that has no schema keeps the table in its own: PostgreSQL's schema, SQLite's database, or the [prefix](dialects.md#schema-simulation-mariadb) MariaDB's dialects write for one. A statement after the rename names the table there:
+**`toStatements()` splits an `ALTER TABLE` where the engine takes an operation only in a statement of its own**: an index on PostgreSQL and SQLite, which becomes a `CREATE INDEX`, or a `DROP INDEX` where `dropIndex()` drops it, a rename and a comment on PostgreSQL, the comment as a `COMMENT ON`, and every operation on SQLite. On MariaDB it starts a new statement at an operation MariaDB refuses beside one before it: a change to a column, or its drop, beside its rename, and before 12.1 a foreign key added by the name of one the statement drops ([Schema diff](schema-diff.md#on-each-engine)). The operations keep their order, but for a table's rename on MariaDB, which goes last. `renameTo()` with a name that has no schema keeps the table in its own: PostgreSQL's schema, SQLite's database, or the [prefix](dialects.md#schema-simulation-mariadb) or database MariaDB's dialects write for one. A statement after the rename names the table there:
 
 ```php
 $users = Table::alter('users')
@@ -709,7 +709,7 @@ Schema::alter('old_name')->renameTo('new_name');
 // ALTER SCHEMA `old_name` RENAME TO `new_name`
 ```
 
-MariaDB has no schema namespace independent of the database, so the `MariaDbDialect` rejects `CREATE/DROP/ALTER SCHEMA` with `UnsupportedFeatureException`. **Table references** through a `schema.table` identifier are silently flattened to `schema_table` on MariaDB — see [Dialects — Schema simulation](dialects.md#schema-simulation-mariadb).
+MariaDB has no schema namespace independent of the database, so the `MariaDbDialect` rejects `CREATE/DROP/ALTER SCHEMA` with `UnsupportedFeatureException`. **Table references** through a `schema.table` identifier are silently flattened to `schema_table` on MariaDB, or name a table of the database `schema` with `SchemaNames::Database` — see [Dialects — Schema simulation](dialects.md#schema-simulation-mariadb).
 
 SQLite's schema is a database attached with `ATTACH DATABASE`, so the `SqliteDialect` rejects schema DDL as well, and passes a `schema.table` name through — see [Dialects — Attached databases](dialects.md#attached-databases-sqlite).
 

@@ -39,7 +39,7 @@ Table::alter('auth.user')->renameTo('user\.rule')->toSql(new PostgresDialect());
 
 **Without the backslash, `auth.user.rule` has three parts.** PostgreSQL reads the first as a database,
 and SQLite rejects the name. The MariaDB dialects, which write a schema as a
-[prefix](dialects.md#schema-simulation-mariadb), name another table:
+[prefix](dialects.md#schema-simulation-mariadb) by default, name another table:
 
 ```php
 Table::drop('auth.user\.rule')->toSql(new MariaDbDialect());

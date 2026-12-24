@@ -52,9 +52,11 @@ overrides. The default dialect's `__clone()` drops its cached renderers for the 
 - **It simulates.** MariaDB has no schema namespace inside a database, because `SCHEMA` there is a
   `DATABASE`. Its dialect flattens `schema.table` to `schema_table` through `resolveTableName()` and
   `resolveColumnReference()`, and refuses the schema DDL that would create, drop or rename a
-  database. UUIDs are simulated too: stored as `BINARY(16)`, and converted at the value and
-  projection boundaries with `UNHEX()` and `HEX()`, since `UUID_TO_BIN()` and `BIN_TO_UUID()` are
-  MySQL's and MariaDB has neither.
+  database. `SchemaNames::Database` writes the name as it is, for a table in a database of its own, and
+  the DDL stays refused: MariaDB's `DROP SCHEMA` takes every table with it, where PostgreSQL's refuses
+  a schema that is not empty. UUIDs are simulated too: stored as `BINARY(16)`, and converted at the
+  value and projection boundaries with `UNHEX()` and `HEX()`, since `UUID_TO_BIN()` and
+  `BIN_TO_UUID()` are MySQL's and MariaDB has neither.
 
 **A dialect renders for one version of its engine, and a version is a value, not a class.** Each
 dialect answers, for every `Feature`, whether it renders it in every version, in none, or from one;
