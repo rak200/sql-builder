@@ -283,7 +283,7 @@ final class MariaDbDialectTest extends TestCase
         $this->assertSame(['ALTER TABLE `orders` RENAME COLUMN `a` TO `b`, ADD INDEX IF NOT EXISTS `i` (`b`)', 'ALTER TABLE `orders` RENAME TO `o`'], $altered->toStatements($dialect));
     }
 
-    /** An index's name is one identifier, a dot in it included, wherever MariaDB names it (#128). */
+    /** An index's name is one identifier, a dot in it included, wherever MariaDB names it (#128, #173). */
     public function testAnIndexNameIsOneIdentifier(): void
     {
         $dialect = new MariaDbDialect();
@@ -295,6 +295,8 @@ final class MariaDbDialectTest extends TestCase
             Table::create('rep.t')->column(Column::create('a', DataType::Int))->index(Index::create('rep.ix')->columns(['a']))->toSql($dialect)
         );
         $this->assertSame('ALTER TABLE `rep_t` ADD INDEX `rep.ix` (`a`)', Table::alter('rep.t')->index(Index::create('rep.ix')->columns(['a']))->toSql($dialect));
+        $this->assertSame('ALTER TABLE `rep_t` DROP INDEX `rep.ix`', Table::alter('rep.t')->dropIndex('rep.ix')->toSql($dialect));
+        $this->assertSame('ALTER TABLE `rep_t` DROP INDEX IF EXISTS `rep.ix`', Table::alter('rep.t')->dropIndex(Index::drop('rep.ix')->ifExists())->toSql($dialect));
     }
 
     public function testDeleteWithReturningRejectedOnBaseDialect(): void

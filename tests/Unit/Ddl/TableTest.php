@@ -183,6 +183,7 @@ final class TableTest extends TestCase
     {
         $this->assertSame('CREATE TABLE `t` (INDEX `rep.ix` (`a`))', (string) Table::create('t')->index(Index::create('rep.ix')->columns(['a'])));
         $this->assertSame('ALTER TABLE `t` ADD INDEX `rep.ix` (`a`)', (string) Table::alter('t')->index(Index::create('rep.ix')->columns(['a'])));
+        $this->assertSame('ALTER TABLE `t` DROP INDEX `rep.ix`', (string) Table::alter('t')->dropIndex('rep.ix'));
     }
 
     public function testAnIndexOfAnotherTableIsRefused(): void
