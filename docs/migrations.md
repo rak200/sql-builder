@@ -82,6 +82,7 @@ Index::create('ix_orders_user')->table('orders')->columns(['user_id'])->concurre
 | `dropIndex()`, given an index from `Index::create()` | `index()` of it |
 | `constraint()`, of a named constraint | `dropConstraint()` of it |
 | `dropConstraint()`, given the constraint | `constraint()` of it |
+| `validateConstraint()` | `validateConstraint()` again, which does nothing to a valid constraint |
 | `renameColumn('a', 'b')` | `renameColumn('b', 'a')` |
 | `renameTo()` | `renameTo()` the name the table had |
 | `modifyColumn($column, from: $was)` | `modifyColumn($was, from: $column)` |
@@ -220,6 +221,11 @@ its statements fails. MariaDB commits each DDL statement as it runs it, so a sta
 there leaves the ones before it applied, and `ROLLBACK` takes none of them back. PostgreSQL refuses
 `CONCURRENTLY` inside a transaction, on `CREATE INDEX` and `DROP INDEX` alike, so a migration that
 builds or drops an index concurrently runs outside one there.
+
+**A constraint added `notValid()` is validated in a migration of its own**, where each migration runs
+in one transaction. PostgreSQL keeps a transaction's locks until it ends, so one that adds the
+constraint and validates it holds the table's writes back while it reads every row, which
+[`notValid()`](ddl.md#adding-to-a-table-in-use--notvalid) is there to avoid.
 
 [↑ Back to top](#)
 

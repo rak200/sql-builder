@@ -253,6 +253,13 @@ final class SchemaTest extends TestCase
                 'ALTER TABLE `t` RENAME COLUMN `1` TO `3`, MODIFY COLUMN `2` BIGINT NOT NULL',
                 'ALTER TABLE `t` MODIFY COLUMN `2` INT NOT NULL, RENAME COLUMN `3` TO `1`',
             ],
+            'a foreign key that comes and a CHECK that changes, both NOT VALID' => [
+                static fn (): Table => $t($int('a'))->constraint(Check::create('ck')->condition('a > 0')),
+                static fn (): Table => $t($int('a'))->constraint(Check::create('ck')->condition('a > 1')->notValid())->constraint($key('a')->notValid()),
+                [],
+                'ALTER TABLE `t` DROP CONSTRAINT `ck`, ADD CONSTRAINT `ck` CHECK (a > 1) NOT VALID, ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `p` (`id`) NOT VALID',
+                'ALTER TABLE `t` DROP CONSTRAINT `fk`, DROP CONSTRAINT `ck`, ADD CONSTRAINT `ck` CHECK (a > 0)',
+            ],
             'a column renamed with no rename given, which is dropped and another added' => [
                 static fn (): Table => $t($int('a')),
                 static fn (): Table => $t($int('b')),
@@ -477,6 +484,11 @@ final class SchemaTest extends TestCase
             'a column named with a backslash, by hand and through Name::escape()' => [
                 static fn (): Table => $t($int(Name::escape('App\Id'))),
                 static fn (): Table => $t($int('App\Id')),
+                [],
+            ],
+            'a constraint NOT VALID, and one that is not' => [
+                static fn (): Table => $t($int('a'))->constraint(Check::create('ck')->condition('a > 0')->notValid())->constraint(ForeignKey::create('fk')->columns(['a'])->references('p', ['id'])),
+                static fn (): Table => $t($int('a'))->constraint(Check::create('ck')->condition('a > 0'))->constraint(ForeignKey::create('fk')->columns(['a'])->references('p', ['id'])->notValid()),
                 [],
             ],
             'a constraint with no name in both' => [

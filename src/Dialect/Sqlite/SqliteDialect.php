@@ -128,7 +128,7 @@ class SqliteDialect extends DefaultDialect
             Feature::Sequences, Feature::DropSequenceCascade, Feature::RowLocking, Feature::LockSkipLocked, Feature::LockOf,
             Feature::LockWithGrouping, Feature::LockInSetOperation, Feature::ExceptAll, Feature::IntersectAll,
             Feature::DistinctOn, Feature::IndexNullsPlacement, Feature::IndexInclude, Feature::NonBTreeIndex,
-            Feature::ConcurrentIndex, Feature::ModifyGeneratedColumn, Feature::Comments, Feature::CommentInTable => false,
+            Feature::ConcurrentIndex, Feature::ModifyGeneratedColumn, Feature::Comments, Feature::CommentInTable, Feature::NotValidConstraint => false,
             default => parent::supportedSince($feature),
         };
     }

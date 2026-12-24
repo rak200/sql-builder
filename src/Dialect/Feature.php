@@ -172,6 +172,12 @@ enum Feature
     /** A foreign key dropped and added again by its name in the same `Table::alter()`, as `Schema::diff()` changes one. */
     case RedefineForeignKey;
 
+    /**
+     * A constraint added without checking the rows the table holds, from `ForeignKey::notValid()` or
+     * `Check::notValid()`, and checked later, from `Table::validateConstraint()`.
+     */
+    case NotValidConstraint;
+
     /** A comment on a table or a column, from `Table::comment()` or `Column::comment()`. */
     case Comments;
 

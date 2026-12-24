@@ -185,7 +185,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `SequenceRenderer` | writes `NOCACHE` and `NOCYCLE`, and refuses DROP SEQUENCE's `CASCADE` and `RESTRICT` |
 | `SetRenderer` | reads an operand with a `WITH` of its own from a named derived table, as MariaDB parses no `WITH` inside an operand in parentheses; refuses `EXCEPT ALL` and `INTERSECT ALL` before 10.5 |
 | `StringAggExpressionRenderer` | writes `GROUP_CONCAT(x ORDER BY … SEPARATOR ', ')`, with a filter as a `CASE` in its argument |
-| `TableRenderer` | renders a `PrimaryKey` given to `dropConstraint()` as `DROP PRIMARY KEY`, MariaDB naming every primary key `PRIMARY`, and a `ForeignKey` as `DROP FOREIGN KEY`, as MariaDB's `DROP CONSTRAINT` keeps a foreign key in a statement that copies the table; refuses a change to a column, or its drop, beside its rename, before 12.1 a foreign key added by the name of one the statement drops, and a rename of the table beside any other operation, to which MariaDB can lose the table's foreign keys, and gives each a statement of its own in `renderStatements()`, the table's rename last; refuses a comment past 2048 characters or with a character beyond U+FFFF, and TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
+| `TableRenderer` | renders a `PrimaryKey` given to `dropConstraint()` as `DROP PRIMARY KEY`, MariaDB naming every primary key `PRIMARY`, and a `ForeignKey` as `DROP FOREIGN KEY`, as MariaDB's `DROP CONSTRAINT` keeps a foreign key in a statement that copies the table; refuses a change to a column, or its drop, beside its rename, before 12.1 a foreign key added by the name of one the statement drops, and a rename of the table beside any other operation, to which MariaDB can lose the table's foreign keys, and gives each a statement of its own in `renderStatements()`, the table's rename last; refuses a constraint added `NOT VALID`, and the validation of one; refuses a comment past 2048 characters or with a character beyond U+FFFF, and TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | writes `FROM` as a multi-table UPDATE, `UPDATE t AS x, s SET x.a = …`, each column set qualified by the target, and refuses `ORDER BY` and `RETURNING` there; refuses `RETURNING` on an UPDATE of one table before 13.0 |
 | `UuidInputExpressionRenderer` | converts the text UUID to bytes with `UNHEX(REPLACE(…, '-', ''))` |
@@ -219,7 +219,7 @@ overrides `unboundedLimit()`.
 | `SequenceRenderer` | writes `noCache()` as `CACHE 1`, as PostgreSQL has no `NO CACHE` |
 | `SetRenderer` | refuses an operand that locks its rows |
 | `StringAggExpressionRenderer` | casts the value to `TEXT`, the one type PostgreSQL's `STRING_AGG()` takes |
-| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index added or dropped, a statement of its own in `renderStatements()`; refuses a schema in a table's new name; refuses a comment, and gives each a `COMMENT ON` there; translates `MODIFY COLUMN` into `ALTER COLUMN`, and a generated column's into `SET EXPRESSION` from 17, keeping an identity that the change says was one |
+| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index added or dropped, a statement of its own in `renderStatements()`; refuses the validation of a constraint beside any operation but another, and gives the validations beside each other a statement of their own there; refuses a schema in a table's new name; refuses a comment, and gives each a `COMMENT ON` there; translates `MODIFY COLUMN` into `ALTER COLUMN`, and a generated column's into `SET EXPRESSION` from 17, keeping an identity that the change says was one |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` before 15 |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
@@ -259,7 +259,7 @@ renderers, which write PostgreSQL's forms on `jsonb`.
 | `SequenceRenderer` | refuses every sequence statement |
 | `SetRenderer` | renders each operand bare, and one with a `WITH`, `ORDER BY`, `LIMIT` or `OFFSET` as `SELECT * FROM (…)`; leaves the running result without parentheses before an `INTERSECT`, as SQLite already evaluates a chain left to right; refuses `EXCEPT ALL` and `INTERSECT ALL` |
 | `StringAggExpressionRenderer` | writes `GROUP_CONCAT(x, ', ' ORDER BY …)` |
-| `TableRenderer` | makes the columns of a primary key `NOT NULL` and moves a one-column key onto its auto-increment column; renders TRUNCATE as `DELETE FROM`; refuses more than one ALTER operation, and gives each, and each index added or dropped, a statement of its own in `renderStatements()`; refuses `MODIFY COLUMN`, `ADD` and `DROP CONSTRAINT`, an added primary key, a new name with a schema, a comment, TRUNCATE's `RESTART IDENTITY`, and `CASCADE` and `RESTRICT` on DROP and TRUNCATE |
+| `TableRenderer` | makes the columns of a primary key `NOT NULL` and moves a one-column key onto its auto-increment column; renders TRUNCATE as `DELETE FROM`; refuses more than one ALTER operation, and gives each, and each index added or dropped, a statement of its own in `renderStatements()`; refuses `MODIFY COLUMN`, `ADD`, `DROP` and `VALIDATE CONSTRAINT`, an added primary key, a new name with a schema, a comment, TRUNCATE's `RESTART IDENTITY`, and `CASCADE` and `RESTRICT` on DROP and TRUNCATE |
 | `UnaryExpressionRenderer` | refuses `ANY`, `SOME` and `ALL` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT` |
@@ -268,9 +268,10 @@ renderers, which write PostgreSQL's forms on `jsonb`.
 **A table splits into statements through five protected steps** of the default `TableRenderer`:
 `indexesApart()`, whether an index is a `CREATE INDEX` of its own, `commentsApart()`, whether a
 comment is a `COMMENT ON` of its own, and `standsAlone()`, whether an ALTER TABLE operation is the
-only one of its statement, which PostgreSQL's and SQLite's override; and `apartFrom()`, whether an
-operation starts the next ALTER TABLE, given the operations queued before it in the current one, and
-`inOrder()`, the operations in the order the statements run them, which MariaDB's overrides.
+only one of its statement, which PostgreSQL's and SQLite's override; `apartFrom()`, whether an
+operation starts the next ALTER TABLE, given the operations queued before it in the current one, which
+PostgreSQL's and MariaDB's override; and `inOrder()`, the operations in the order the statements run
+them, which MariaDB's overrides.
 `renderStatements()` reads all five, and renders each statement through `render()`, so a statement
 it splits off is refused where `toSql()` would refuse it.
 
@@ -279,6 +280,10 @@ it splits off is refused where `toSql()` would refuse it.
 ALTER TABLE as it does not on a `DROP COLUMN`, and checks that the index given belongs to the table. PostgreSQL's and SQLite's
 override it to refuse the drop, as `indexesApart()` has `renderStatements()` give it a `DROP INDEX`
 of its own, through the dialect's index renderer.
+
+**A constraint's `NOT VALID` renders in the `ADD CONSTRAINT` of the default `TableRenderer`**, after
+the constraint, whose own renderer leaves it out: `isNotValid()` says whether the constraint asks for
+it, which MariaDB's reads to refuse one.
 
 **A comment renders through `renderComment()`** of the default `ColumnRenderer` and `TableRenderer`,
 which write MariaDB's `COMMENT 'text'`, last in a column's definition and as a table option.

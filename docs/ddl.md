@@ -21,6 +21,7 @@ use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Ddl\View;
+use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
@@ -338,7 +339,7 @@ Table::alter('users')
 
 **`modifyColumn()` redefines a column by its name**, whole, as MariaDB's `MODIFY COLUMN` does. Given `from`, the definition the column had under the same name, the change holds what changing it back takes, so that [`reverse()`](migrations.md#undoing-an-alter-table) can undo it, as it does in a [`Schema::diff()`](schema-diff.md). A `from` under another name is refused.
 
-In ALTER mode, `column()` and `constraint()` are aliases for the `addColumn()` / `addConstraint()` variants, `index()` adds `ADD INDEX name (columns)`, which PostgreSQL and SQLite refuse for the same reason as in CREATE, and `comment()` changes the table's [comment](#comments--comment). An index's `ifNotExists()` writes `ADD INDEX IF NOT EXISTS`, which MariaDB takes. Calling ALTER-only methods (`dropColumn`, `dropIndex`, `renameColumn`, `renameTo`, `modifyColumn`, `dropConstraint`) on a `Table::create()` builder throws.
+In ALTER mode, `column()` adds a column as `addColumn()` does, `constraint()` adds a constraint, `index()` adds `ADD INDEX name (columns)`, which PostgreSQL and SQLite refuse for the same reason as in CREATE, and `comment()` changes the table's [comment](#comments--comment). An index's `ifNotExists()` writes `ADD INDEX IF NOT EXISTS`, which MariaDB takes. Calling ALTER-only methods (`addColumn`, `dropColumn`, `dropIndex`, `renameColumn`, `renameTo`, `modifyColumn`, `dropConstraint`, `validateConstraint`) on a `Table::create()` builder throws.
 
 **`dropIndex()` drops an index among the operations**, by its name or given the `Index`, whose `ifExists()` writes `DROP INDEX IF EXISTS` and whose `concurrently()` ends the statement with `, LOCK=NONE` on MariaDB, as `index()`'s does. PostgreSQL and SQLite drop an index only in a `DROP INDEX` of its own, so their dialects refuse it in `toSql()`, and `toStatements()` gives it one. `dropColumn()` and `dropConstraint()` take the definition too, the `Column` or the constraint, and drop it by its name, so that [`reverse()`](migrations.md#undoing-an-alter-table) can add it back. On MariaDB's dialects a `PrimaryKey` given to `dropConstraint()` drops as `DROP PRIMARY KEY`, as MariaDB names every primary key `PRIMARY`, and a `ForeignKey` as `DROP FOREIGN KEY`, as its `DROP CONSTRAINT` keeps a foreign key in an `ALTER TABLE` that copies the table ([On each engine](migrations.md#on-each-engine)).
 
@@ -376,9 +377,9 @@ Table::alter('users')
 
 PostgreSQL also takes a rename only as the one operation of its `ALTER TABLE`, so its dialects refuse `renameColumn()` or `renameTo()` beside any other operation in `toSql()`. `renameTo()` takes a new name with no schema there, not even the table's own, as PostgreSQL renames a table inside its schema; a dot that is part of the name is [escaped](names.md). `ALTER TABLE ... SET SCHEMA`, which the builder has no form of, moves a table to another schema.
 
-SQLite takes one operation per `ALTER TABLE`, of four kinds: `addColumn()`, `dropColumn()`, `renameColumn()` and `renameTo()`. Its dialect refuses `modifyColumn()`, `addConstraint()` and `dropConstraint()`, for which SQLite's way is to build a new table and copy the rows, and an added column that is a primary key. In `toSql()` it refuses a second operation and `index()` too. SQLite 3.54 adds and drops a `CHECK` constraint, which the dialect still refuses, as the versions before it reject one. `renameTo()` takes a name without a schema, as SQLite renames a table inside its own database.
+SQLite takes one operation per `ALTER TABLE`, of four kinds: `addColumn()`, `dropColumn()`, `renameColumn()` and `renameTo()`. Its dialect refuses `modifyColumn()`, `constraint()` and `dropConstraint()`, for which SQLite's way is to build a new table and copy the rows, `validateConstraint()`, and an added column that is a primary key. In `toSql()` it refuses a second operation and `index()` too. SQLite 3.54 adds and drops a `CHECK` constraint, which the dialect still refuses, as the versions before it reject one. `renameTo()` takes a name without a schema, as SQLite renames a table inside its own database.
 
-**`toStatements()` splits an `ALTER TABLE` where the engine takes an operation only in a statement of its own**: an index on PostgreSQL and SQLite, which becomes a `CREATE INDEX`, or a `DROP INDEX` where `dropIndex()` drops it, a rename and a comment on PostgreSQL, the comment as a `COMMENT ON`, and every operation on SQLite. On MariaDB it starts a new statement at an operation MariaDB refuses beside one before it: a change to a column, or its drop, beside its rename, and before 12.1 a foreign key added by the name of one the statement drops ([Schema diff](schema-diff.md#on-each-engine)). The operations keep their order, but for a table's rename on MariaDB, which goes last. `renameTo()` with a name that has no schema keeps the table in its own: PostgreSQL's schema, SQLite's database, or the [prefix](dialects.md#schema-simulation-mariadb) or database MariaDB's dialects write for one. A statement after the rename names the table there:
+**`toStatements()` splits an `ALTER TABLE` where the engine takes an operation only in a statement of its own**: an index on PostgreSQL and SQLite, which becomes a `CREATE INDEX`, or a `DROP INDEX` where `dropIndex()` drops it, a rename and a comment on PostgreSQL, the comment as a `COMMENT ON`, and every operation on SQLite. On PostgreSQL it also keeps the validations of constraints apart from the other operations, beside which they [hold the table's writes back](#adding-to-a-table-in-use--notvalid). On MariaDB it starts a new statement at an operation MariaDB refuses beside one before it: a change to a column, or its drop, beside its rename, and before 12.1 a foreign key added by the name of one the statement drops ([Schema diff](schema-diff.md#on-each-engine)). The operations keep their order, but for a table's rename on MariaDB, which goes last. `renameTo()` with a name that has no schema keeps the table in its own: PostgreSQL's schema, SQLite's database, or the [prefix](dialects.md#schema-simulation-mariadb) or database MariaDB's dialects write for one. A statement after the rename names the table there:
 
 ```php
 $users = Table::alter('users')
@@ -487,6 +488,42 @@ Check::create()->condition('LENGTH(email) > 5');
 ```
 
 Accepts a string (passed through verbatim, inside the `CHECK (...)`) or any `ExpressionInterface`.
+
+### Adding to a table in use — `notValid()`
+
+**An `ALTER TABLE` checks every row the table holds as it adds a foreign key or a `CHECK`.** Until it has, PostgreSQL holds back the writes to the table, and to the one a foreign key references, and for a `CHECK` the reads too. `notValid()` adds the constraint without that check, reading none of the rows. The constraint binds every row written from then on, and `validateConstraint()` checks the others later, while the table takes writes:
+
+```php
+$add = Table::alter('orders')
+    ->constraint(ForeignKey::create('fk_orders_user')->columns(['user_id'])->references('users', ['id'])->notValid());
+
+$add->toSql(new PostgresDialect());
+// ALTER TABLE "orders" ADD CONSTRAINT "fk_orders_user" FOREIGN KEY ("user_id") REFERENCES "users" ("id") NOT VALID
+
+$validate = Table::alter('orders')->validateConstraint('fk_orders_user');
+
+$validate->toSql(new PostgresDialect());
+// ALTER TABLE "orders" VALIDATE CONSTRAINT "fk_orders_user"
+```
+
+- **Run the two in two transactions.** A transaction keeps each lock it takes until it ends, so one that adds a constraint and validates it holds writes back while it reads every row, as adding it with the check does.
+- **A validation shares its `ALTER TABLE` with other validations alone.** Beside any other operation, PostgreSQL reads the table under that one's lock, and the writes wait. So its dialects refuse `validateConstraint()` there in `toSql()`, and `toStatements()` gives the validations beside each other an `ALTER TABLE` of their own.
+- **A row that breaks the constraint fails the validation**, which changes nothing: the constraint goes on binding what is written, and validates once the row is right. Until then, the rows the table held when it was added may break it.
+- **Name the constraint**, as `validateConstraint()` takes a name.
+- **`CREATE TABLE` ignores `notValid()`**, on every dialect, as a new table holds no row to check. So one definition creates the table, and adds the constraint in a [`Schema::diff()`](schema-diff.md) to a table that exists.
+- **On a partitioned table, PostgreSQL takes a foreign key `NOT VALID` from 18**, and rejects one before it. A `CHECK` is taken on every version.
+- **MariaDB and SQLite have neither statement**, and their dialects refuse both. A migration for more than one engine [asks the dialect](dialects.md#vendor-specific-feature-gates). MariaDB then adds the constraint with the check, and has nothing to validate later:
+
+```php
+$dialect = new MariaDbDialect('11.8');
+
+Table::alter('orders')
+    ->constraint(Check::create('ck_orders_total')->condition('total > 0')->notValid($dialect->supports(Feature::NotValidConstraint)))
+    ->toSql($dialect);
+// ALTER TABLE `orders` ADD CONSTRAINT `ck_orders_total` CHECK (total > 0)
+```
+
+**On PostgreSQL, `modifyColumn()` reads every row to make a column `NOT NULL`, even where a valid `CHECK` of `IS NOT NULL` already holds.** A `SET NOT NULL` by itself then reads none, but `modifyColumn()` writes the column's type beside it, for which PostgreSQL checks the `CHECK` over the whole table again. Keep the `CHECK`, which refuses the same rows, or run the `ALTER COLUMN ... SET NOT NULL` alone, in [a statement of your own](statements.md#a-statement-of-your-own).
 
 [↑ Back to top](#)
 

@@ -55,4 +55,13 @@ final class CheckTest extends TestCase
     {
         $this->assertSame('CONSTRAINT "c1" CHECK (a > 0)', Check::create('c1')->condition('a > 0')->toSql(new PostgresDialect()));
     }
+
+    /** `NOT VALID` is how an ALTER TABLE adds the constraint, which writes it, so the constraint by itself renders the same. */
+    public function testNotValidLeavesTheConstraintsOwnSqlAsItIs(): void
+    {
+        $check = static fn (): Check => Check::create('ck')->condition('a > 0');
+
+        $this->assertSame([false, true, false], [$check()->notValid, $check()->notValid()->notValid, $check()->notValid()->notValid(false)->notValid]);
+        $this->assertSame((string) $check(), (string) $check()->notValid());
+    }
 }

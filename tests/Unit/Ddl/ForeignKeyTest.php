@@ -82,4 +82,13 @@ final class ForeignKeyTest extends TestCase
     {
         $this->assertSame('CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `r` (`id`) ON DELETE CASCADE', (string) ForeignKey::create('fk')->columns(['a'])->references('r', ['id'])->onDelete(ForeignKeyAction::CASCADE));
     }
+
+    /** `NOT VALID` is how an ALTER TABLE adds the key, which writes it, so the key by itself renders the same. */
+    public function testNotValidLeavesTheKeysOwnSqlAsItIs(): void
+    {
+        $key = static fn (): ForeignKey => ForeignKey::create('fk')->columns(['a'])->references('r', ['id'])->onDelete(ForeignKeyAction::CASCADE);
+
+        $this->assertSame([false, true, false], [$key()->notValid, $key()->notValid()->notValid, $key()->notValid()->notValid(false)->notValid]);
+        $this->assertSame((string) $key(), (string) $key()->notValid());
+    }
 }

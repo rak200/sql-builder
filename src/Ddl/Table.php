@@ -35,6 +35,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
  *     | array{type: 'ADD CONSTRAINT', constraint: ExpressionInterface}
  *     | array{type: 'DROP COLUMN', name: string, column?: Column}
  *     | array{type: 'DROP CONSTRAINT', name: string, constraint?: Constraint}
+ *     | array{type: 'VALIDATE CONSTRAINT', name: string}
  *     | array{type: 'DROP INDEX', name: string, index?: Index}
  *     | array{type: 'RENAME TO', name: string}
  *     | array{type: 'RENAME COLUMN', old: string, new: string}
@@ -307,7 +308,10 @@ class Table implements Reversible
         return $this;
     }
 
-    /** Add a constraint (PK/UK/FK/CHECK). In ALTER mode queues `ADD CONSTRAINT`. */
+    /**
+     * Add a constraint (PK/UK/FK/CHECK). In ALTER mode queues `ADD CONSTRAINT`, which checks every row
+     * the table holds unless a foreign key or a CHECK is `notValid()`.
+     */
     public function constraint(ExpressionInterface $constraint): static
     {
         if ($this->mode === self::MODE_ALTER) {
@@ -354,6 +358,24 @@ class Table implements Reversible
         $this->alterOperations[] = $constraintName instanceof Constraint
             ? ['type' => 'DROP CONSTRAINT', 'name' => $constraintName->name, 'constraint' => $constraintName]
             : ['type' => 'DROP CONSTRAINT', 'name' => $constraintName];
+
+        return $this;
+    }
+
+    /**
+     * Queue a `VALIDATE CONSTRAINT name` (ALTER mode only), which checks the rows that a foreign key or
+     * a CHECK added with `notValid()` left unchecked, and fails on one that breaks it.
+     *
+     * PostgreSQL reads the whole table for it, and lets it be written meanwhile where the ALTER TABLE
+     * does nothing else. Beside another operation it holds that one's lock while it reads, so the
+     * PostgreSQL dialect refuses it there, and {@see toStatements()} gives a table's validations an
+     * ALTER TABLE of their own. The locks of a transaction last until it ends, so the constraint is
+     * added in one transaction and validated in a later one.
+     */
+    public function validateConstraint(string $constraintName): static
+    {
+        $this->ensureMode(self::MODE_ALTER, 'alter');
+        $this->alterOperations[] = ['type' => 'VALIDATE CONSTRAINT', 'name' => $constraintName];
 
         return $this;
     }
@@ -493,7 +515,9 @@ class Table implements Reversible
      *   back goes last among the table's columns, wherever it was before;
      * - a renamed column or table is renamed back. The table is renamed to the name it had, with its
      *   schema where the rename gave the new name one, and without where it did not.
-     * - a modified column, or the table's comment, is changed back, where the change holds what it was.
+     * - a modified column, or the table's comment, is changed back, where the change holds what it was;
+     * - a constraint validated is validated again, which does nothing to a valid one: PostgreSQL has no
+     *   statement that takes a validation back, and a constraint stays as strict without one.
      *
      * @throws IrreversibleException for DROP TABLE and TRUNCATE TABLE, which hold neither the
      *                               table's definition nor its rows; for an ALTER TABLE that
@@ -518,7 +542,8 @@ class Table implements Reversible
      * TABLE. The PostgreSQL and SQLite dialects create each index after the table, with a `CREATE
      * INDEX` of its own, and give an ALTER TABLE operation a statement of its own where the engine
      * takes it in no other: a rename on PostgreSQL, every operation on SQLite. PostgreSQL gives each
-     * comment a `COMMENT ON` of its own, after the statement that defines what it describes. MariaDB's
+     * comment a `COMMENT ON` of its own, after the statement that defines what it describes, and the
+     * validations beside each other an ALTER TABLE of their own, which lets the table be written. MariaDB's
      * starts a new ALTER TABLE at an operation MariaDB refuses beside one before it, and renames the
      * table last, in one of its own, as MariaDB can lose the table's foreign keys otherwise. An
      * operation after a table's rename names the table as renamed, in the schema it was in.
@@ -571,6 +596,7 @@ class Table implements Reversible
      *     | array{type: 'DROP INDEX', name: string, index: Index}
      *     | array{type: 'ADD CONSTRAINT', constraint: Constraint}
      *     | array{type: 'DROP CONSTRAINT', name: string, constraint: Constraint}
+     *     | array{type: 'VALIDATE CONSTRAINT', name: string}
      *     | array{type: 'RENAME COLUMN', old: string, new: string}
      *     | array{type: 'RENAME TO', name: string}
      *     | array{type: 'MODIFY COLUMN', column: Column, from: Column}
@@ -596,6 +622,7 @@ class Table implements Reversible
             'DROP CONSTRAINT' => isset($operation['constraint'])
                 ? ['type' => 'ADD CONSTRAINT', 'constraint' => clone $operation['constraint']]
                 : throw new IrreversibleException("dropConstraint() holds no definition of {$operation['name']} to add it back; give it the constraint."),
+            'VALIDATE CONSTRAINT' => $operation,
             'RENAME COLUMN' => ['type' => 'RENAME COLUMN', 'old' => $operation['new'], 'new' => $operation['old']],
             'RENAME TO' => ['type' => 'RENAME TO', 'name' => Name::isQualified($operation['name']) ? $name : Name::unqualified($name)],
             'MODIFY COLUMN' => isset($operation['from'])

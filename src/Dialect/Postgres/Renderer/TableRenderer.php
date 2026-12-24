@@ -29,6 +29,10 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * schema, and takes the new name alone. It moves a table to another schema with `SET SCHEMA`, which the
  * builder has no form of.
  *
+ * Refuses the validation of a constraint beside another operation, which PostgreSQL takes and runs
+ * under the lock of the other: the table then takes no write while every row is read. By itself in its
+ * ALTER TABLE, which {@see Table::toStatements()} gives it, a validation lets the table be written.
+ *
  * Translates `modifyColumn()`, whose MODIFY COLUMN PostgreSQL has no form of, into ALTER COLUMN, and
  * a generated column's into `SET EXPRESSION` from 17, where PostgreSQL brought it.
  *
@@ -86,15 +90,34 @@ class TableRenderer extends BaseTableRenderer
     }
 
     /**
-     * Render ALTER TABLE, refusing a rename beside another operation.
+     * Whether one of the operation and those before it validates a constraint and the other does not, so
+     * that a validation shares its ALTER TABLE with validations alone.
      *
-     * @throws UnsupportedFeatureException when a rename is not the only operation
+     * @param list<AlterOperation> $queued
+     * @param AlterOperation       $operation
+     */
+    protected function apartFrom(array $queued, array $operation): bool
+    {
+        return array_any($queued, static fn (array $before): bool => ($before['type'] === 'VALIDATE CONSTRAINT') !== ($operation['type'] === 'VALIDATE CONSTRAINT'));
+    }
+
+    /**
+     * Render ALTER TABLE, refusing a rename beside another operation, and a validation beside one that
+     * is not.
+     *
+     * @throws UnsupportedFeatureException when a rename is not the only operation, or a validation is beside another kind of one
      */
     protected function renderAlter(Table $component): string
     {
         if (count($component->alterOperations) > 1 && array_filter($component->alterOperations, $this->standsAlone(...)) !== []) {
             throw new UnsupportedFeatureException(
                 'PostgreSQL takes a rename only as the one operation of its ALTER TABLE; toStatements() gives it one of its own.'
+            );
+        }
+
+        if (array_any($component->alterOperations, fn (array $operation): bool => $this->apartFrom($component->alterOperations, $operation))) {
+            throw new UnsupportedFeatureException(
+                'PostgreSQL validates a constraint without blocking writes only in an ALTER TABLE that does nothing else; toStatements() gives it one of its own.'
             );
         }
 

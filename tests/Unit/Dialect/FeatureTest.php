@@ -13,6 +13,7 @@ use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expression\Grouping;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
@@ -217,6 +218,11 @@ final class FeatureTest extends TestCase
             Feature::RedefineForeignKey => [
                 static fn (Dialect $d): string => Table::alter('t')->dropConstraint($key())->constraint($key()->onDelete(ForeignKeyAction::CASCADE))->toSql($d),
                 static fn (Dialect $d): string => Table::alter('t')->dropConstraint('t_fk')->constraint($key())->toSql($d),
+            ],
+            Feature::NotValidConstraint => [
+                static fn (Dialect $d): string => Table::alter('t')->constraint($key()->notValid())->toSql($d),
+                static fn (Dialect $d): string => Table::alter('t')->constraint(Check::create('t_ck')->condition('a > 0')->notValid())->toSql($d),
+                static fn (Dialect $d): string => Table::alter('t')->validateConstraint('t_fk')->toSql($d),
             ],
             Feature::Comments => [
                 static fn (Dialect $d): string => implode('; ', Table::create('t')->column($column('a'))->comment('x')->toStatements($d)),

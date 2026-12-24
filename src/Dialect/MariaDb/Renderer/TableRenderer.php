@@ -31,6 +31,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * MDEV-32270). A constraint dropped by its name keeps `DROP CONSTRAINT`, as nothing says what kind it
  * is.
  *
+ * Refuses a constraint added with `notValid()`, and the validation of one: MariaDB checks every row
+ * the table holds as it adds a constraint, and has no form that leaves the check for later.
+ *
  * An operation MariaDB refuses beside one before it in the same ALTER TABLE starts the next one, which
  * {@see Table::toStatements()} gives it, and `toSql()` refuses: a change to a column, or its drop,
  * beside its rename, which MariaDB refuses by either name and in either order, from 10.5 to 13.1;
@@ -74,12 +77,16 @@ class TableRenderer extends BaseTableRenderer
      * database, move the table to the current one.
      *
      * @param AlterOperation $operation
+     *
+     * @throws UnsupportedFeatureException for a constraint added `NOT VALID`, or validated
      */
     protected function renderAlterOperation(Table $table, array $operation): string
     {
         $constraint = $operation['type'] === 'DROP CONSTRAINT' ? $operation['constraint'] ?? null : null;
 
         return match (true) {
+            $operation['type'] === 'ADD CONSTRAINT' && self::isNotValid($operation['constraint']) => throw new UnsupportedFeatureException("MariaDB has no NOT VALID: it checks every row of {$table->name} as it adds a constraint."),
+            $operation['type'] === 'VALIDATE CONSTRAINT' => throw new UnsupportedFeatureException("MariaDB has no VALIDATE CONSTRAINT: it checks every row of {$table->name} as it adds a constraint, such as {$operation['name']}."),
             $constraint instanceof PrimaryKey => 'DROP PRIMARY KEY',
             $constraint instanceof ForeignKey => 'DROP FOREIGN KEY ' . $this->dialect->quoteIdentifier($constraint->name),
             $operation['type'] === 'RENAME TO' => parent::renderAlterOperation($table, ['type' => 'RENAME TO', 'name' => $this->renamed($table->name, $operation['name'])]),
