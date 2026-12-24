@@ -114,7 +114,7 @@ class TableRenderer implements ComponentRenderer
 
     /**
      * `DROP INDEX [IF EXISTS] name`, the form MariaDB takes among the operations of ALTER TABLE, with
-     * the guard of the index given to {@see Table::dropIndex()}.
+     * the guard of the index given to {@see Table::dropIndex()}, and its name quoted whole.
      *
      * @throws InvalidArgumentException    if the index belongs to another table
      * @throws UnsupportedFeatureException for an index that drops with `CASCADE`, which this form has no room for
@@ -129,7 +129,7 @@ class TableRenderer implements ComponentRenderer
             throw new UnsupportedFeatureException("DROP INDEX inside ALTER TABLE takes no CASCADE, so {$name} cannot drop with one.");
         }
 
-        return 'DROP INDEX' . ($index?->ifExists === true ? ' IF EXISTS' : '') . ' ' . $this->dialect->quoteIdentifier($name);
+        return 'DROP INDEX' . ($index?->ifExists === true ? ' IF EXISTS' : '') . ' ' . $this->dialect->quoteSingleIdentifier($name);
     }
 
     /** Whether the engine creates an index only with a `CREATE INDEX` of its own, never inside a table. */

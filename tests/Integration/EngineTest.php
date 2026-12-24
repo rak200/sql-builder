@@ -1660,8 +1660,9 @@ final class EngineTest extends TestCase
 
     /**
      * An index named with a dot, created on its own, inside a table's definition and by ALTER TABLE,
-     * then dropped. MariaDB keeps the dot in the name, where the name split at it was a syntax error
-     * (#128). The builder renders no temporary table, so the case makes it one.
+     * then dropped on its own, by ALTER TABLE and by the reverse of the one that added it. MariaDB
+     * keeps the dot in the name, where the name split at it was an error (#128, #173). The builder
+     * renders no temporary table, so the case makes it one.
      *
      * @param 'mariadb'|'postgres' $engine
      */
@@ -1671,12 +1672,13 @@ final class EngineTest extends TestCase
         $this->open($engine, $emulate);
         $table = Table::create('sqlb_t')->column(Column::create('a', DataType::Int))->index(Index::create('sqlb.inline')->columns(['a']));
         $this->pdo->exec(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $table->toSql($this->dialect)));
-        $this->pdo->exec(Table::alter('sqlb_t')->index(Index::create('sqlb.altered')->columns(['a']))->toSql($this->dialect));
+        $added = Table::alter('sqlb_t')->index(Index::create('sqlb.altered')->columns(['a']));
+        $this->pdo->exec($added->toSql($this->dialect));
         $this->pdo->exec(Index::create('sqlb.created')->table('sqlb_t')->columns(['a'])->toSql($this->dialect));
         $this->assertSame(['sqlb.altered', 'sqlb.created', 'sqlb.inline'], $this->keys());
 
-        foreach (['sqlb.altered', 'sqlb.created', 'sqlb.inline'] as $name) {
-            $this->pdo->exec(Index::drop($name)->table('sqlb_t')->toSql($this->dialect));
+        foreach ([$added->reverse(), Index::drop('sqlb.created')->table('sqlb_t'), Table::alter('sqlb_t')->dropIndex('sqlb.inline')] as $drop) {
+            $this->pdo->exec($drop->toSql($this->dialect));
         }
         $this->assertSame([], $this->keys());
     }
