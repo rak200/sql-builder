@@ -31,6 +31,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ViewRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\SchemaNames;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Select;
 
@@ -386,6 +387,19 @@ final class MariaDbDdlTest extends TestCase
                     'ALTER TABLE `rep_t` ADD COLUMN `b` INT NULL, ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `rep_t` (`id`)',
                     'ALTER TABLE `rep_t` RENAME TO `rep_u`',
                 ],
+            ],
+            'where a schema is a database, a foreign key on the table itself by its name alone, and one on another table of that name' => [
+                static fn (): Table => Table::alter('rep.t')->renameTo('u')->constraint($key()->references('u', ['id']))->constraint($key('fk2')->references('app.u', ['id'])),
+                new MariaDbDialect(schemas: SchemaNames::Database),
+                [
+                    'ALTER TABLE `rep`.`t` ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `rep`.`t` (`id`), ADD CONSTRAINT `fk2` FOREIGN KEY (`a`) REFERENCES `app`.`u` (`id`)',
+                    'ALTER TABLE `rep`.`t` RENAME TO `rep`.`u`',
+                ],
+            ],
+            'where a schema is a prefix, a foreign key on a table with the new name and no schema' => [
+                static fn (): Table => Table::alter('rep.t')->renameTo('u')->constraint($key()->references('u', ['id'])),
+                new MariaDbDialect(),
+                ['ALTER TABLE `rep_t` ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `u` (`id`)', 'ALTER TABLE `rep_t` RENAME TO `rep_u`'],
             ],
             'a table renamed into another schema and then within it' => [
                 static fn (): Table => Table::alter('rep.t')->renameTo('arch.u')->dropColumn('a')->renameTo('v'),

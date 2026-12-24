@@ -28,6 +28,7 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\SchemaNames;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
@@ -65,7 +66,8 @@ final class FeatureTest extends TestCase
     }
 
     /**
-     * Each dialect without a version, at each version its table names, and each preset.
+     * Each dialect without a version, at each version its table names, and each preset, and MariaDB's
+     * with a schema as a database.
      *
      * @return iterable<string, array{Dialect}>
      */
@@ -85,6 +87,8 @@ final class FeatureTest extends TestCase
         }
 
         yield MariaDb105Dialect::class => [new MariaDb105Dialect()];
+
+        yield MariaDbDialect::class . ' with a schema as a database' => [new MariaDbDialect(schemas: SchemaNames::Database)];
 
         yield Postgres15Dialect::class => [new Postgres15Dialect()];
     }

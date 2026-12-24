@@ -84,9 +84,11 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   the database. Any `schema.table` reference is flattened to
  *   `schema_table` via {@see resolveTableName()} / {@see resolveColumnReference()},
  *   so multi-tenant code that addresses tables with a schema prefix keeps
- *   working without touching the database. A table renamed by a name without a
- *   schema keeps its prefix (see {@see TableRenderer}). The `Schema` DDL
- *   builder refuses to emit CREATE/DROP/ALTER SCHEMA (see {@see SchemaRenderer}).
+ *   working without touching the database. With {@see SchemaNames::Database} the
+ *   schema is a database instead, and the name is written as it is given. A
+ *   table renamed by a name without a schema stays in its own either way (see
+ *   {@see TableRenderer}). The `Schema` DDL builder refuses to emit
+ *   CREATE/DROP/ALTER SCHEMA (see {@see SchemaRenderer}).
  * - **Null-safe comparison**: rewrites `BinaryOperator::NullSafeEq` /
  *   `NullSafeNe` from the SQL-standard `IS [NOT] DISTINCT FROM` form to
  *   MariaDB's native `<=>` / `NOT (a <=> b)` (see {@see BinaryExpressionRenderer}).
@@ -142,6 +144,25 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  */
 class MariaDbDialect extends DefaultDialect
 {
+    /** What the schema in `schema.table` is: a prefix of the table's name, or a database. */
+    public private(set) SchemaNames $schemas = SchemaNames::Prefix;
+
+    /**
+     * Take the version of MariaDB the dialect renders for, and what a schema is.
+     *
+     * @param ?string     $version the server's version, as every dialect takes it
+     * @param SchemaNames $schemas What the schema in `schema.table` is. The prefix needs no database but
+     *                             the connection's. A program can use both, with a dialect for each.
+     *
+     * @throws InvalidArgumentException when the version does not start with a digit
+     */
+    public function __construct(?string $version = null, SchemaNames $schemas = SchemaNames::Prefix)
+    {
+        parent::__construct($version);
+
+        $this->schemas = $schemas;
+    }
+
     /**
      * The version of MariaDB from which this dialect renders a feature.
      *
@@ -175,21 +196,22 @@ class MariaDbDialect extends DefaultDialect
     }
 
     /**
-     * Flatten `schema.table` to `schema_table`.
+     * Flatten `schema.table` to `schema_table`, or leave it as it is where the schema is a database.
      */
     public function resolveTableName(string $name): string
     {
-        return implode('_', Name::parts($name));
+        return $this->schemas === SchemaNames::Database ? $name : implode('_', Name::parts($name));
     }
 
     /**
      * Flatten the schema portion of a qualified column reference:
-     * `schema.table.column` → `schema_table.column`.
+     * `schema.table.column` → `schema_table.column`, or leave it as it is where the schema is a
+     * database.
      */
     public function resolveColumnReference(string $name): string
     {
         $parts = Name::parts($name);
-        if (count($parts) < 3) {
+        if ($this->schemas === SchemaNames::Database || count($parts) < 3) {
             return $name;
         }
         $column = array_pop($parts);

@@ -40,6 +40,7 @@ use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\SchemaNames;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Delete;
@@ -1761,6 +1762,62 @@ final class EngineTest extends TestCase
             $this->pdo->exec($drop->toSql($this->dialect));
         }
         $this->assertSame([], $this->keys());
+    }
+
+    /**
+     * Tables of a database other than the connection's, by the dialect that writes a schema as one
+     * (#176): created with a foreign key between them, written, read and joined by their whole names,
+     * renamed by a name without a database, which keeps the table in its own, with a foreign key added
+     * to itself by that name, and back by the reverse. The connection leaves its database for
+     * `information_schema`, where no user can create a table, so a name that lost its database fails,
+     * and the account needs no right on another.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('mariadb')]
+    public function testASchemaIsADatabaseWhereTheDialectSaysSo(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->dialect = new MariaDbDialect($this->dialect->version, SchemaNames::Database);
+        $own = Name::escape((string) $this->table('SELECT DATABASE()')[0][0]);
+        [$parent, $child, $renamed] = ["{$own}.sqlb_parent", "{$own}.sqlb_child", "{$own}.sqlb_renamed"];
+        $run = function (Delete|Index|Insert|Table|Update ...$statements): void {
+            foreach ($statements as $statement) {
+                foreach ($statement instanceof Table ? $statement->toStatements($this->dialect) : [$statement->toSql($this->dialect)] as $sql) {
+                    $this->execute($sql);
+                }
+            }
+        };
+        $held = fn (string $table): array => $this->table(
+            Select::create()->select("{$table}.id", "{$parent}.id")->from($table)->join($parent, null, Expr::eqColumn("{$table}.parent", "{$parent}.id"))->orderBy("{$table}.id")->toSql($this->dialect)
+        );
+        $int = static fn (string $name): Column => Column::create($name, DataType::Int);
+        $drop = static fn () => $run(Table::drop($child)->ifExists(), Table::drop($renamed)->ifExists(), Table::drop($parent)->ifExists());
+        $this->execute('USE information_schema');
+        $drop();
+
+        try {
+            $run(
+                Table::create($parent)->column($int('id')->primaryKey()),
+                Table::create($child)->columns($int('id')->primaryKey(), $int('parent'), $int('twin'))
+                    ->constraint(ForeignKey::create('sqlb_fk')->columns(['parent'])->references($parent, ['id'])),
+                Index::create('sqlb_ix')->table($child)->columns(['id', 'parent']),
+                Insert::create()->into($parent)->columns('id')->values(1)->values(2),
+                Insert::create()->into($child)->columns('id', 'parent')->values(1, 1)->values(2, 1)->values(3, 2),
+                Update::create()->table($child)->set('id', 30)->from($parent)->where(Expr::and(Expr::eqColumn("{$child}.parent", "{$parent}.id"), Expr::eq("{$parent}.id", 2))),
+                Delete::create()->from($child)->using($parent)->where(Expr::and(Expr::eqColumn("{$child}.parent", "{$parent}.id"), Expr::eq("{$child}.id", 1))),
+                Index::drop('sqlb_ix')->table($child),
+            );
+            $this->assertSame([['2', '1'], ['30', '2']], $held($child));
+
+            $rename = Table::alter($child)->renameTo('sqlb_renamed')->constraint(ForeignKey::create('sqlb_self')->columns(['twin'])->references('sqlb_renamed', ['id']));
+            $run($rename);
+            $this->assertSame([['2', '1'], ['30', '2']], $held($renamed));
+            $run($rename->reverse());
+            $this->assertSame([['2', '1'], ['30', '2']], $held($child));
+        } finally {
+            $drop();
+        }
     }
 
     /**

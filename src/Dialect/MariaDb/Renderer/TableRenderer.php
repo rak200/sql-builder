@@ -70,7 +70,8 @@ class TableRenderer extends BaseTableRenderer
     /**
      * Render one ALTER TABLE operation, a primary key's drop as `DROP PRIMARY KEY`, a foreign key's as
      * `DROP FOREIGN KEY`, and a rename of the table by its whole new name: one given without a schema
-     * takes the prefix of the schema the table is in, which MariaDB would leave out.
+     * takes the schema the table is in. MariaDB would leave its prefix out, or, where the schema is a
+     * database, move the table to the current one.
      *
      * @param AlterOperation $operation
      */
@@ -119,7 +120,7 @@ class TableRenderer extends BaseTableRenderer
             if ($operation['type'] === 'RENAME TO') {
                 $name = $this->renamed($name, $operation['name']);
                 $rename = [['type' => 'RENAME TO', 'name' => $name]];
-            } elseif ($operation['type'] === 'ADD CONSTRAINT' && $operation['constraint'] instanceof ForeignKey && $operation['constraint']->referenceTable === $name) {
+            } elseif ($operation['type'] === 'ADD CONSTRAINT' && $operation['constraint'] instanceof ForeignKey && $this->references($operation['constraint'], $name)) {
                 $key = $operation['constraint'];
                 $others[] = ['type' => 'ADD CONSTRAINT', 'constraint' => (clone $key)->references($table->name, $key->referenceColumns)];
             } else {
@@ -169,6 +170,17 @@ class TableRenderer extends BaseTableRenderer
             'TRUNCATE TABLE %s',
             $this->dialect->quoteIdentifier($this->dialect->resolveTableName($component->name))
         );
+    }
+
+    /**
+     * Whether a foreign key references the table of that name, by the names the dialect writes for both:
+     * where the key's is of no database, MariaDB looks for it in the table's own.
+     */
+    private function references(ForeignKey $key, string $table): bool
+    {
+        $written = $this->dialect->resolveTableName($table);
+
+        return $this->renamed($written, $this->dialect->resolveTableName($key->referenceTable)) === $written;
     }
 
     /**

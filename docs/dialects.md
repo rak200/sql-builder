@@ -12,6 +12,7 @@ use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\SchemaNames;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
@@ -55,7 +56,7 @@ a connection is open to, at that server's version: [Versions](#versions).
 | `DefaultDialect` | backticks (`` ` ``) | Permissive baseline; accepts every feature the builders expose |
 | `PostgresDialect` | double quotes (`"`) | PostgreSQL, at the version it is given: `MERGE` and `NULLS [NOT] DISTINCT` from 15, `RETURNING` on MERGE and a change to a generated column's expression from 17, and a virtual generated column from 18, none of them without a version; rejects `ON DUPLICATE KEY UPDATE`, a targetless `ON CONFLICT DO UPDATE`, `CREATE VIEW IF NOT EXISTS`, a rename beside another `ALTER TABLE` operation, a schema in a table's new name, `ORDER BY` / `LIMIT` on UPDATE and DELETE, a lock beside `GROUP BY`, `HAVING`, `DISTINCT` or `DISTINCT ON` or on a set operand, `CASCADE` on a concurrent DROP INDEX, and a primary key on a virtual generated column; renders DDL with PostgreSQL's type names, identity columns and `ALTER COLUMN`, a generated column's change as `SET EXPRESSION`, and through `toStatements()` an index after its table, a rename in an `ALTER TABLE` of its own and a comment in a `COMMENT ON` of its own; casts the first part of `Expr::concat()` and the value of `stringAgg()` to `TEXT`, and gives `extract()` the whole second; reads JSON through a cast to `jsonb`; writes a date and time with its UTC offset, inline and bound |
 | `Postgres15Dialect` | double quotes (`"`) | A preset: `PostgresDialect` for 15, or for the later version it is given |
-| `MariaDbDialect` | backticks (`` ` ``) | MariaDB, at the version it is given: `RETURNING` on DELETE from 10.0.5, on INSERT from 10.5 and on UPDATE from 13.0, an alias on DELETE from 11.6, `SKIP LOCKED` from 10.6, `EXCEPT ALL` and `INTERSECT ALL` from 10.5, a descending index key from 10.8, and `ORDER BY` / `LIMIT` on a multi-table DELETE from 11.8, none of them without a version; writes `Update::from()` and `Delete::using()` as its multi-table UPDATE and DELETE, refusing `RETURNING` beside both and `ORDER BY` beside the first; rejects `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`, `DISTINCT ON`, a lock that names its tables (`OF`), temporary views, `SET DEFAULT` on a foreign key, `NOT NULL` or a primary key on a generated column, a comment past 1024 characters on a column or 2048 on a table or with a character beyond U+FFFF, and an index on an expression, with `NULLS FIRST` / `NULLS LAST`, a `WHERE`, an `INCLUDE` or a method other than a B-tree; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, a share lock as `LOCK IN SHARE MODE`, a concurrent index as `LOCK=NONE`, and a generated column without `NULL`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`, `doNothing()` included, `Expr::excluded()` → `VALUES()` and `defaultValues()` → `() VALUES ()`; rejects a constraint as the conflict target; rewrites null-safe operators to `<=>`; writes `Expr::concat()` as `CONCAT()`, `random()` as `RAND()`, `dateAdd()` as `DATE_ADD()` and `stringAgg()` as `GROUP_CONCAT()`, names `cast()`'s types as MariaDB's `CAST` takes them, and moves an aggregate's `filter()` into its argument as a `CASE`, refusing it on a function that might not skip NULL; reads JSON with `JSON_EXTRACT()` and searches it with `JSON_CONTAINS()`; declares `Jsonb` as `JSON` and `TimestampTz` as `TIMESTAMP`; reads a set operand with a `WITH` of its own from a derived table; simulates schemas via name-prefix flattening |
+| `MariaDbDialect` | backticks (`` ` ``) | MariaDB, at the version it is given: `RETURNING` on DELETE from 10.0.5, on INSERT from 10.5 and on UPDATE from 13.0, an alias on DELETE from 11.6, `SKIP LOCKED` from 10.6, `EXCEPT ALL` and `INTERSECT ALL` from 10.5, a descending index key from 10.8, and `ORDER BY` / `LIMIT` on a multi-table DELETE from 11.8, none of them without a version; writes `Update::from()` and `Delete::using()` as its multi-table UPDATE and DELETE, refusing `RETURNING` beside both and `ORDER BY` beside the first; rejects `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`, `DISTINCT ON`, a lock that names its tables (`OF`), temporary views, `SET DEFAULT` on a foreign key, `NOT NULL` or a primary key on a generated column, a comment past 1024 characters on a column or 2048 on a table or with a character beyond U+FFFF, and an index on an expression, with `NULLS FIRST` / `NULLS LAST`, a `WHERE`, an `INCLUDE` or a method other than a B-tree; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, a share lock as `LOCK IN SHARE MODE`, a concurrent index as `LOCK=NONE`, and a generated column without `NULL`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`, `doNothing()` included, `Expr::excluded()` → `VALUES()` and `defaultValues()` → `() VALUES ()`; rejects a constraint as the conflict target; rewrites null-safe operators to `<=>`; writes `Expr::concat()` as `CONCAT()`, `random()` as `RAND()`, `dateAdd()` as `DATE_ADD()` and `stringAgg()` as `GROUP_CONCAT()`, names `cast()`'s types as MariaDB's `CAST` takes them, and moves an aggregate's `filter()` into its argument as a `CASE`, refusing it on a function that might not skip NULL; reads JSON with `JSON_EXTRACT()` and searches it with `JSON_CONTAINS()`; declares `Jsonb` as `JSON` and `TimestampTz` as `TIMESTAMP`; reads a set operand with a `WITH` of its own from a derived table; simulates schemas via name-prefix flattening, or writes each as a database with `SchemaNames::Database` |
 | `MariaDb105Dialect` | backticks (`` ` ``) | A preset: `MariaDbDialect` for 10.5, or for the later version it is given |
 | `SqliteDialect` | backticks (`` ` ``) | SQLite 3.39+, and 3.44+ for an ordered `Expr::stringAgg()`; doubles only the single quote and writes a boolean as `1` / `0`; writes `cast()` to a date or a time, `extract()`, `dateAdd()`, `random()` and `stringAgg()` with SQLite's own functions; reads JSON with `->` and searches it with `json_each()`, refusing a key that holds a double quote; renders set operands bare, one that is a set of its own from a derived table, null-safe operators as `IS` / `IS NOT`, and DDL in SQLite's forms: `INTEGER PRIMARY KEY AUTOINCREMENT`, `NOT NULL` on each column a `PrimaryKey` constraint names, a non-literal `DEFAULT` in parentheses, TRUNCATE as `DELETE FROM`; writes `DELETE ... USING` as `WHERE EXISTS` over its tables; rejects `ON DUPLICATE KEY UPDATE`, a constraint as the conflict target, an upsert after `DEFAULT VALUES`, `ORDER BY` / `LIMIT` on UPDATE and DELETE, `MERGE`, `LATERAL`, `ROLLUP`, `CUBE`, `GROUPING SETS`, `ANY` / `SOME` / `ALL`, `DISTINCT ON`, row locks, `EXCEPT ALL` / `INTERSECT ALL`, sequences, schema DDL, an index with `NULLS FIRST` / `NULLS LAST`, an `INCLUDE`, a method other than a B-tree or `concurrently()`, a primary key on a generated column, a comment on a table or a column, an index inside `CREATE TABLE`, and every `ALTER TABLE` but one added, dropped or renamed column or a renamed table, which `toStatements()` gives an index after its table and each operation a statement of its own |
 
@@ -258,7 +259,7 @@ since MariaDB writes them as its multi-table UPDATE and DELETE and SQLite writes
 | `NULLS [NOT] DISTINCT` on UNIQUE — `Feature::NullsDistinct` | ✅ | ✅ *(from 15)* | ❌ | ❌ |
 | `CREATE VIEW IF NOT EXISTS` — `Feature::ViewIfNotExists` | ✅ | ❌ | ✅ | ✅ |
 | `CREATE TEMPORARY VIEW` — `Feature::TemporaryView` | ✅ | ✅ | ❌ | ✅ |
-| `SCHEMA` DDL (CREATE/DROP/ALTER) — `Feature::Schemas` | ✅ | ✅ | ❌ *(table-prefix sim)* | ❌ *(an attached database)* |
+| `SCHEMA` DDL (CREATE/DROP/ALTER) — `Feature::Schemas` | ✅ | ✅ | ❌ *(a prefix, or a database)* | ❌ *(an attached database)* |
 | `Sequence::nextVal()` — `Feature::Sequences` | ✅ *(`NEXT VALUE FOR`)* | ✅ *(`nextval()`)* | ✅ *(`NEXT VALUE FOR`)* | ❌ |
 | `Sequence::noCache()` — `Feature::Sequences` | ✅ *(`NO CACHE`)* | ✅ *(`CACHE 1`)* | ✅ *(`NOCACHE`)* | ❌ |
 | `Sequence::noCycle()` — `Feature::Sequences` | ✅ *(`NO CYCLE`)* | ✅ *(`NO CYCLE`)* | ✅ *(`NOCYCLE`)* | ❌ |
@@ -433,6 +434,31 @@ new PostgresDialect()->resolveTableName('reporting.events');          // reporti
 new MariaDbDialect()->resolveColumnReference('reporting.events.id');  // reporting_events.id
 new PostgresDialect()->resolveColumnReference('reporting.events.id'); // reporting.events.id
 ```
+
+### A schema as a database
+
+**With `SchemaNames::Database` the schema is a database**, and `schema.table` is written as it is given. The default, `SchemaNames::Prefix`, is the simulation above:
+
+```php
+$insert = Insert::create()->into('app_history.migrations')->columns('version')->values('1');
+
+$insert->toSql(new MariaDbDialect('11.8'));
+// INSERT INTO `app_history_migrations` (`version`) VALUES ('1')
+
+$history = new MariaDbDialect('11.8', SchemaNames::Database);
+$insert->toSql($history);
+// INSERT INTO `app_history`.`migrations` (`version`) VALUES ('1')
+
+Table::alter('app_history.migrations')->renameTo('applied')->toSql($history);
+// ALTER TABLE `app_history`.`migrations` RENAME TO `app_history`.`applied`
+```
+
+A database of its own keeps a table from a user: rights on `app.*` reach every table of `app`, and none of `app_history`. A program can use both, as the dialect goes to each `toSql()` and `prepare()`. `Dialect::fromPdo()` gives the one with the prefix, and `new MariaDbDialect(Dialect::fromPdo($pdo)->version, SchemaNames::Database)` is the other, for the same server.
+
+- **A new name without a schema keeps the table in its database.** MariaDB alone would move it to the current one.
+- **A foreign key that names its table without a schema references one in its own table's database**, not in the current one. That is how MariaDB reads the name.
+- **The database has to exist.** `Schema` DDL is rejected here too: MariaDB's `DROP SCHEMA` drops a database with every table in it, where PostgreSQL's refuses one that is not empty.
+- **An alias on the target of a [multi-table DELETE](delete.md#multi-table-delete) needs a current database.** On a connection that has none, MariaDB rejects the alias with error 1046, and takes the target by its own name.
 
 [↑ Back to top](#)
 
