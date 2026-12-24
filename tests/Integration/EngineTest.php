@@ -1743,6 +1743,192 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * What uses a column keeps PostgreSQL from changing its type, even to the one it has: a view, a
+     * generated column, a trigger that fires on the column or reads it in its WHEN, and a row security
+     * policy (#182). A change given the definition the column had writes no type where it stays the same,
+     * so the nullability and the default change under each, and change back.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('postgres')]
+    public function testAColumnThatKeepsItsTypeChangesUnderWhatUsesIt(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $was = Column::create('email', DataType::VarChar)->length(20)->nullable(false);
+        $is = Column::create('email', DataType::VarChar)->length(20)->default('none');
+        $change = Table::alter('sqlb_t')->modifyColumn($is, from: $was);
+        $definition = fn (): array => $this->table("SELECT attnotnull, pg_get_expr(adbin, adrelid) FROM pg_attribute LEFT JOIN pg_attrdef ON adrelid = attrelid AND adnum = attnum WHERE attrelid = 'sqlb_t'::regclass AND attname = 'email'");
+        $uses = [
+            'CREATE TEMPORARY VIEW sqlb_v AS SELECT email FROM sqlb_t',
+            'ALTER TABLE sqlb_t ADD COLUMN lowered VARCHAR(20) GENERATED ALWAYS AS (LOWER(email)) STORED',
+            'CREATE TRIGGER sqlb_g BEFORE UPDATE OF email ON sqlb_t FOR EACH ROW EXECUTE FUNCTION suppress_redundant_updates_trigger()',
+            "CREATE TRIGGER sqlb_g BEFORE UPDATE ON sqlb_t FOR EACH ROW WHEN (OLD.email <> '') EXECUTE FUNCTION suppress_redundant_updates_trigger()",
+            "CREATE POLICY sqlb_p ON sqlb_t USING (email <> '')",
+        ];
+
+        foreach ($uses as $use) {
+            $this->execute('CREATE TEMPORARY TABLE sqlb_t (email VARCHAR(20) NOT NULL)');
+            $this->execute($use);
+
+            try {
+                $this->execute(Table::alter('sqlb_t')->modifyColumn($is)->toSql($this->dialect));
+                $this->fail("PostgreSQL changes the type of a column under {$use}.");
+            } catch (PDOException $rejection) {
+                $this->assertStringContainsString('cannot alter type of a column used', $rejection->getMessage(), $use);
+            }
+
+            $this->execute($change->toSql($this->dialect));
+            $this->assertSame([['0', "'none'::character varying"]], $definition());
+            $this->execute($change->reverse()->toSql($this->dialect));
+            $this->assertSame([['1', null]], $definition());
+
+            $this->execute('DROP TABLE sqlb_t CASCADE');
+        }
+    }
+
+    /**
+     * A column that keeps its type keeps what PostgreSQL takes from one whose type is written, the same
+     * one or not (#182): its collation, which goes back to the type's own, its statistics, and the file
+     * of an index over a part of the table, which is built again.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('postgres')]
+    public function testAColumnThatKeepsItsTypeKeepsWhatChangingItTakes(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $column = static fn (): Column => Column::create('email', DataType::VarChar)->length(20);
+        $this->execute('CREATE TEMPORARY TABLE sqlb_t (email VARCHAR(20) COLLATE "C")');
+        $this->execute("INSERT INTO sqlb_t VALUES ('a'), ('b')");
+        $this->execute('CREATE INDEX sqlb_i ON sqlb_t (email) WHERE email IS NOT NULL');
+        $this->execute('ANALYZE sqlb_t');
+        $has = fn (): array => $this->table("SELECT attcollation::regcollation, pg_relation_filenode('sqlb_i'), "
+            . "(SELECT count(*) FROM pg_stats WHERE schemaname = pg_my_temp_schema()::regnamespace::text AND tablename = 'sqlb_t') "
+            . "FROM pg_attribute WHERE attrelid = 'sqlb_t'::regclass AND attname = 'email'")[0];
+        $had = $has();
+        $this->assertSame(['"C"', '1'], [$had[0], $had[2]]);
+
+        $this->execute(Table::alter('sqlb_t')->modifyColumn($column()->nullable(false), from: $column())->toSql($this->dialect));
+        $this->assertSame($had, $has());
+
+        $this->execute(Table::alter('sqlb_t')->modifyColumn($column()->nullable(false))->toSql($this->dialect));
+        [$collation, $file, $statistics] = $has();
+        $this->assertSame(['"default"', '0'], [$collation, $statistics]);
+        $this->assertNotSame($had[1], $file);
+    }
+
+    /**
+     * A column made NOT NULL over a valid CHECK that says so has PostgreSQL read no row, given the
+     * definition it had (#182). PostgreSQL reads them all where the type is written beside it, and where
+     * the same ALTER TABLE drops the CHECK.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('postgres')]
+    public function testAColumnMadeNotNullOverAValidCheckHasNoRowRead(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $column = static fn (): Column => Column::create('email', DataType::VarChar)->length(20);
+        $check = Check::create('sqlb_ck')->condition(Expr::isNotNull('email'))->notValid();
+        $change = static fn (?Column $from): Table => Table::alter('sqlb_t')->modifyColumn($column()->nullable(false), $from);
+        // How often an ALTER TABLE reads the table whole, in a transaction of its own, which is undone.
+        $reads = function (Table $alter): int {
+            $scans = fn (): int => (int) $this->table("SELECT pg_stat_get_xact_numscans('sqlb_t'::regclass)")[0][0];
+            $this->pdo->beginTransaction();
+
+            try {
+                $before = $scans();
+                $this->execute($alter->toSql($this->dialect));
+
+                return $scans() - $before;
+            } finally {
+                $this->pdo->rollBack();
+            }
+        };
+        $this->execute('CREATE TEMPORARY TABLE sqlb_t (email VARCHAR(20))');
+        $this->execute("INSERT INTO sqlb_t VALUES ('a'), ('b')");
+        $this->execute(Table::alter('sqlb_t')->constraint($check)->toSql($this->dialect));
+
+        $this->assertSame(1, $reads($change($column())), 'The CHECK is not valid yet.');
+        $this->execute(Table::alter('sqlb_t')->validateConstraint('sqlb_ck')->toSql($this->dialect));
+        $this->assertSame(0, $reads($change($column())));
+        $this->assertSame(1, $reads($change(null)));
+        $this->assertSame(1, $reads($change($column())->dropConstraint($check)));
+    }
+
+    /**
+     * A column that changes in its comment alone is changed under a lock that lets the table be read and
+     * written, where its ALTER TABLE takes the one that lets nothing in (#182).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('postgres')]
+    public function testACommentChangedAloneLeavesTheTableOpen(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $column = static fn (string $comment): Column => Column::create('email', DataType::VarChar)->length(20)->comment($comment);
+        $alone = Table::alter('sqlb_t')->modifyColumn($column('new'), from: $column('old'));
+        $run = function (Table $alter): void {
+            foreach ($alter->toStatements($this->dialect) as $sql) {
+                $this->execute($sql);
+            }
+        };
+        // The locks an ALTER TABLE's statements hold on the table, in a transaction of its own, which is undone.
+        $locks = function (Table $alter) use ($run): array {
+            $this->pdo->beginTransaction();
+
+            try {
+                $run($alter);
+
+                return array_column($this->table("SELECT mode FROM pg_locks WHERE pid = pg_backend_pid() AND relation = 'sqlb_t'::regclass"), 0);
+            } finally {
+                $this->pdo->rollBack();
+            }
+        };
+        $this->execute('CREATE TEMPORARY TABLE sqlb_t (email VARCHAR(20))');
+
+        $this->assertSame(['ShareUpdateExclusiveLock'], $locks($alone));
+        $this->assertContains('AccessExclusiveLock', $locks(Table::alter('sqlb_t')->modifyColumn($column('new'))));
+
+        foreach (['new' => $alone, 'old' => $alone->reverse()] as $comment => $alter) {
+            $run($alter);
+            $this->assertSame([[$comment]], $this->table("SELECT col_description('sqlb_t'::regclass, 1)"));
+        }
+    }
+
+    /**
+     * A stored generated column that keeps its expression is made NOT NULL without its table being
+     * written again, as PostgreSQL writes it for the same expression, and changes its type on every
+     * version, before 17 too, which has no SET EXPRESSION (#182).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('postgres')]
+    public function testAGeneratedColumnThatKeepsItsExpressionChangesWithoutIt(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $doubled = static fn (DataType $type, bool $nullable): Column => Column::create('b', $type)->nullable($nullable)->generatedAs(Expr::mul('a', 2), stored: true);
+        $file = fn (): array => $this->table("SELECT pg_relation_filenode('sqlb_t')");
+        $this->execute('CREATE TEMPORARY TABLE sqlb_t (a INT, b INT GENERATED ALWAYS AS (a * 2) STORED)');
+        $this->execute('INSERT INTO sqlb_t (a) VALUES (1), (2)');
+        $written = $file();
+
+        $this->execute(Table::alter('sqlb_t')->modifyColumn($doubled(DataType::Int, false), from: $doubled(DataType::Int, true))->toSql($this->dialect));
+        $this->assertSame($written, $file());
+        $this->assertFalse($this->writes('INSERT INTO sqlb_t (a) VALUES (NULL)'));
+
+        if ($this->dialect->supports(Feature::ModifyGeneratedColumn)) {
+            $this->execute('ALTER TABLE sqlb_t ALTER COLUMN b SET EXPRESSION AS (a * 2)');
+            $this->assertNotSame($written, $file());
+        }
+
+        $this->execute(Table::alter('sqlb_t')->modifyColumn($doubled(DataType::BigInt, false), from: $doubled(DataType::Int, false))->toSql($this->dialect));
+        $this->assertSame(['a integer', 'b bigint'], $this->temporaryColumns($engine, 'sqlb_t'));
+        $this->execute('INSERT INTO sqlb_t (a) VALUES (3)');
+        $this->assertSame([['1', '2'], ['2', '4'], ['3', '6']], $this->table('SELECT a, b FROM sqlb_t ORDER BY a'));
+    }
+
+    /**
      * PostgreSQL alone, for a case only its dialect renders. DDL binds nothing, so one prepare mode is
      * enough.
      *

@@ -134,11 +134,21 @@ refuses `CONCURRENTLY` inside a transaction, and a table and its indexes are oft
 `ALTER TABLE`, and PostgreSQL only in a `COMMENT ON` of its own, so its dialect refuses one there and
 `Table::toStatements()` gives it that statement, after the one that defines what it describes. A
 comment never splits an `ALTER TABLE`: its statement follows the one that holds its operation, which
-goes on taking the operations after it, as each `ALTER COLUMN ... TYPE` statement rewrites the table
-on PostgreSQL. `modifyColumn()` leaves a comment it does not restate to each engine: MariaDB's
+goes on taking the operations after it, as PostgreSQL can write the table again for each `ALTER TABLE`
+that changes a type. `modifyColumn()` leaves a comment it does not restate to each engine: MariaDB's
 `MODIFY COLUMN` drops it, and PostgreSQL keeps it, as no statement names it. Dropping it there would
 take a `COMMENT ON` that `toSql()` has no room for, so the two renderings of one ALTER TABLE would
 do different things.
+
+**On PostgreSQL a changed column leaves out what stays the same only where writing it costs
+something.** `modifyColumn()` redefines a column whole, so that it ends as its new definition says
+whatever it was, and `from`, which the caller gives, can be out of date. So the nullability and the
+default are always written, as PostgreSQL reads no row for one that stays the same. For the same type
+it does the work of a change, which it refuses under a view, and for the same expression of a stored
+column it writes the table again. Those two, and the `ALTER TABLE` of a column whose comment alone
+changes, are left out on the word of `from`, as `reverse()` takes it. Each compares as the dialect
+writes it, so two types PostgreSQL gives one name are one. A `from` the dialect refuses to write, such
+as an `INT(11)`, says nothing and refuses nothing: the change is written whole.
 
 **A constraint is added `NOT VALID` by the statement, and not by the constraint.** The words say how
 `ALTER TABLE` adds a constraint, which is the same one with them and without. So the table's renderer

@@ -230,6 +230,60 @@ final class PostgresDdlTest extends TestCase
     }
 
     /**
+     * Given the definition the column had, the change leaves out a type that PostgreSQL writes the same
+     * for both: PostgreSQL 14 to 18 take it for a change, and refuse it where a view uses the column
+     * (#182). The nullability and the default stay, so the column is what its definition says whatever it
+     * was. A definition PostgreSQL has no form of tells nothing, and refuses nothing.
+     *
+     * @param Closure(): Column $column
+     * @param Closure(): Column $from
+     */
+    #[DataProvider('modifyFromProvider')]
+    public function testModifyColumnLeavesOutATypeThatStaysTheSame(Closure $column, Closure $from, string $expected): void
+    {
+        $this->assertSame('ALTER TABLE "t" ' . $expected, Table::alter('t')->modifyColumn($column(), from: $from())->toSql(new PostgresDialect()));
+    }
+
+    /** @return array<string, array{Closure(): Column, Closure(): Column, string}> */
+    public static function modifyFromProvider(): array
+    {
+        $name = static fn (int $length = 20): Column => Column::create('c', DataType::VarChar)->length($length);
+        $of = static fn (DataType $type): Column => Column::create('c', $type);
+        $rest = 'ALTER COLUMN "c" DROP NOT NULL, ALTER COLUMN "c" DROP DEFAULT';
+
+        return [
+            'a default given and NOT NULL dropped' => [
+                static fn (): Column => $name()->default('none'),
+                static fn (): Column => $name()->nullable(false),
+                'ALTER COLUMN "c" DROP NOT NULL, ALTER COLUMN "c" SET DEFAULT \'none\'',
+            ],
+            'NOT NULL set and a default dropped' => [
+                static fn (): Column => $name()->nullable(false),
+                static fn (): Column => $name()->default('none'),
+                'ALTER COLUMN "c" SET NOT NULL, ALTER COLUMN "c" DROP DEFAULT',
+            ],
+            'the definition it had' => [static fn (): Column => $name(), static fn (): Column => $name(), $rest],
+            'another length' => [static fn (): Column => $name(40), static fn (): Column => $name(), 'ALTER COLUMN "c" TYPE VARCHAR(40), ' . $rest],
+            'another type PostgreSQL gives the same name' => [static fn (): Column => $of(DataType::SmallInt), static fn (): Column => $of(DataType::TinyInt), $rest],
+            'an identity' => [
+                static fn (): Column => $of(DataType::Int)->autoIncrement(),
+                static fn (): Column => $of(DataType::Int)->autoIncrement(),
+                'ALTER COLUMN "c" SET NOT NULL',
+            ],
+            'a length PostgreSQL has none of, dropped' => [
+                static fn (): Column => $of(DataType::Int),
+                static fn (): Column => $of(DataType::Int)->length(11),
+                'ALTER COLUMN "c" TYPE INT, ' . $rest,
+            ],
+            'a scale no engine has on the type, dropped' => [
+                static fn (): Column => $of(DataType::Int),
+                static fn (): Column => $of(DataType::Int)->precision(5, 2),
+                'ALTER COLUMN "c" TYPE INT, ' . $rest,
+            ],
+        ];
+    }
+
+    /**
      * @param Closure(): Column  $column
      * @param Closure(): ?Column $from
      */
@@ -332,9 +386,44 @@ final class PostgresDdlTest extends TestCase
     }
 
     /**
+     * A generated column leaves out an expression that stays the same as it does a type: for the same one
+     * of a stored column, PostgreSQL 17 and 18 write the whole table again. What is left runs from 14,
+     * where PostgreSQL has no `SET EXPRESSION`.
+     *
+     * @param Closure(): Column $column
+     * @param Closure(): Column $from
+     */
+    #[DataProvider('generatedFromProvider')]
+    public function testAGeneratedColumnLeavesOutAnExpressionThatStaysTheSame(string $version, Closure $column, Closure $from, string $expected): void
+    {
+        $this->assertSame('ALTER TABLE "t" ' . $expected, Table::alter('t')->modifyColumn($column(), from: $from())->toSql(new PostgresDialect($version)));
+    }
+
+    /** @return array<string, array{string, Closure(): Column, Closure(): Column, string}> */
+    public static function generatedFromProvider(): array
+    {
+        $plus = static fn (int $n, bool $stored = true, DataType $type = DataType::Int): Column => Column::create('b', $type)->generatedAs(Expression::add('a', $n), stored: $stored);
+        $expression = 'ALTER COLUMN "b" DROP NOT NULL, ALTER COLUMN "b" SET EXPRESSION AS (("a" + 1))';
+
+        return [
+            'another type' => [
+                '14',
+                static fn (): Column => $plus(1, type: DataType::BigInt),
+                static fn (): Column => $plus(1),
+                'ALTER COLUMN "b" TYPE BIGINT, ALTER COLUMN "b" DROP NOT NULL',
+            ],
+            'NOT NULL' => ['16', static fn (): Column => $plus(1)->nullable(false), static fn (): Column => $plus(1), 'ALTER COLUMN "b" SET NOT NULL'],
+            'NOT NULL on a virtual one' => ['18', static fn (): Column => $plus(1, stored: false)->nullable(false), static fn (): Column => $plus(1, stored: false), 'ALTER COLUMN "b" SET NOT NULL'],
+            'another expression' => ['17', static fn (): Column => $plus(1), static fn (): Column => $plus(2), $expression],
+            'the expression of one that was virtual' => ['18', static fn (): Column => $plus(1), static fn (): Column => $plus(1, stored: false), $expression],
+            'the expression of one that was written' => ['17', static fn (): Column => $plus(1), static fn (): Column => Column::create('b', DataType::Int), $expression],
+        ];
+    }
+
+    /**
      * PostgreSQL 17 rejects `VIRTUAL` as a syntax error, as 14 and 16 reject `SET EXPRESSION`, and 18
      * rejects a primary key on a virtual column: "primary keys on virtual generated columns are not
-     * supported".
+     * supported". A virtual column is refused before 18 whatever changes of it.
      *
      * @param Closure(): string $render
      */
@@ -366,15 +455,34 @@ final class PostgresDdlTest extends TestCase
             'changed, before 17' => [static fn (): string => Table::alter('t')->modifyColumn($stored())->toSql(new PostgresDialect('16')), $since17 . 'renders for 16.'],
             'changed, without a version' => [static fn (): string => Table::alter('t')->modifyColumn($stored())->toSql(new PostgresDialect()), $since17 . 'has no version'],
             'a virtual one changed, before 18' => [static fn (): string => Table::alter('t')->modifyColumn($virtual())->toSql(new PostgresDialect('17')), $since18 . 'renders for 17.'],
+            'given another expression, before 17' => [
+                static fn (): string => Table::alter('t')->modifyColumn($stored(), from: Column::create('b', DataType::Int)->generatedAs(Expression::add('a', 2), stored: true))->toSql(new PostgresDialect('16')),
+                $since17 . 'renders for 16.',
+            ],
+            'a virtual one given the same expression, before 18' => [
+                static fn (): string => Table::alter('t')->modifyColumn($virtual()->nullable(false), from: $virtual())->toSql(new PostgresDialect('17')),
+                $since18 . 'renders for 17.',
+            ],
         ];
     }
 
-    public function testAGeneratedColumnChangedTakesNoDefault(): void
+    /** @param Closure(): ?Column $from */
+    #[DataProvider('generatedDefaultProvider')]
+    public function testAGeneratedColumnChangedTakesNoDefault(Closure $from): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('A generated column takes no default; drop the default of b or its generatedAs().');
 
-        Table::alter('t')->modifyColumn(Column::create('b', DataType::Int)->generatedAs(Expression::ref('a'), stored: true)->default(0))->toSql(new PostgresDialect('18'));
+        Table::alter('t')->modifyColumn(Column::create('b', DataType::Int)->generatedAs(Expression::ref('a'), stored: true)->default(0), $from())->toSql(new PostgresDialect('18'));
+    }
+
+    /** @return array<string, array{Closure(): ?Column}> */
+    public static function generatedDefaultProvider(): array
+    {
+        return [
+            'of a column not given' => [static fn (): ?Column => null],
+            'of the same expression' => [static fn (): Column => Column::create('b', DataType::Int)->generatedAs(Expression::ref('a'), stored: true)],
+        ];
     }
 
     public function testTheOtherAlterOperationsRenderAsBefore(): void
@@ -778,6 +886,118 @@ final class PostgresDdlTest extends TestCase
             ['ALTER TABLE "rep"."t" RENAME TO "u"', 'COMMENT ON TABLE "rep"."u" IS \'x\''],
             Table::alter('rep.t')->renameTo('u')->comment('x')->toStatements(new PostgresDialect())
         );
+    }
+
+    /**
+     * A column that changes, by the definition it had, in its comment alone gets the comment's statement
+     * and no ALTER TABLE: PostgreSQL lets the table be read and written under the first, and neither under
+     * the second (#182). So does one ALTER COLUMN has no form for, as nothing asks for one.
+     *
+     * @param Closure(): Column $column
+     */
+    #[DataProvider('commentAloneProvider')]
+    public function testAColumnThatChangesInItsCommentAloneGetsNoAlterTable(Closure $column, ?string $was, string $is): void
+    {
+        $this->assertSame(
+            ["COMMENT ON COLUMN \"rep\".\"t\".\"c\" IS '{$is}'"],
+            Table::alter('rep.t')->modifyColumn($column()->comment($is), from: $column()->comment($was))->toStatements(new PostgresDialect('16'))
+        );
+    }
+
+    /** @return array<string, array{Closure(): Column, ?string, string}> */
+    public static function commentAloneProvider(): array
+    {
+        $int = static fn (): Column => Column::create('c', DataType::Int);
+
+        return [
+            'another comment' => [static fn (): Column => $int()->nullable(false)->default(1), 'old', 'new'],
+            'a first comment' => [$int, null, 'new'],
+            'a comment taken' => [$int, 'old', ''],
+            'the same comment' => [$int, 'same', 'same'],
+            'on an identity' => [static fn (): Column => $int()->autoIncrement(), 'old', 'new'],
+            'on a primary key' => [static fn (): Column => $int()->primaryKey(), 'old', 'new'],
+            'on a generated column, before 17' => [static fn (): Column => $int()->generatedAs(Expression::ref('a'), stored: true), 'old', 'new'],
+        ];
+    }
+
+    /**
+     * The operations around a comment alone share one ALTER TABLE, and it names the table as renamed
+     * after a rename, as any other comment does.
+     */
+    public function testACommentAloneSplitsNoAlterTable(): void
+    {
+        $commented = static fn (string $name): Column => Column::create($name, DataType::Int)->comment($name);
+
+        $this->assertSame([
+            'ALTER TABLE "t" DROP COLUMN "x", DROP COLUMN "y"',
+            'COMMENT ON COLUMN "t"."a" IS \'a\'',
+            'ALTER TABLE "t" RENAME TO "u"',
+            'COMMENT ON COLUMN "u"."b" IS \'b\'',
+        ], Table::alter('t')
+            ->dropColumn('x')
+            ->modifyColumn($commented('a'), from: Column::create('a', DataType::Int))
+            ->dropColumn('y')
+            ->renameTo('u')
+            ->modifyColumn($commented('b'), from: Column::create('b', DataType::Int))
+            ->toStatements(new PostgresDialect()));
+    }
+
+    /**
+     * A comment beside another change, or one whose column is not known to stay as it was, keeps the
+     * ALTER TABLE, and a change that gives no comment is one whatever it changes.
+     *
+     * @param Closure(): Column  $column
+     * @param Closure(): ?Column $from
+     * @param list<string>       $statements
+     */
+    #[DataProvider('commentAccompaniedProvider')]
+    public function testAColumnThatChangesBeyondItsCommentKeepsItsAlterTable(Closure $column, Closure $from, array $statements): void
+    {
+        $this->assertSame($statements, Table::alter('t')->modifyColumn($column(), $from())->toStatements(new PostgresDialect()));
+    }
+
+    /** @return array<string, array{Closure(): Column, Closure(): ?Column, list<string>}> */
+    public static function commentAccompaniedProvider(): array
+    {
+        $int = static fn (): Column => Column::create('c', DataType::Int);
+        $comment = 'COMMENT ON COLUMN "t"."c" IS \'c\'';
+
+        return [
+            'a default' => [
+                static fn (): Column => $int()->default(1)->comment('c'),
+                $int,
+                ['ALTER TABLE "t" ALTER COLUMN "c" DROP NOT NULL, ALTER COLUMN "c" SET DEFAULT 1', $comment],
+            ],
+            'a type' => [
+                static fn (): Column => $int()->comment('c'),
+                static fn (): Column => Column::create('c', DataType::BigInt)->comment('c'),
+                ['ALTER TABLE "t" ALTER COLUMN "c" TYPE INT, ALTER COLUMN "c" DROP NOT NULL, ALTER COLUMN "c" DROP DEFAULT', $comment],
+            ],
+            'a column not given as it was' => [
+                static fn (): Column => $int()->comment('c'),
+                static fn (): ?Column => null,
+                ['ALTER TABLE "t" ALTER COLUMN "c" TYPE INT, ALTER COLUMN "c" DROP NOT NULL, ALTER COLUMN "c" DROP DEFAULT', $comment],
+            ],
+            'a column given as PostgreSQL has none' => [
+                static fn (): Column => $int()->comment('c'),
+                static fn (): Column => $int()->length(11)->comment('c'),
+                ['ALTER TABLE "t" ALTER COLUMN "c" TYPE INT, ALTER COLUMN "c" DROP NOT NULL, ALTER COLUMN "c" DROP DEFAULT', $comment],
+            ],
+            'no comment, and nothing else' => [
+                $int,
+                static fn (): Column => $int()->comment('c'),
+                ['ALTER TABLE "t" ALTER COLUMN "c" DROP NOT NULL, ALTER COLUMN "c" DROP DEFAULT'],
+            ],
+        ];
+    }
+
+    /** What ALTER COLUMN cannot do of a column stays refused beside its comment. */
+    public function testAnIdentityMadeBesideACommentIsRefused(): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('PostgreSQL cannot make id an identity or a primary key through ALTER COLUMN.');
+
+        Table::alter('t')->modifyColumn(Column::create('id', DataType::Int)->autoIncrement()->comment('new'), from: Column::create('id', DataType::Int)->nullable(false))->toStatements(new PostgresDialect());
     }
 
     /**
