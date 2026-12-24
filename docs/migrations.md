@@ -12,6 +12,7 @@ it with an `IrreversibleException`. So a migration written once, as a list of st
 ```php
 use Rak200\SqlBuilder\Common\Statement;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
@@ -101,6 +102,24 @@ $alter->reverse();
 $alter->reverse()->toStatements(new PostgresDialect());
 // ['ALTER TABLE "accounts" RENAME TO "users"', 'ALTER TABLE "users" ADD COLUMN "legacy" INT NULL', 'DROP INDEX "ix_plan"',
 //   'ALTER TABLE "users" DROP COLUMN "plan"']
+```
+
+**The reverse keeps the statement's
+[`lock()` and `algorithm()`](ddl.md#changing-a-table-in-use--lock-and-algorithm)**, so undoing a change
+is held to the limits that making it was. It can take more work: MariaDB widens a `VARCHAR(50)` to 60
+characters in place, and copies the table to narrow it back. MariaDB then refuses the reverse, before it
+changes anything, until it is given a clause of its own:
+
+```php
+$widen = Table::alter('posts')
+    ->modifyColumn(Column::create('title', DataType::VarChar)->length(60), from: Column::create('title', DataType::VarChar)->length(50))
+    ->algorithm(AlterAlgorithm::Inplace);
+
+$widen->reverse();
+// ALTER TABLE `posts` MODIFY COLUMN `title` VARCHAR(50) NULL, ALGORITHM=INPLACE
+
+$widen->reverse()->algorithm(AlterAlgorithm::Copy);
+// ALTER TABLE `posts` MODIFY COLUMN `title` VARCHAR(50) NULL, ALGORITHM=COPY
 ```
 
 **A change is undone only where it holds what it changes.** `modifyColumn()` and `comment()`

@@ -86,7 +86,8 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ViewRenderer;
  * - **What SQLite has no form of** is refused: MERGE, sequences, schemas, `LATERAL`, `ROLLUP` and
  *   its kin, `ANY` and `ALL`, `ON DUPLICATE KEY UPDATE`, row locks (see {@see SelectRenderer}),
  *   `EXCEPT ALL` and `INTERSECT ALL` (see {@see SetRenderer}), a primary key on a generated column
- *   (see {@see ColumnRenderer}), a comment on a table or a column, and most of ALTER TABLE.
+ *   (see {@see ColumnRenderer}), a comment on a table or a column, and most of ALTER TABLE, its
+ *   `LOCK` and `ALGORITHM` included (see {@see TableRenderer}).
  * - **`DELETE … USING`** becomes `WHERE EXISTS`, a subquery over the other tables that holds the
  *   statement's WHERE (see {@see DeleteRenderer}).
  * - **Functions** take SQLite's forms: `DATE()`, `DATETIME()` and `TIME()` for a cast to a date or a
@@ -128,7 +129,8 @@ class SqliteDialect extends DefaultDialect
             Feature::Sequences, Feature::DropSequenceCascade, Feature::RowLocking, Feature::LockSkipLocked, Feature::LockOf,
             Feature::LockWithGrouping, Feature::LockInSetOperation, Feature::ExceptAll, Feature::IntersectAll,
             Feature::DistinctOn, Feature::IndexNullsPlacement, Feature::IndexInclude, Feature::NonBTreeIndex,
-            Feature::ConcurrentIndex, Feature::ModifyGeneratedColumn, Feature::Comments, Feature::CommentInTable, Feature::NotValidConstraint => false,
+            Feature::ConcurrentIndex, Feature::ModifyGeneratedColumn, Feature::Comments, Feature::CommentInTable, Feature::NotValidConstraint,
+            Feature::AlterLockAlgorithm => false,
             default => parent::supportedSince($feature),
         };
     }

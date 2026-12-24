@@ -14,6 +14,8 @@ use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
+use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
@@ -346,6 +348,31 @@ final class MariaDbDdlTest extends TestCase
                 new MariaDb105Dialect('13.1'),
                 ['ALTER TABLE `t` MODIFY COLUMN `b` BIGINT NULL, ADD INDEX `ix` (`b`), LOCK=NONE', 'ALTER TABLE `t` RENAME TO `u`'],
             ],
+            'a lock and an algorithm, which each statement carries' => [
+                static fn (): Table => Table::alter('t')->renameTo('u')->renameColumn('a', 'b')->modifyColumn($big('b'))->lock(AlterLock::Exclusive)->algorithm(AlterAlgorithm::Inplace),
+                new MariaDbDialect('11.8'),
+                [
+                    'ALTER TABLE `t` RENAME COLUMN `a` TO `b`, ALGORITHM=INPLACE, LOCK=EXCLUSIVE',
+                    'ALTER TABLE `t` MODIFY COLUMN `b` BIGINT NULL, ALGORITHM=INPLACE, LOCK=EXCLUSIVE',
+                    'ALTER TABLE `t` RENAME TO `u`, ALGORITHM=INPLACE, LOCK=EXCLUSIVE',
+                ],
+            ],
+            'a rename of the table under the lock MariaDB chooses' => [
+                static fn (): Table => Table::alter('t')->renameTo('u')->lock(AlterLock::Default),
+                new MariaDb105Dialect(),
+                ['ALTER TABLE `t` RENAME TO `u`, LOCK=DEFAULT'],
+            ],
+            'constraints dropped by their definitions as the table is copied' => [
+                static fn (): Table => Table::alter('t')->dropConstraint($key())->dropConstraint(Check::create('ck')->condition('a > 0'))
+                    ->dropConstraint(PrimaryKey::create('pk')->columns(['id']))->algorithm(AlterAlgorithm::Copy),
+                new MariaDbDialect(),
+                ['ALTER TABLE `t` DROP FOREIGN KEY `fk`, DROP CONSTRAINT `ck`, DROP PRIMARY KEY, ALGORITHM=COPY'],
+            ],
+            'a constraint dropped by its name where nothing says to copy the table' => [
+                static fn (): Table => Table::alter('t')->dropConstraint('fk')->algorithm(AlterAlgorithm::Inplace),
+                new MariaDbDialect(),
+                ['ALTER TABLE `t` DROP CONSTRAINT `fk`, ALGORITHM=INPLACE'],
+            ],
             'a rename of the table between two drops and what replaces them, which stay in one statement' => [
                 static fn (): Table => Table::alter('t')->dropIndex('ix')->dropConstraint(PrimaryKey::create('pk')->columns(['id']))
                     ->renameTo('u')
@@ -502,6 +529,26 @@ final class MariaDbDdlTest extends TestCase
             'a constraint validated' => [
                 static fn (): string => Table::alter('t')->validateConstraint('fk')->toSql(new MariaDbDialect('13.1')),
                 'MariaDB has no VALIDATE CONSTRAINT: it checks every row of t as it adds a constraint, such as fk.',
+            ],
+            'a rename of the table under LOCK=NONE' => [
+                static fn (): string => Table::alter('t')->renameTo('u')->lock(AlterLock::None)->algorithm(AlterAlgorithm::Copy)->toSql(new MariaDbDialect('13.1')),
+                'MariaDB renames a table only under LOCK=EXCLUSIVE, not LOCK=NONE; rename t in a Table::alter() of its own, without lock().',
+            ],
+            'a rename of the table after another operation under LOCK=SHARED, in statements of their own' => [
+                static fn (): string => implode('; ', Table::alter('t')->dropColumn('a')->renameTo('u')->lock(AlterLock::Shared)->toStatements(new MariaDb105Dialect())),
+                'MariaDB renames a table only under LOCK=EXCLUSIVE, not LOCK=SHARED; rename t in a Table::alter() of its own, without lock().',
+            ],
+            'a rename of the table under ALGORITHM=COPY' => [
+                static fn (): string => Table::alter('t')->renameTo('u')->algorithm(AlterAlgorithm::Copy)->toSql(new MariaDbDialect('13.1')),
+                "MariaDB loses a table's foreign keys to a rename under ALGORITHM=COPY; rename t in a Table::alter() of its own, without algorithm().",
+            ],
+            'a rename of the table before another operation under ALGORITHM=COPY, in statements of their own' => [
+                static fn (): string => implode('; ', Table::alter('t')->renameTo('u')->dropColumn('a')->lock(AlterLock::Exclusive)->algorithm(AlterAlgorithm::Copy)->toStatements(new MariaDbDialect())),
+                "MariaDB loses a table's foreign keys to a rename under ALGORITHM=COPY; rename t in a Table::alter() of its own, without algorithm().",
+            ],
+            'a constraint dropped by its name under ALGORITHM=COPY' => [
+                static fn (): string => Table::alter('t')->dropConstraint('fk')->algorithm(AlterAlgorithm::Copy)->toSql(new MariaDbDialect('13.1')),
+                'MariaDB keeps a foreign key that DROP CONSTRAINT names under ALGORITHM=COPY; give dropConstraint() the constraint fk itself, not its name.',
             ],
             'an expression as a key' => [static fn (): string => $index()->columns([Expr::func('LOWER', 'a')])->toSql(new MariaDbDialect()), $expression],
             'an expression in an order' => [

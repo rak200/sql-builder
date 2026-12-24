@@ -22,7 +22,7 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   statement of its own.
  * - **ALTER TABLE** takes one operation in SQLite, out of four: add, rename or drop a column, and
  *   rename the table. Any other is refused: SQLite's way there is to build a new table and copy the
- *   rows.
+ *   rows. So are a lock and an algorithm, as SQLite has no clause for either.
  * - **{@see Table::toStatements()}** gives an index a `CREATE INDEX` of its own, its drop a
  *   `DROP INDEX` of its own, and each operation an ALTER TABLE of its own. A drop of an index inside
  *   ALTER TABLE is refused.
@@ -58,6 +58,18 @@ class TableRenderer extends BaseTableRenderer
     protected function standsAlone(array $operation): bool
     {
         return true;
+    }
+
+    /**
+     * Refuses a lock and an algorithm, as SQLite has no clause for either.
+     *
+     * @throws UnsupportedFeatureException for an ALTER TABLE that names one
+     */
+    protected function checkClauses(Table $table): void
+    {
+        if ($table->lock !== null || $table->algorithm !== null) {
+            throw new UnsupportedFeatureException("SQLite has neither LOCK nor ALGORITHM on ALTER TABLE; drop lock() and algorithm() from the one of {$table->name}.");
+        }
     }
 
     /**

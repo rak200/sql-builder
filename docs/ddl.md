@@ -11,6 +11,8 @@ use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
+use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
@@ -339,7 +341,7 @@ Table::alter('users')
 
 **`modifyColumn()` redefines a column by its name**, whole, as MariaDB's `MODIFY COLUMN` does. Given `from`, the definition the column had under the same name, the change holds what changing it back takes, so that [`reverse()`](migrations.md#undoing-an-alter-table) can undo it, as it does in a [`Schema::diff()`](schema-diff.md). A `from` under another name is refused.
 
-In ALTER mode, `column()` adds a column as `addColumn()` does, `constraint()` adds a constraint, `index()` adds `ADD INDEX name (columns)`, which PostgreSQL and SQLite refuse for the same reason as in CREATE, and `comment()` changes the table's [comment](#comments--comment). An index's `ifNotExists()` writes `ADD INDEX IF NOT EXISTS`, which MariaDB takes. Calling ALTER-only methods (`addColumn`, `dropColumn`, `dropIndex`, `renameColumn`, `renameTo`, `modifyColumn`, `dropConstraint`, `validateConstraint`) on a `Table::create()` builder throws.
+In ALTER mode, `column()` adds a column as `addColumn()` does, `constraint()` adds a constraint, `index()` adds `ADD INDEX name (columns)`, which PostgreSQL and SQLite refuse for the same reason as in CREATE, and `comment()` changes the table's [comment](#comments--comment). An index's `ifNotExists()` writes `ADD INDEX IF NOT EXISTS`, which MariaDB takes. Calling ALTER-only methods (`addColumn`, `dropColumn`, `dropIndex`, `renameColumn`, `renameTo`, `modifyColumn`, `dropConstraint`, `validateConstraint`, `lock`, `algorithm`) on a `Table::create()` builder throws.
 
 **`dropIndex()` drops an index among the operations**, by its name or given the `Index`, whose `ifExists()` writes `DROP INDEX IF EXISTS` and whose `concurrently()` ends the statement with `, LOCK=NONE` on MariaDB, as `index()`'s does. PostgreSQL and SQLite drop an index only in a `DROP INDEX` of its own, so their dialects refuse it in `toSql()`, and `toStatements()` gives it one. `dropColumn()` and `dropConstraint()` take the definition too, the `Column` or the constraint, and drop it by its name, so that [`reverse()`](migrations.md#undoing-an-alter-table) can add it back. On MariaDB's dialects a `PrimaryKey` given to `dropConstraint()` drops as `DROP PRIMARY KEY`, as MariaDB names every primary key `PRIMARY`, and a `ForeignKey` as `DROP FOREIGN KEY`, as its `DROP CONSTRAINT` keeps a foreign key in an `ALTER TABLE` that copies the table ([On each engine](migrations.md#on-each-engine)).
 
@@ -406,9 +408,58 @@ $orders->toSql(new MariaDbDialect());
 //   Table::toStatements() gives it an ALTER TABLE of its own.
 ```
 
-The operations after `renameTo()` therefore run on the table by its old name, as they do in one `ALTER TABLE` on MariaDB. A foreign key on the table itself may reference it by either name: the statement writes the old one, and the key follows the rename. A `CHECK` that qualifies a column with the new name fails, as it does in one `ALTER TABLE`. In a session with `alter_algorithm=COPY`, which is not the default, MariaDB up to 11.4 loses the foreign keys even to a rename alone.
+The operations after `renameTo()` therefore run on the table by its old name, as they do in one `ALTER TABLE` on MariaDB. A foreign key on the table itself may reference it by either name: the statement writes the old one, and the key follows the rename. A `CHECK` that qualifies a column with the new name fails, as it does in one `ALTER TABLE`. In a session with `alter_algorithm=COPY`, which is not the default, MariaDB up to 11.4 loses the foreign keys even to a rename alone, unless the rename is given [an algorithm](#changing-a-table-in-use--lock-and-algorithm) of its own, such as `AlterAlgorithm::Inplace`. To one given `Copy`, every version loses them, so its dialects refuse it.
 
 **One `ALTER TABLE` reads the table as it was before it**, on MariaDB as on PostgreSQL, but for MariaDB's indexes, which see the columns the statement adds and renames. The statements that PostgreSQL and SQLite run in turn each read the table as the one before left it. So an operation that names a column another one adds or renames, such as `addColumn()` of `b` followed by `renameColumn('b', 'c')`, fails on MariaDB, which reports *Unknown column 'b'*, and runs on the other two. MariaDB 10.4 has no `RENAME COLUMN` at all, and 10.5 is the first release that runs one.
+
+### Changing a table in use — `lock()` and `algorithm()`
+
+**On MariaDB, an `ALTER TABLE` can hold back every write to its table until it ends, and nothing in its SQL says so.** Whether it does depends on the change, on the table and on the server's version. Before 11.2, for one, MariaDB holds the writes back while it copies the table, which a change of a column's type makes it do. Under `lock(AlterLock::None)`, MariaDB refuses a change that it cannot make while the table is written, before it changes anything:
+
+```php
+Table::alter('posts')
+    ->modifyColumn(Column::create('title', DataType::VarChar)->length(100))
+    ->lock(AlterLock::None);
+// ALTER TABLE `posts` MODIFY COLUMN `title` VARCHAR(100) NULL, LOCK=NONE
+```
+
+Where `title` is a `VARCHAR(50)` in `utf8mb4`, MariaDB 10.11 answers `1846 LOCK=NONE is not supported. Reason: Cannot change column type. Try LOCK=SHARED`. MariaDB 11.2 copies the table while it is written, and makes the change. Where `title` is in `latin1`, every version makes it without a copy.
+
+**`algorithm()` limits the work a change takes**, which a large table pays for even where its writes go on. MariaDB makes each change with the least work it can, and refuses the `ALTER TABLE` where one takes more than the limit:
+
+| `AlterAlgorithm` | The most it allows | A change that takes it |
+|------------------|--------------------|------------------------|
+| `Instant` | a change to the table's definition alone | `addColumn()` |
+| `NoCopy` | work inside the table that does not build it again | `index()` |
+| `Inplace` | building the table again, inside the storage engine | `modifyColumn()` that makes a column `NOT NULL` |
+| `Copy` | copying the table, which it makes MariaDB do for any change | `modifyColumn()` that changes a column's type |
+
+```php
+Table::alter('posts')
+    ->addColumn(Column::create('views', DataType::Int))
+    ->algorithm(AlterAlgorithm::Instant)
+    ->lock(AlterLock::None);
+// ALTER TABLE `posts` ADD COLUMN `views` INT NULL, ALGORITHM=INSTANT, LOCK=NONE
+```
+
+- **Of the locks, `None` alone is a limit.** Under `Shared` MariaDB holds the writes back, and under `Exclusive` the reads too, even for a change that needs neither. `Default`, on either method, is what MariaDB does without the clause, where the session leaves `alter_algorithm` alone.
+- **No lock spares the wait for open transactions.** MariaDB waits for each one that has used the table, up to the session's `lock_wait_timeout`. Whatever comes to the table meanwhile, a read included, waits behind the `ALTER TABLE`.
+- **Every statement carries both clauses, and MariaDB answers each statement by itself.** Where `toStatements()` splits the `ALTER TABLE`, a statement that MariaDB refuses leaves the ones before it made. Before 12.1, a foreign key [defined again](schema-diff.md#on-each-engine) is dropped by one statement and added by the next, so a limit that refuses the second leaves the table without the key.
+- **`renameTo()` needs the table to itself.** MariaDB's dialects refuse it under `None` and `Shared`, before the changes ahead of the rename run. Rename the table in another `Table::alter()`, with no lock.
+- **Under `Copy`, MariaDB gets two changes wrong without a word**, and its dialects refuse both. It loses the foreign keys of a table it renames ([MDEV-25885](https://jira.mariadb.org/browse/MDEV-25885)), and keeps one that `DROP CONSTRAINT` names ([MDEV-28904](https://jira.mariadb.org/browse/MDEV-28904)). Rename the table in another `Table::alter()`, without `Copy`, and give `dropConstraint()` the constraint itself.
+- **An index [`concurrently()`](#building-without-blocking-writes--concurrently)** is `LOCK=NONE` too, which is written once. Beside any other lock it is refused.
+- **`reverse()` keeps both clauses**, though undoing a change [can take more work](migrations.md#undoing-an-alter-table) than making it.
+- **PostgreSQL and SQLite have neither clause**, and their dialects refuse both. A migration for more than one engine [asks the dialect](dialects.md#vendor-specific-feature-gates), as null names no lock and no algorithm:
+
+```php
+$dialect = new PostgresDialect();
+
+Table::alter('posts')
+    ->addColumn(Column::create('views', DataType::Int))
+    ->lock($dialect->supports(Feature::AlterLockAlgorithm) ? AlterLock::None : null)
+    ->toSql($dialect);
+// ALTER TABLE "posts" ADD COLUMN "views" INT NULL
+```
 
 [↑ Back to top](#)
 
@@ -726,7 +777,7 @@ Index::drop('ix_orders_placed')->table('orders')->concurrently();
 ```
 
 - **PostgreSQL** builds an index concurrently only outside a transaction, and drops one that way only without `CASCADE`, which its dialects refuse.
-- **MariaDB's `LOCK=NONE`** makes the change while the table takes writes, or fails rather than lock it. `DROP INDEX` rejects `LOCK=NONE`, so a concurrent drop is an `ALTER TABLE`. An `ALTER TABLE` that adds an index concurrently ends with `, LOCK=NONE`, which holds for every change in it.
+- **MariaDB's `LOCK=NONE`** makes the change while the table takes writes, or fails rather than lock it. `DROP INDEX` rejects `LOCK=NONE`, so a concurrent drop is an `ALTER TABLE`. An `ALTER TABLE` that adds an index concurrently ends with `, LOCK=NONE`, which holds for every change in it, as [`lock()`](#changing-a-table-in-use--lock-and-algorithm) writes it for an `ALTER TABLE` with no index.
 - **SQLite** builds and drops an index while it holds the write lock of the database, and its dialect refuses `concurrently()`.
 
 **Inside `CREATE TABLE`, `concurrently()` writes nothing**, and nor does it in the `CREATE INDEX` that `toStatements()` gives an index after its new table: an index is as new as its table there, and PostgreSQL refuses `CONCURRENTLY` inside the transaction such statements often run in. After `Table::alter()`, the table is in use, and the index keeps it.

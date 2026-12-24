@@ -155,6 +155,20 @@ the same lock, and PostgreSQL reads the table once for all its `CHECK`s. A trans
 as it keeps every lock until it ends, and it belongs to what runs the statements, so
 [DDL](docs/ddl.md#adding-to-a-table-in-use--notvalid) asks for two.
 
+**`lock()` and `algorithm()` are the `ALTER TABLE`'s, so every statement it splits into carries them.**
+They say what the caller allows the change to cost, and a statement split off without them could cost
+what the caller ruled out. So a dialect whose engine has neither clause refuses them before it splits,
+where an index or a comment alone would leave no `ALTER TABLE` to refuse them.
+
+**What a change costs is MariaDB's to say, and the dialect refuses only what MariaDB says too late, or
+not at all.** The cost depends on the table, on the version and on the session, which a builder does not
+hold, and MariaDB refuses a statement before it changes anything. It says so too late for a table's
+rename under `LOCK=NONE`: the rename runs last, once the statements ahead of it have changed the table.
+And it says nothing under `ALGORITHM=COPY`, where it loses the foreign keys of a table it renames, and
+keeps one that `DROP CONSTRAINT` names. The dialect refuses these before anything runs. A foreign key
+dropped and added again in two statements stays MariaDB's to refuse, although it may refuse the second:
+whether it does depends on the session's `foreign_key_checks`.
+
 ## A whole statement has a type
 
 **`Statement` is the type of every builder of a whole statement, for code that receives one it did not
@@ -203,6 +217,12 @@ holds, and [Migrations](docs/migrations.md#on-each-engine) says what each engine
 binds the rows to come the same before it and after. Validated again, a valid constraint costs no read.
 Refusing the reverse, as a drop by its name is refused one, would refuse the whole `ALTER TABLE`, and
 the whole list it is in, for the one step that changes no definition.
+
+**A reverse keeps the lock and the algorithm of what it undoes.** Undoing a change can take work that
+making it did not, as narrowing a column back does on MariaDB. Without the clauses, the way back would
+copy or lock a table that the way forward was not allowed to, and nothing would say so. With them,
+MariaDB refuses it before it changes anything, and whoever accepts the cost gives the reverse a clause of
+its own.
 
 **A drop given the definition renders by the constraint's kind.** MariaDB names every primary key
 `PRIMARY`, and its `DROP CONSTRAINT` keeps a foreign key, still enforced and without a word, in an

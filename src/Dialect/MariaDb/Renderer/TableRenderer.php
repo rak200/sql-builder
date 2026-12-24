@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 
+use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
+use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -46,6 +48,12 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * (MDEV-25885). Whether it copies the table depends on the table too, which the builder does not hold,
  * so {@see Table::toStatements()} gives every rename an ALTER TABLE of its own, after the others.
  *
+ * `ALGORITHM=COPY` makes any ALTER TABLE copy the table, so under it a rename loses the foreign keys
+ * even by itself, and `DROP CONSTRAINT` keeps the foreign key it names: both are refused there, the
+ * second unless the constraint itself is given, which says its kind. A rename is refused under
+ * `LOCK=NONE` and `LOCK=SHARED` too, as MariaDB renames a table only under `LOCK=EXCLUSIVE`, and would
+ * say so once the statements ahead of the rename had run.
+ *
  * @author rak200 <rak.ricardo@windowslive.com>
  *
  * @phpstan-import-type AlterOperation from Table
@@ -78,13 +86,19 @@ class TableRenderer extends BaseTableRenderer
      *
      * @param AlterOperation $operation
      *
-     * @throws UnsupportedFeatureException for a constraint added `NOT VALID`, or validated
+     * @throws UnsupportedFeatureException for a constraint added `NOT VALID`, or validated, for a rename under a lock
+     *                                     that is not exclusive or an algorithm that copies the table, and for a
+     *                                     constraint dropped by its name alone under that algorithm
      */
     protected function renderAlterOperation(Table $table, array $operation): string
     {
         $constraint = $operation['type'] === 'DROP CONSTRAINT' ? $operation['constraint'] ?? null : null;
+        $copies = $table->algorithm === AlterAlgorithm::Copy;
 
         return match (true) {
+            $operation['type'] === 'RENAME TO' && ($table->lock === AlterLock::None || $table->lock === AlterLock::Shared) => throw new UnsupportedFeatureException("MariaDB renames a table only under LOCK=EXCLUSIVE, not LOCK={$table->lock->value}; rename {$table->name} in a Table::alter() of its own, without lock()."),
+            $operation['type'] === 'RENAME TO' && $copies => throw new UnsupportedFeatureException("MariaDB loses a table's foreign keys to a rename under ALGORITHM=COPY; rename {$table->name} in a Table::alter() of its own, without algorithm()."),
+            $operation['type'] === 'DROP CONSTRAINT' && $constraint === null && $copies => throw new UnsupportedFeatureException("MariaDB keeps a foreign key that DROP CONSTRAINT names under ALGORITHM=COPY; give dropConstraint() the constraint {$operation['name']} itself, not its name."),
             $operation['type'] === 'ADD CONSTRAINT' && self::isNotValid($operation['constraint']) => throw new UnsupportedFeatureException("MariaDB has no NOT VALID: it checks every row of {$table->name} as it adds a constraint."),
             $operation['type'] === 'VALIDATE CONSTRAINT' => throw new UnsupportedFeatureException("MariaDB has no VALIDATE CONSTRAINT: it checks every row of {$table->name} as it adds a constraint, such as {$operation['name']}."),
             $constraint instanceof PrimaryKey => 'DROP PRIMARY KEY',

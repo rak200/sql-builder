@@ -33,6 +33,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * under the lock of the other: the table then takes no write while every row is read. By itself in its
  * ALTER TABLE, which {@see Table::toStatements()} gives it, a validation lets the table be written.
  *
+ * Refuses the lock and the algorithm of an ALTER TABLE: PostgreSQL has no clause for either.
+ *
  * Translates `modifyColumn()`, whose MODIFY COLUMN PostgreSQL has no form of, into ALTER COLUMN, and
  * a generated column's into `SET EXPRESSION` from 17, where PostgreSQL brought it.
  *
@@ -99,6 +101,18 @@ class TableRenderer extends BaseTableRenderer
     protected function apartFrom(array $queued, array $operation): bool
     {
         return array_any($queued, static fn (array $before): bool => ($before['type'] === 'VALIDATE CONSTRAINT') !== ($operation['type'] === 'VALIDATE CONSTRAINT'));
+    }
+
+    /**
+     * Refuses a lock and an algorithm, as PostgreSQL has no clause for either.
+     *
+     * @throws UnsupportedFeatureException for an ALTER TABLE that names one
+     */
+    protected function checkClauses(Table $table): void
+    {
+        if ($table->lock !== null || $table->algorithm !== null) {
+            throw new UnsupportedFeatureException("PostgreSQL has neither LOCK nor ALGORITHM on ALTER TABLE; drop lock() and algorithm() from the one of {$table->name}.");
+        }
     }
 
     /**

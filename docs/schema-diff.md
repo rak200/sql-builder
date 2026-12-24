@@ -175,7 +175,9 @@ forward, and its `reverse()` refuses with an `IrreversibleException`.
 
 **A migration that changes a table takes only the table's two definitions**: the diff is its way
 forward, and the diff's reverse its way back. Among other statements, a diff is undone
-[as the rest of the list is](migrations.md#undoing-a-list-of-statements):
+[as the rest of the list is](migrations.md#undoing-a-list-of-statements). A diff takes
+[`lock()` and `algorithm()`](ddl.md#changing-a-table-in-use--lock-and-algorithm) as any `ALTER TABLE`
+does, and its reverse keeps them:
 
 ```php
 $diff->toStatements(new PostgresDialect());

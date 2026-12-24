@@ -15,6 +15,8 @@ use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
+use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
@@ -297,6 +299,58 @@ final class TableTest extends TestCase
             'CREATE TABLE `t` (`a` INT NULL, INDEX `i` (`a`))',
             (string) Table::create('t')->column(Column::create('a', DataType::Int))->index($index('i')->concurrently())
         );
+    }
+
+    /** The clauses hold for every change of the ALTER TABLE and end it, `ALGORITHM` first, each as it was named last; null takes one off. */
+    public function testAnAlterTableEndsWithItsAlgorithmAndItsLock(): void
+    {
+        $alter = static fn (): Table => Table::alter('t')->addColumn(Column::create('a', DataType::Int))->dropColumn('b');
+        $sql = 'ALTER TABLE `t` ADD COLUMN `a` INT NULL, DROP COLUMN `b`';
+
+        $this->assertSame("{$sql}, ALGORITHM=INSTANT, LOCK=NONE", (string) $alter()->lock(AlterLock::None)->algorithm(AlterAlgorithm::Instant));
+        $this->assertSame("{$sql}, LOCK=SHARED", (string) $alter()->lock(AlterLock::None)->lock(AlterLock::Shared));
+        $this->assertSame("{$sql}, ALGORITHM=COPY", (string) $alter()->algorithm(AlterAlgorithm::Inplace)->algorithm(AlterAlgorithm::Copy));
+        $this->assertSame($sql, (string) $alter()->lock(AlterLock::Default)->algorithm(AlterAlgorithm::Default)->lock(null)->algorithm(null));
+    }
+
+    /** An index added or dropped concurrently is `LOCK=NONE`, which is written once where `lock()` names it too. */
+    public function testAConcurrentIndexSharesTheLockThatNamesTheSame(): void
+    {
+        $this->assertSame(
+            'ALTER TABLE `t` ADD INDEX `i` (`a`), DROP INDEX `j`, ALGORITHM=NOCOPY, LOCK=NONE',
+            (string) Table::alter('t')
+                ->index(Index::create('i')->columns(['a'])->concurrently())
+                ->dropIndex(Index::drop('j')->concurrently())
+                ->algorithm(AlterAlgorithm::NoCopy)
+                ->lock(AlterLock::None)
+        );
+    }
+
+    /** @param Closure(): Table $alter */
+    #[DataProvider('lockBesideAConcurrentIndexProvider')]
+    public function testAConcurrentIndexIsRefusedUnderAnotherLock(Closure $alter, string $lock): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("Index ix is concurrently(), which is LOCK=NONE, and lock() names LOCK={$lock} for the same ALTER TABLE; drop one of the two.");
+
+        (string) $alter();
+    }
+
+    /**
+     * Every lock but `NONE`, `DEFAULT` too, which lets the engine take one.
+     *
+     * @return iterable<string, array{Closure(): Table, string}>
+     */
+    public static function lockBesideAConcurrentIndexProvider(): iterable
+    {
+        foreach ([AlterLock::Default, AlterLock::Shared, AlterLock::Exclusive] as $lock) {
+            yield "an index added, {$lock->value}" => [
+                static fn (): Table => Table::alter('t')->dropColumn('b')->index(Index::create('ix')->columns(['a'])->concurrently())->lock($lock),
+                $lock->value,
+            ];
+
+            yield "an index dropped, {$lock->value}" => [static fn (): Table => Table::alter('t')->dropIndex(Index::drop('ix')->concurrently())->lock($lock), $lock->value];
+        }
     }
 
     /** MariaDB 10.4 to 13.1 reject `INDEX IF NOT EXISTS` inside CREATE TABLE, and take it in ALTER TABLE ... ADD. */
@@ -678,6 +732,22 @@ final class TableTest extends TestCase
         Table::create('t')->validateConstraint('fk');
     }
 
+    public function testLockRefusesCreateMode(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('This method is only available in ALTER mode. Use Table::alter().');
+
+        Table::create('t')->lock(AlterLock::None);
+    }
+
+    public function testAlgorithmRefusesCreateMode(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('This method is only available in ALTER mode. Use Table::alter().');
+
+        Table::create('t')->algorithm(AlterAlgorithm::Instant);
+    }
+
     public function testAlterModeQueuesOperationsWithoutTouchingTheDefinition(): void
     {
         $table = Table::alter('t')
@@ -972,6 +1042,22 @@ final class TableTest extends TestCase
             (string) $table->reverse()
         );
         $this->assertSame($sql, (string) $table->reverse()->reverse());
+    }
+
+    /**
+     * The reverse keeps the clauses, so that undoing a change is held to what making it was: an engine
+     * that would lock or copy the table for it refuses. A clause given to the reverse replaces its own,
+     * and leaves the one it reverses as it was.
+     */
+    public function testTheReverseKeepsTheLockAndTheAlgorithm(): void
+    {
+        $table = Table::alter('t')->addColumn(Column::create('a', DataType::Int))->lock(AlterLock::None)->algorithm(AlterAlgorithm::Instant);
+        $sql = 'ALTER TABLE `t` ADD COLUMN `a` INT NULL, ALGORITHM=INSTANT, LOCK=NONE';
+
+        $this->assertSame('ALTER TABLE `t` DROP COLUMN `a`, ALGORITHM=INSTANT, LOCK=NONE', (string) $table->reverse());
+        $this->assertSame($sql, (string) $table->reverse()->reverse());
+        $this->assertSame('ALTER TABLE `t` DROP COLUMN `a`, LOCK=SHARED', (string) $table->reverse()->lock(AlterLock::Shared)->algorithm(null));
+        $this->assertSame($sql, (string) $table);
     }
 
     /** The reverse of a change holds copies of both definitions, so a change to either leaves it alone. */

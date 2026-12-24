@@ -29,6 +29,8 @@ use Rak200\SqlBuilder\Common\Statement;
 use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
+use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
@@ -1718,6 +1720,29 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * PostgreSQL has neither clause, as its dialect says, and rejects both as syntax errors.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('postgres')]
+    public function testPostgresHasNoClauseForALockOrAnAlgorithm(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $add = 'ALTER TABLE users ADD COLUMN added INT';
+
+        foreach ([AlterLock::None, AlterAlgorithm::Instant] as $clause) {
+            try {
+                $this->pdo->exec($add . ($clause instanceof AlterLock ? ", LOCK={$clause->value}" : ", ALGORITHM={$clause->value}"));
+                $this->fail('PostgreSQL takes the clause, so its dialect no longer has to refuse it.');
+            } catch (PDOException $rejection) {
+                $this->assertSame('42601', $rejection->errorInfo[0] ?? null);
+            }
+        }
+
+        $this->execute($add);
+    }
+
+    /**
      * PostgreSQL alone, for a case only its dialect renders. DDL binds nothing, so one prepare mode is
      * enough.
      *
@@ -1759,6 +1784,139 @@ final class EngineTest extends TestCase
         $this->assertFalse($this->writes($add), 'MariaDB adds a CHECK over a row that breaks it.');
         $this->pdo->exec('DELETE FROM users WHERE id = 1');
         $this->assertTrue($this->writes($add));
+    }
+
+    /**
+     * MariaDB refuses an ALTER TABLE that takes more work than its algorithm allows (#172), and makes
+     * no change of it, the one it could make at once included. Each change here takes more than the one
+     * before it. Each lock is taken where the change needs none, and a copy is made while the table is
+     * written from 11.2.
+     *
+     * MariaDB copies a temporary table for any change, so the case creates its table and drops it.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('mariadb')]
+    public function testMariaDbRefusesAChangePastWhatItsClausesAllow(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $int = static fn (string $name): Column => Column::create($name, DataType::Int);
+        $algorithms = [AlterAlgorithm::Instant, AlterAlgorithm::NoCopy, AlterAlgorithm::Inplace, AlterAlgorithm::Copy];
+        $changes = [
+            'a column added' => static fn (Table $alter): Table => $alter->addColumn($int('added')),
+            'an index added' => static fn (Table $alter): Table => $alter->index(Index::create('sqlb_l_ix')->columns(['n'])),
+            'a column made NOT NULL' => static fn (Table $alter): Table => $alter->modifyColumn($int('n')->nullable(false)),
+            'a column of another type' => static fn (Table $alter): Table => $alter->modifyColumn(Column::create('n', DataType::BigInt)),
+        ];
+        $fresh = function () use ($int): void {
+            $this->execute('DROP TABLE IF EXISTS sqlb_l');
+            $this->execute(Table::create('sqlb_l')->columns($int('id')->primaryKey(), $int('n'))->toSql($this->dialect));
+            $this->execute('INSERT INTO sqlb_l (id, n) VALUES (1, 1)');
+        };
+
+        try {
+            foreach (array_keys($changes) as $needs => $change) {
+                foreach ($algorithms as $allows => $algorithm) {
+                    $fresh();
+                    $alter = $changes[$change](Table::alter('sqlb_l')->comment('changed'))->algorithm($algorithm)->toSql($this->dialect);
+
+                    $this->assertSame($allows >= $needs, $this->writes($alter), "{$change} under {$algorithm->name}");
+                    $this->assertSame($allows >= $needs ? ['' => 'changed'] : [], $this->comments($engine, 'sqlb_l'), "{$change} under {$algorithm->name}");
+                }
+            }
+
+            foreach (AlterLock::cases() as $lock) {
+                $fresh();
+                $this->execute($changes['a column added'](Table::alter('sqlb_l'))->lock($lock)->algorithm(AlterAlgorithm::Default)->toSql($this->dialect));
+            }
+
+            $fresh();
+            $copy = $changes['a column of another type'](Table::alter('sqlb_l'))->lock(AlterLock::None)->toSql($this->dialect);
+            $this->assertSame($this->dialect->versionAtLeast('11.2'), $this->writes($copy));
+        } finally {
+            $this->execute('DROP TABLE IF EXISTS sqlb_l');
+        }
+    }
+
+    /**
+     * MariaDB widens this column in place, and can undo it only by copying the table. The reverse keeps
+     * the algorithm, so MariaDB refuses it rather than copy, until it is given another.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('mariadb')]
+    public function testAReverseIsRefusedWhereItTakesMoreThanItsChange(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $title = static fn (int $length): Column => Column::create('title', DataType::VarChar)->length($length);
+
+        try {
+            $this->execute('DROP TABLE IF EXISTS sqlb_l');
+            $this->execute(Table::create('sqlb_l')->column($title(50))->toSql($this->dialect));
+            $before = $this->definition($engine, 'sqlb_l');
+            $widen = Table::alter('sqlb_l')->modifyColumn($title(60), from: $title(50))->algorithm(AlterAlgorithm::Inplace);
+            $this->execute($widen->toSql($this->dialect));
+            $after = $this->definition($engine, 'sqlb_l');
+
+            $this->assertNotSame($before, $after);
+            $this->assertFalse($this->writes($widen->reverse()->toSql($this->dialect)), 'MariaDB undoes in place what it takes a copy to undo.');
+            $this->assertSame($after, $this->definition($engine, 'sqlb_l'));
+            $this->execute($widen->reverse()->algorithm(AlterAlgorithm::Copy)->toSql($this->dialect));
+            $this->assertSame($before, $this->definition($engine, 'sqlb_l'));
+        } finally {
+            $this->execute('DROP TABLE IF EXISTS sqlb_l');
+        }
+    }
+
+    /**
+     * A foreign key is dropped where the table is copied, and kept where it is renamed, under every
+     * clause the dialect renders beside each. It refuses the rest: under `ALGORITHM=COPY`, MariaDB keeps
+     * a foreign key that DROP CONSTRAINT names, as it does here, without a word (MDEV-28904), and loses
+     * those of a table it renames (MDEV-25885), which it can leave behind in its dictionary, so no case
+     * makes it.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('mariadb')]
+    public function testAForeignKeyIsDroppedByACopyAndKeptByARename(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $int = static fn (string $name): Column => Column::create($name, DataType::Int);
+        $key = ForeignKey::create('sqlb_l_fk')->columns(['parent_id'])->references('sqlb_l_parent', ['id']);
+        $orphan = fn (string $table): bool => $this->writes("INSERT INTO {$table} (id, parent_id) VALUES (9, 9)");
+        $drop = function (): void {
+            foreach (['sqlb_l', 'sqlb_l_renamed', 'sqlb_l_parent'] as $table) {
+                $this->execute("DROP TABLE IF EXISTS {$table}");
+            }
+        };
+        $drop();
+
+        try {
+            $this->execute(Table::create('sqlb_l_parent')->column($int('id')->primaryKey())->toSql($this->dialect));
+            $this->execute(Table::create('sqlb_l')->columns($int('id')->primaryKey(), $int('parent_id'))->constraint($key)->toSql($this->dialect));
+
+            foreach ([AlterAlgorithm::Default, AlterAlgorithm::Instant, AlterAlgorithm::NoCopy, AlterAlgorithm::Inplace] as $algorithm) {
+                foreach ([AlterLock::Default, AlterLock::Exclusive] as $lock) {
+                    $rename = Table::alter('sqlb_l')->renameTo('sqlb_l_renamed')->algorithm($algorithm)->lock($lock);
+                    $this->execute($rename->toSql($this->dialect));
+                    $this->assertFalse($orphan('sqlb_l_renamed'), "{$algorithm->name}, {$lock->name}");
+                    $this->execute($rename->reverse()->toSql($this->dialect));
+                    $this->assertFalse($orphan('sqlb_l'), "{$algorithm->name}, {$lock->name}");
+                }
+            }
+
+            $named = Table::alter('sqlb_l')->dropConstraint('sqlb_l_fk')->algorithm(AlterAlgorithm::Copy);
+            $this->execute((string) $named);
+            $this->assertFalse($orphan('sqlb_l'), 'MariaDB drops the foreign key by its name, so the dialect no longer has to refuse it.');
+
+            $this->execute(Table::alter('sqlb_l')->dropConstraint($key)->algorithm(AlterAlgorithm::Copy)->toSql($this->dialect));
+            $this->assertTrue($orphan('sqlb_l'));
+
+            $this->expectException(UnsupportedFeatureException::class);
+            $named->toSql($this->dialect);
+        } finally {
+            $drop();
+        }
     }
 
     /**
