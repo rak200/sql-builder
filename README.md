@@ -515,7 +515,7 @@ Expr::func('COALESCE', Expr::ref('nickname'), Expr::val('guest')); // COALESCE(`
 Expr::raw('NOW()');                                          // NOW()
 ```
 
-Use `Expr::col()` for SELECT projections (supports an alias), `Expr::ref()` for column references inside conditions/`ORDER BY`/`GROUP BY`, and `Expr::identifier()` for bare names in `USING (...)`.
+Use `Expr::col()` for SELECT projections (supports an alias), `Expr::ref()` for column references inside conditions/`ORDER BY`/`GROUP BY`, and `Expr::identifier()` for bare names in `USING (...)`. A dot separates the parts of a name; one that is part of it is written `\.`, as in `'auth.user\.rule'`, and `Name::escape()` escapes a name held in a variable — see [Names](docs/names.md).
 
 [↑ Back to top](#)
 

@@ -393,6 +393,7 @@ final class PostgresDdlTest extends TestCase
         $this->assertSame('ALTER TABLE "t" RENAME COLUMN "a" TO "b"', Table::alter('t')->renameColumn('a', 'b')->toSql(new PostgresDialect()));
         $this->assertSame('ALTER TABLE "t" RENAME TO "u"', Table::alter('t')->renameTo('u')->toSql(new Postgres15Dialect()));
         $this->assertSame('ALTER TABLE "rep"."t" RENAME TO "u"', Table::alter('rep.t')->renameTo('u')->toSql(new PostgresDialect()));
+        $this->assertSame('ALTER TABLE "rep"."t" RENAME TO "t.1"', Table::alter('rep.t')->renameTo('t\.1')->toSql(new PostgresDialect()));
     }
 
     /**
@@ -404,7 +405,7 @@ final class PostgresDdlTest extends TestCase
     public function testASchemaInATablesNewNameIsRefused(Closure $render, string $name): void
     {
         $this->expectException(UnsupportedFeatureException::class);
-        $this->expectExceptionMessage("PostgreSQL renames a table inside its own schema, and moves it to another with SET SCHEMA; name {$name} without the schema.");
+        $this->expectExceptionMessage("PostgreSQL renames a table inside its own schema, and moves it to another with SET SCHEMA; name {$name} without the schema, or write \\. for a dot that is part of the name.");
 
         $render();
     }
@@ -416,6 +417,7 @@ final class PostgresDdlTest extends TestCase
             'another schema' => [static fn (): string => Table::alter('rep.t')->renameTo('arch.u')->toSql(new PostgresDialect()), 'arch.u'],
             "the table's own schema" => [static fn (): string => Table::alter('rep.t')->renameTo('rep.u')->toSql(new PostgresDialect('18')), 'rep.u'],
             'a table in no schema' => [static fn (): string => Table::alter('t')->renameTo('arch.u')->toSql(new Postgres15Dialect()), 'arch.u'],
+            'a dot of the name beside it' => [static fn (): string => Table::alter('rep.t')->renameTo('arch.t\.1')->toSql(new PostgresDialect()), 'arch.t\.1'],
             'a statement of its own' => [static fn (): array => Table::alter('rep.t')->dropColumn('a')->renameTo('arch.u')->toStatements(new PostgresDialect()), 'arch.u'],
         ];
     }
@@ -459,6 +461,8 @@ final class PostgresDdlTest extends TestCase
         $this->assertSame('DROP INDEX "ix"', Index::drop('ix')->table('t')->toSql($dialect));
         $this->assertSame('DROP INDEX IF EXISTS "rep"."ix" CASCADE', Index::drop('ix')->table('rep.t')->ifExists()->cascade()->toSql($dialect));
         $this->assertSame('DROP INDEX "app"."rep"."ix"', Index::drop('ix')->table('app.rep.t')->toSql($dialect));
+        $this->assertSame('DROP INDEX "ix"', Index::drop('ix')->table('t\.1')->toSql($dialect));
+        $this->assertSame('DROP INDEX "re.p"."ix"', Index::drop('ix')->table('re\.p.t\.1')->toSql($dialect));
     }
 
     /**

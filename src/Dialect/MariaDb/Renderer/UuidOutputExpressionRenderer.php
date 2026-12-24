@@ -7,6 +7,7 @@ namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 use Rak200\SqlBuilder\Common\Expression\Column as ColumnExpression;
 use Rak200\SqlBuilder\Common\Expression\UuidOutput as UuidOutputExpression;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidOutputExpressionRenderer as BaseUuidOutputExpressionRenderer;
 
@@ -45,12 +46,6 @@ class UuidOutputExpressionRenderer extends BaseUuidOutputExpressionRenderer
             return $inner->alias;
         }
 
-        if (!$inner instanceof ColumnExpression && !$inner instanceof ColumnReference) {
-            return null;
-        }
-
-        $dot = strrpos($inner->name, '.');
-
-        return $dot === false ? $inner->name : substr($inner->name, $dot + 1);
+        return $inner instanceof ColumnExpression || $inner instanceof ColumnReference ? Name::unqualified($inner->name) : null;
     }
 }

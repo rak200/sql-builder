@@ -7,6 +7,7 @@ namespace Rak200\SqlBuilder\Ddl;
 use Closure;
 use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnRef;
 use Rak200\SqlBuilder\Dialect\Dialect;
@@ -128,15 +129,16 @@ class Schema implements Reversible
 
         [$oldIndexes, $newIndexes] = [[], []];
         foreach ($before->indexes as $index) {
-            $oldIndexes[$index->name] = self::followedIndex($index, $follow);
+            $oldIndexes[Name::unescape($index->name)] = self::followedIndex($index, $follow);
         }
 
         foreach ($after->indexes as $index) {
-            $newIndexes[$index->name] = $index;
+            $newIndexes[Name::unescape($index->name)] = $index;
         }
 
         foreach ($before->indexes as $index) {
-            if (!self::sameIndex($oldIndexes[$index->name], $newIndexes[$index->name] ?? null)) {
+            $name = Name::unescape($index->name);
+            if (!self::sameIndex($oldIndexes[$name], $newIndexes[$name] ?? null)) {
                 $alter->dropIndex((clone $index)->table(''));
             }
         }
@@ -165,7 +167,7 @@ class Schema implements Reversible
         }
 
         if ($before->name !== $after->name) {
-            $alter->renameTo(self::unqualified($after->name));
+            $alter->renameTo(Name::unqualified($after->name));
         }
 
         foreach ($renames as $from => $to) {
@@ -198,7 +200,7 @@ class Schema implements Reversible
         }
 
         foreach ($after->indexes as $index) {
-            if (!self::sameIndex($index, $oldIndexes[$index->name] ?? null)) {
+            if (!self::sameIndex($index, $oldIndexes[Name::unescape($index->name)] ?? null)) {
                 $alter->index((clone $index)->table(''));
             }
         }
@@ -355,7 +357,7 @@ class Schema implements Reversible
             }
         }
 
-        if (self::schemaOf($before->name) !== self::schemaOf($after->name)) {
+        if (Name::qualifier($before->name) !== Name::qualifier($after->name)) {
             throw new InvalidArgumentException("diff() renames {$before->name} within its schema, and {$after->name} is in another.");
         }
     }
@@ -568,22 +570,6 @@ class Schema implements Reversible
     {
         return $other !== null
             && Dialect::default()->renderIndex($index) === Dialect::default()->renderIndex((clone $other)->table($index->table)->ifNotExists($index->ifNotExists)->concurrently($index->concurrently));
-    }
-
-    /** The schema a table's name names, or the empty string for none. */
-    private static function schemaOf(string $name): string
-    {
-        $dot = strrpos($name, '.');
-
-        return $dot === false ? '' : substr($name, 0, $dot);
-    }
-
-    /** The name without its schema. */
-    private static function unqualified(string $name): string
-    {
-        $dot = strrpos($name, '.');
-
-        return $dot === false ? $name : substr($name, $dot + 1);
     }
 
     /** Render this schema statement in the default dialect. */

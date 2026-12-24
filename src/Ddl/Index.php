@@ -18,8 +18,8 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * preserved on DROP-mode indexes too.
  *
  * An index lives in its table's schema, so its name is one identifier: a dot in it is part of the
- * name, never the end of a schema. The schema goes on {@see table()}, and each dialect writes it where
- * its engine takes it.
+ * name, escaped or not, never the end of a schema. The schema goes on {@see table()}, and each dialect
+ * writes it where its engine takes it.
  *
  * Its keys are columns, expressions, or either in an {@see Order}. It can index part of the table's
  * rows ({@see where()}), name the structure it is built as ({@see using()}), store columns beside its

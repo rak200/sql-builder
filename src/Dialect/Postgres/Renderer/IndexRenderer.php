@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\Postgres\Renderer;
 
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer as BaseIndexRenderer;
@@ -56,12 +57,9 @@ class IndexRenderer extends BaseIndexRenderer
     protected function renderName(Index $component): string
     {
         $name = parent::renderName($component);
-        $dot = strrpos($component->table, '.');
 
-        if ($component->mode !== Index::MODE_DROP || $dot === false) {
-            return $name;
-        }
-
-        return $this->dialect->quoteIdentifier(substr($component->table, 0, $dot)) . '.' . $name;
+        return $component->mode === Index::MODE_DROP && Name::isQualified($component->table)
+            ? $this->dialect->quoteIdentifier(Name::qualifier($component->table)) . '.' . $name
+            : $name;
     }
 }

@@ -6,6 +6,7 @@ namespace Rak200\SqlBuilder\Dialect\Renderer\Ddl;
 
 use InvalidArgumentException;
 use Rak200\Collections\Vector;
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -288,9 +289,7 @@ class TableRenderer implements ComponentRenderer
      */
     protected function renamed(string $name, string $new): string
     {
-        $dot = strrpos($name, '.');
-
-        return $dot === false || str_contains($new, '.') ? $new : substr($name, 0, $dot + 1) . $new;
+        return Name::isQualified($name) && !Name::isQualified($new) ? Name::qualifier($name) . '.' . $new : $new;
     }
 
     /**

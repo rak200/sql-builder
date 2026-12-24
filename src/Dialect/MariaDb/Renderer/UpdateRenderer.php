@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as BaseUpdateRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
@@ -57,7 +58,7 @@ class UpdateRenderer extends BaseUpdateRenderer
 
         foreach ($component->assignments as $column => $value) {
             $name = $this->dialect->quoteIdentifier($column);
-            $assignments[] = (str_contains($column, '.') ? $name : "{$target}.{$name}") . ' = ' . $this->dialect->renderExpression($value);
+            $assignments[] = (Name::isQualified($column) ? $name : "{$target}.{$name}") . ' = ' . $this->dialect->renderExpression($value);
         }
 
         return 'UPDATE ' . implode(', ', $tables) . ' SET ' . implode(', ', $assignments)

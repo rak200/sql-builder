@@ -368,6 +368,18 @@ final class SqliteDdlTest extends TestCase
         $this->assertSame('DROP INDEX `rep`.`main.ix`', Index::drop('main.ix')->table('rep.t')->toSql($dialect));
     }
 
+    /** A dot of a table's own name is no database, where SQLite takes a table without one: a new name, a foreign key's parent, an index's table (#174). */
+    public function testADotOfATablesNameIsNoDatabase(): void
+    {
+        $dialect = new SqliteDialect();
+
+        $this->assertSame('ALTER TABLE `rep`.`t` RENAME TO `t.1`', Table::alter('rep.t')->renameTo('t\.1')->toSql($dialect));
+        $this->assertSame('CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `t.1` (`id`)', ForeignKey::create('fk')->columns(['a'])->references('t\.1', ['id'])->toSql($dialect));
+        $this->assertSame('CREATE INDEX `ix` ON `t.1` (`a`)', Index::create('ix')->table('t\.1')->columns(['a'])->toSql($dialect));
+        $this->assertSame('CREATE INDEX `rep`.`ix` ON `t.1` (`a`)', Index::create('ix')->table('rep.t\.1')->columns(['a'])->toSql($dialect));
+        $this->assertSame('DROP INDEX `rep`.`ix`', Index::drop('ix')->table('rep.t\.1')->toSql($dialect));
+    }
+
     /**
      * SQLite takes an expression and a descending key, and a partial index, and writes nothing for a
      * B-tree, which is every index it builds (#86).
@@ -545,7 +557,7 @@ final class SqliteDdlTest extends TestCase
             ],
             'RENAME TO with a schema' => [
                 static fn (Dialect $d): string => $alter()->renameTo('rep.u')->toSql($d),
-                'SQLite renames a table inside its own database; name rep.u without the schema.',
+                'SQLite renames a table inside its own database; name rep.u without the schema, or write \. for a dot that is part of the name.',
             ],
             'DROP TABLE CASCADE' => [static fn (Dialect $d): string => Table::drop('t')->cascade()->toSql($d), sprintf($noCascade, 'DROP TABLE')],
             'DROP TABLE RESTRICT' => [static fn (Dialect $d): string => Table::drop('t')->restrict()->toSql($d), sprintf($noCascade, 'DROP TABLE')],
@@ -573,7 +585,7 @@ final class SqliteDdlTest extends TestCase
             ],
             'a foreign key to another schema' => [
                 static fn (Dialect $d): string => ForeignKey::create('fk')->columns(['a'])->references('rep.p', ['id'])->toSql($d),
-                'SQLite keeps a foreign key inside one database; name rep.p without the schema.',
+                'SQLite keeps a foreign key inside one database; name rep.p without the schema, or write \. for a dot that is part of the name.',
             ],
         ];
     }

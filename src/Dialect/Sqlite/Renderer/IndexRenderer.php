@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Dialect\Sqlite\Renderer;
 
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\Index;
@@ -113,17 +114,13 @@ class IndexRenderer extends BaseIndexRenderer
     protected function renderName(Index $component): string
     {
         $name = parent::renderName($component);
-        $dot = strrpos($component->table, '.');
 
-        return $dot === false ? $name : $this->dialect->quoteIdentifier(substr($component->table, 0, $dot)) . '.' . $name;
+        return Name::isQualified($component->table) ? $this->dialect->quoteIdentifier(Name::qualifier($component->table)) . '.' . $name : $name;
     }
 
     /** The index's table without its database, which SQLite rejects there and reads from the index's name. */
     protected function renderTable(Index $component): string
     {
-        $dot = strrpos($component->table, '.');
-        $table = $dot === false ? $component->table : substr($component->table, $dot + 1);
-
-        return $this->dialect->quoteIdentifier($this->dialect->resolveTableName($table));
+        return $this->dialect->quoteIdentifier($this->dialect->resolveTableName(Name::unqualified($component->table)));
     }
 }

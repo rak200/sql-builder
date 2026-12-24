@@ -207,6 +207,10 @@ final class UuidDialectTest extends TestCase
         ;
 
         $this->assertSame('SELECT ' . self::decoded('`u`.`id`') . ' AS `id` FROM `users` AS `u`', $sql);
+        $this->assertSame(
+            'SELECT ' . self::decoded('`u`.`old.id`') . ' AS `old.id` FROM `users` AS `u`',
+            Select::create()->select(Expression::uuidColumn('u.old\.id'))->from('users', 'u')->toSql(new MariaDbDialect())
+        );
     }
 
     public function testAColumnReferenceKeepsItsNameOnMariaDb(): void

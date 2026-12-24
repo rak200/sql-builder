@@ -7,6 +7,7 @@ namespace Rak200\SqlBuilder\Dml;
 use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Enum\Lock\Strength;
 use Rak200\SqlBuilder\Common\Enum\Lock\WaitPolicy;
+use Rak200\SqlBuilder\Common\Name;
 
 /**
  * The locking clause of a SELECT, from `Select::forUpdate()` or `Select::forShare()`: the lock each
@@ -43,7 +44,7 @@ final class Lock
         public readonly WaitPolicy $wait = WaitPolicy::Block,
     ) {
         foreach ($tables as $table) {
-            if ($table === '' || str_contains($table, '.')) {
+            if ($table === '' || Name::isQualified($table)) {
                 throw new InvalidArgumentException("A lock names each table as the FROM clause does, by its alias where it has one and without a schema, and \"{$table}\" is not such a name.");
             }
         }

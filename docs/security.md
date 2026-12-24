@@ -59,6 +59,9 @@ Select::create()->from('users')->orderBy('name` DESC; --');
 // SELECT * FROM `users` ORDER BY `name`` DESC; --` ASC
 ```
 
+A dot in it still separates a schema, a table and a column, unless
+[`Name::escape()`](names.md#a-name-held-in-a-variable) escapes it.
+
 Quoted is not the same as chosen. A name taken from a request still decides which table or column the
 statement reads: an `orderBy()` given a request's sort key sorts by any column it names, a password
 hash included, and the order of the rows tells the caller about the values in it. Map request data to
