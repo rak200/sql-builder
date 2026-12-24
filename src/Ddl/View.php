@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Ddl;
 
 use Rak200\SqlBuilder\Common\Enum\CheckOption;
+use Rak200\SqlBuilder\Common\SingleStatement;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
@@ -23,6 +24,8 @@ use Rak200\SqlBuilder\Dml\Set;
  */
 class View implements Reversible
 {
+    use SingleStatement;
+
     /** Builds `CREATE VIEW`. */
     public const string MODE_CREATE = 'CREATE';
 

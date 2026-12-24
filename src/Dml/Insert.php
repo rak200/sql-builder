@@ -8,6 +8,8 @@ use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Composable;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Common\PreparableStatement;
+use Rak200\SqlBuilder\Common\SingleStatement;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Prepared\PreparedStatement;
 
@@ -24,9 +26,10 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class Insert implements ExpressionInterface
+final class Insert implements PreparableStatement
 {
     use Composable;
+    use SingleStatement;
 
     /** The refusal of a row source or a column list beside DEFAULT VALUES. */
     private const string DEFAULT_VALUES_ALONE = 'INSERT DEFAULT VALUES takes no columns, VALUES or SELECT.';

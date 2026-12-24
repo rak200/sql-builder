@@ -24,6 +24,8 @@ use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Common\PreparableStatement;
+use Rak200\SqlBuilder\Common\Statement;
 use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
@@ -37,6 +39,7 @@ use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\UniqueKey;
+use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
@@ -1563,8 +1566,8 @@ final class EngineTest extends TestCase
 
         try {
             $this->pdo->exec('CREATE SCHEMA sqlb_kept');
-            $run = function (Index|Table $builder): void {
-                foreach ($builder instanceof Table ? $builder->toStatements($this->dialect) : [$builder->toSql($this->dialect)] as $sql) {
+            $run = function (Statement $statement): void {
+                foreach ($statement->toStatements($this->dialect) as $sql) {
                     $this->pdo->exec($sql);
                 }
             };
@@ -1781,9 +1784,9 @@ final class EngineTest extends TestCase
         $this->dialect = new MariaDbDialect($this->dialect->version, SchemaNames::Database);
         $own = Name::escape((string) $this->table('SELECT DATABASE()')[0][0]);
         [$parent, $child, $renamed] = ["{$own}.sqlb_parent", "{$own}.sqlb_child", "{$own}.sqlb_renamed"];
-        $run = function (Delete|Index|Insert|Table|Update ...$statements): void {
+        $run = function (Statement ...$statements): void {
             foreach ($statements as $statement) {
-                foreach ($statement instanceof Table ? $statement->toStatements($this->dialect) : [$statement->toSql($this->dialect)] as $sql) {
+                foreach ($statement->toStatements($this->dialect) as $sql) {
                     $this->execute($sql);
                 }
             }
@@ -2138,9 +2141,9 @@ final class EngineTest extends TestCase
                     ->constraint(ForeignKey::create('sqlb_m_other_fk')->columns(['parent_id'])->references('sqlb_m_parent', ['id'])),
             ];
             $down = array_map(static fn (Reversible $statement): Reversible => $statement->reverse(), array_reverse($up));
-            $run = function (Reversible ...$statements): void {
+            $run = function (Statement ...$statements): void {
                 foreach ($statements as $statement) {
-                    foreach ($statement instanceof Table ? $statement->toStatements($this->dialect) : [$statement->toSql($this->dialect)] as $sql) {
+                    foreach ($statement->toStatements($this->dialect) as $sql) {
                         $this->execute($sql);
                     }
                 }
@@ -2186,6 +2189,63 @@ final class EngineTest extends TestCase
                     'sqlb_m_parent' => $parent,
                 ], $this->migrated($engine), "Undone, time {$time}.");
             }
+        } finally {
+            $engine === 'postgres' ? $this->pdo->rollBack() : $drop();
+        }
+    }
+
+    /**
+     * A list that holds a statement of every builder the engine takes, run by code that knows only their
+     * types (#155): it renders them all before it runs the first, a {@see PreparableStatement} with its
+     * values to bind and any other through `toStatements()`, and then undoes each {@see Reversible}.
+     * MariaDB takes no view on a temporary table, so the case creates what it needs and drops it;
+     * PostgreSQL runs DDL inside a transaction, and the case rolls it back.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testAListOfStatementsRunsByTheirTypes(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $run = function (Statement ...$statements): void {
+            $rendered = [];
+            foreach ($statements as $statement) {
+                array_push($rendered, ...($statement instanceof PreparableStatement ? [$statement->prepare($this->dialect)] : $statement->toStatements($this->dialect)));
+            }
+            foreach ($rendered as $one) {
+                $one instanceof PreparedStatement ? $this->assertTrue($one->bindTo($this->prepare($one))->execute()) : $this->execute($one);
+            }
+        };
+        $merges = $this->dialect->supports(Feature::Merge);
+        $names = Select::create()->select('name')->from('sqlb_s_users');
+        $up = [
+            ...($engine === 'postgres' ? [Schema::create('sqlb_s_rep')] : []),
+            Table::create('sqlb_s_users')
+                ->column(Column::create('id', DataType::Int)->nullable(false)->primaryKey())
+                ->column(Column::create('name', DataType::VarChar)->length(20)->comment('As typed'))
+                ->index(Index::create('sqlb_s_name')->columns(['name']))
+                ->comment('Users'),
+            Index::create('sqlb_s_both')->table('sqlb_s_users')->columns(['name', 'id']),
+            View::create('sqlb_s_names')->query($names),
+            Sequence::create('sqlb_s_seq'),
+            Insert::create()->into('sqlb_s_users')->columns('id', 'name')->values(1, 'ana')->values(2, "b'ia")->values(3, 'caio'),
+            Update::create()->table('sqlb_s_users')->set('name', 'dan')->where(Expr::eq('id', 1)),
+            Delete::create()->from('sqlb_s_users')->where(Expr::eq('id', 3)),
+            ...($merges ? [Merge::create()->into('sqlb_s_users', 'u')->using('sqlb_s_users', 's')->on(Expr::eqColumn('u.id', 's.id'))->whenMatchedUpdate(['name' => 'eva'], Expr::eq('u.id', 2))] : []),
+            $names,
+            Set::create($names)->union($names),
+        ];
+        $down = array_map(static fn (Reversible $statement): Reversible => $statement->reverse(), array_reverse(array_filter($up, static fn (Statement $statement): bool => $statement instanceof Reversible)));
+        $drop = fn () => $run(View::drop('sqlb_s_names')->ifExists(), Sequence::drop('sqlb_s_seq')->ifExists(), Table::drop('sqlb_s_users')->ifExists());
+        $engine === 'postgres' ? $this->pdo->beginTransaction() : $drop();
+
+        try {
+            $run(...$up);
+            $this->assertSame($merges ? [['dan'], ['eva']] : [["b'ia"], ['dan']], $this->table('SELECT name FROM sqlb_s_names ORDER BY name'));
+            $this->assertSame(['' => 'Users', 'name' => 'As typed'], $this->comments($engine, 'sqlb_s_users'));
+
+            $run(...$down);
+            $this->assertSame([], $this->table("SELECT table_name FROM information_schema.tables WHERE table_name IN ('sqlb_s_users', 'sqlb_s_names', 'sqlb_s_seq')"));
         } finally {
             $engine === 'postgres' ? $this->pdo->rollBack() : $drop();
         }

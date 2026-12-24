@@ -7,6 +7,7 @@ namespace Rak200\SqlBuilder\Ddl;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Common\SingleStatement;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Dialect\Dialect;
 
@@ -32,6 +33,8 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  */
 class Index implements Reversible
 {
+    use SingleStatement;
+
     /** Builds `CREATE INDEX`. */
     public const string MODE_CREATE = 'CREATE';
 

@@ -21,10 +21,11 @@ For a package overview, see the [top-level README](../README.md).
 13. [Schema diff](schema-diff.md) — `Schema::diff()`, the `ALTER TABLE` between two definitions of a table: what it compares, columns renamed through `renamedColumns`, its reverse, a diff in a migration, and what each engine takes of one
 14. [Dialects](dialects.md) — `Dialect` abstraction, `DefaultDialect`, MariaDB / PostgreSQL and their versions, `SqliteDialect`, `Dialect::fromPdo()`, `Dialect::fromDsn()`, vendor-specific feature gates and `Feature`, writing your own dialect
 15. [Renderers](renderers.md) — the extension API: the `Dialect` contract, every renderer and the accessor that wires it in, the MariaDB, PostgreSQL and SQLite overrides, writing a renderer
-16. [Prepared statements](prepared-statements.md) — `prepare(Dialect)`, `Expr::param()`, one `?` per value on every dialect, rebinding a key with `bind()`, and reading a statement with its values written in, `toDebugSql()`
-17. [PDO cookbook](pdo-cookbook.md) — running what the library renders: one dialect per connection, binding each value with its type, `RETURNING` or `lastInsertId()`, logging
-18. [Security](security.md) — the inputs written as SQL, what is quoted as a name and what is bound as a value, choosing a name from a list with `Expr::pick()`, and why inline values are for reading
-19. [Static analysis](static-analysis.md) — the inputs typed `literal-string`, the PHPStan rule for the value side of `Expr::binary()`, and enabling it
+16. [Statements](statements.md) — `Statement` and `PreparableStatement`, the types for code that receives a builder it did not build: which builder is which, `toStatements()`, running a list of them, and a statement of your own with `SingleStatement`
+17. [Prepared statements](prepared-statements.md) — `prepare(Dialect)`, `Expr::param()`, one `?` per value on every dialect, rebinding a key with `bind()`, and reading a statement with its values written in, `toDebugSql()`
+18. [PDO cookbook](pdo-cookbook.md) — running what the library renders: one dialect per connection, binding each value with its type, `RETURNING` or `lastInsertId()`, logging
+19. [Security](security.md) — the inputs written as SQL, what is quoted as a name and what is bound as a value, choosing a name from a list with `Expr::pick()`, and why inline values are for reading
+20. [Static analysis](static-analysis.md) — the inputs typed `literal-string`, the PHPStan rule for the value side of `Expr::binary()`, and enabling it
 
 [↑ Back to top](#)
 

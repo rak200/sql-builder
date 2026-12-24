@@ -7,6 +7,7 @@ namespace Rak200\SqlBuilder\Ddl;
 use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\NextValue;
+use Rak200\SqlBuilder\Common\SingleStatement;
 use Rak200\SqlBuilder\Dialect\Dialect;
 
 /**
@@ -22,6 +23,8 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  */
 class Sequence implements Reversible
 {
+    use SingleStatement;
+
     /** Builds `CREATE SEQUENCE`. */
     public const string MODE_CREATE = 'CREATE';
 

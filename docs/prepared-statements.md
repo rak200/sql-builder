@@ -34,7 +34,7 @@ When user input flows into value positions, **always** use prepared statements r
 
 ## API
 
-Every DML builder and every expression has a `prepare(Dialect $dialect)` method that returns a `PreparedStatement`, which carries:
+Every DML builder and every expression has a `prepare(Dialect $dialect)` method that returns a `PreparedStatement`. `PreparableStatement` is the type of such a builder, for [code that did not build it](statements.md). A `PreparedStatement` carries:
 
 - `public readonly string $sql`: the statement, where every placeholder is `?`.
 - `public private(set) array $parameters`: one value per `?`, in order.

@@ -10,6 +10,7 @@ it with an `IrreversibleException`. So a migration written once, as a list of st
 [gives its way back too](#undoing-a-list-of-statements).
 
 ```php
+use Rak200\SqlBuilder\Common\Statement;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
@@ -183,12 +184,12 @@ $up = [
 $down = array_map(static fn (Reversible $statement): Reversible => $statement->reverse(), array_reverse($up));
 ```
 
-**A table renders through `toStatements()`**, as an engine may take it in more than one statement,
-and any other builder through `toSql()`:
+**Each one renders through `toStatements()`**, which every [`Statement`](statements.md) has, as an
+engine may take a table in more than one:
 
 ```php
 $render = static fn (array $statements, Dialect $dialect): array => array_merge(...array_map(
-    static fn (Reversible $statement): array => $statement instanceof Table ? $statement->toStatements($dialect) : [$statement->toSql($dialect)],
+    static fn (Statement $statement): array => $statement->toStatements($dialect),
     $statements,
 ));
 
@@ -210,7 +211,8 @@ list it is in, so what undoes that list is written by hand.
 
 **The library renders a migration's statements, and stops there.** It has no type for a migration:
 its name, its order, its transaction and the record of its having run belong to what runs it, as
-does whatever else it holds, such as the rows it writes.
+does whatever else it holds, such as the rows it writes. One loop [runs a list of
+statements](statements.md#running-a-list-of-them), whichever builders they are.
 
 **A transaction undoes a failed migration on PostgreSQL and SQLite, and not on MariaDB.** PostgreSQL
 and SQLite roll DDL back, so a migration run in one transaction leaves nothing behind when one of

@@ -140,6 +140,26 @@ on PostgreSQL. `modifyColumn()` leaves a comment it does not restate to each eng
 take a `COMMENT ON` that `toSql()` has no room for, so the two renderings of one ALTER TABLE would
 do different things.
 
+## A whole statement has a type
+
+**`Statement` is the type of every builder of a whole statement, for code that receives one it did not
+build.** It renders for the dialect that code has, which `ExpressionInterface` cannot promise: that is
+PHP's `Stringable`, which every fragment shares, and a cast to a string renders in the default dialect,
+no engine's own. Declaring `toSql()` there instead would break every expression a consumer wrote, and a
+column definition would still pass for something a server runs.
+
+**Every statement has `toStatements()`, though only a table ever gives more than one.** A caller that
+has to know which builders split keeps a list of them, and the list is wrong the day another one does.
+
+**`prepare()` is on a type of its own, `PreparableStatement`, which the DML builders are and the DDL
+ones are not.** PostgreSQL and SQLite bind no value in a definition, and MariaDB binds one in a
+column's default and not in its comment, so a table with a `prepare()` would bind on one engine what
+the next rejects.
+
+**Raw SQL has no type here.** `Expr::raw()` and `Expr::sql()` hold a fragment as often as a statement,
+and only whoever writes the text knows which. So it is theirs to say, in a class of their own that
+implements `Statement`, as [Statements](docs/statements.md#a-statement-of-your-own) shows.
+
 ## A statement reverses from what it holds
 
 **`reverse()` undoes what a builder holds the definition of, and refuses the rest.** A `CREATE`

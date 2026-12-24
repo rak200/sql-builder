@@ -11,6 +11,8 @@ use Rak200\SqlBuilder\Common\Enum\Sort\Direction as SortDirection;
 use Rak200\SqlBuilder\Common\Enum\Sort\Nulls as NullsPlacement;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Common\PreparableStatement;
+use Rak200\SqlBuilder\Common\SingleStatement;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Prepared\PreparedStatement;
 
@@ -20,10 +22,11 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class Set implements ExpressionInterface
+final class Set implements PreparableStatement
 {
     use Composable;
     use Pageable;
+    use SingleStatement;
 
     /** UNION set operator. */
     public const string UNION = 'UNION';
