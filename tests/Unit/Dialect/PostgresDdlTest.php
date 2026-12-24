@@ -14,6 +14,8 @@ use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
+use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
@@ -788,6 +790,36 @@ final class PostgresDdlTest extends TestCase
             ['ALTER TABLE "t" ALTER COLUMN "a" TYPE BIGINT, ALTER COLUMN "a" DROP NOT NULL, ALTER COLUMN "a" DROP DEFAULT'],
             Table::alter('t')->modifyColumn(Column::create('a', DataType::BigInt))->toStatements(new PostgresDialect())
         );
+    }
+
+    /**
+     * PostgreSQL has neither clause. One beside an index or a comment alone is refused too, whose own
+     * statements, no ALTER TABLE among them, would leave it out without a word.
+     *
+     * @param Closure(): string $render
+     */
+    #[DataProvider('clauseProvider')]
+    public function testALockAndAnAlgorithmAreRefused(Closure $render): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('PostgreSQL has neither LOCK nor ALGORITHM on ALTER TABLE; drop lock() and algorithm() from the one of rep.t.');
+
+        $render();
+    }
+
+    /** @return array<string, array{Closure(): string}> */
+    public static function clauseProvider(): array
+    {
+        $alter = static fn (): Table => Table::alter('rep.t');
+        $statements = static fn (Table $table): string => implode('; ', $table->toStatements(new PostgresDialect()));
+
+        return [
+            'a lock' => [static fn (): string => $alter()->dropColumn('a')->lock(AlterLock::Default)->toSql(new PostgresDialect())],
+            'an algorithm' => [static fn (): string => $alter()->dropColumn('a')->algorithm(AlterAlgorithm::Default)->toSql(new PostgresDialect())],
+            'a lock, in statements of their own' => [static fn (): string => $statements($alter()->dropColumn('a')->renameTo('u')->lock(AlterLock::None))],
+            'a lock beside an index alone' => [static fn (): string => $statements($alter()->index(Index::create('ix')->columns(['a']))->lock(AlterLock::None))],
+            'an algorithm beside a comment alone' => [static fn (): string => $statements($alter()->comment('x')->algorithm(AlterAlgorithm::Instant))],
+        ];
     }
 
     /**

@@ -73,6 +73,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   {@see TableRenderer}).
  * - **The validation of a constraint** is in an ALTER TABLE with other validations alone, as beside
  *   any other operation it blocks writes while it reads the table (see {@see TableRenderer}).
+ * - **`LOCK` and `ALGORITHM`** on an ALTER TABLE are refused, as PostgreSQL has neither (see
+ *   {@see TableRenderer}).
  * - **A comment** is a `COMMENT ON` of its own, which `Table::toStatements()` gives it; `toSql()`
  *   refuses one (see {@see TableRenderer}).
  * - **A lock** is refused on a query with GROUP BY, HAVING or DISTINCT, and on an operand of a set
@@ -107,7 +109,7 @@ class PostgresDialect extends DefaultDialect
             Feature::OnDuplicateKeyUpdate, Feature::OnConflictUpdateWithoutTarget, Feature::UpdateOrderByLimit,
             Feature::DeleteOrderByLimit, Feature::UpdateFromOrderBy, Feature::DeleteUsingOrderByLimit, Feature::IndexInTable,
             Feature::RenameWithOtherChanges, Feature::CommentInTable, Feature::ViewIfNotExists, Feature::LockWithGrouping,
-            Feature::LockInSetOperation => false,
+            Feature::LockInSetOperation, Feature::AlterLockAlgorithm => false,
             default => parent::supportedSince($feature),
         };
     }

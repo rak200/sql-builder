@@ -10,6 +10,7 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Constraint;
+use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Dialect;
@@ -44,7 +45,8 @@ class TableRenderer implements ComponentRenderer
      * that stands alone gets an ALTER TABLE of its own, and one the engine takes only apart from an
      * operation before it starts the next. The operations keep their order, but where
      * {@see inOrder()} gives them another. A statement after a rename of the table names it as
-     * renamed, in the schema it was in.
+     * renamed, in the schema it was in. Each ALTER TABLE carries the table's `lock()` and `algorithm()`,
+     * which {@see checkClauses()} refuses first where the engine has neither.
      *
      * @return list<string>
      *
@@ -179,6 +181,15 @@ class TableRenderer implements ComponentRenderer
     }
 
     /**
+     * Refuse the `lock()` or the `algorithm()` of an ALTER TABLE where the engine has no such clause.
+     *
+     * It is asked of the whole ALTER TABLE before it is split, as well as of each one rendered: an
+     * index or a comment alone splits into statements that are no ALTER TABLE, and would lose the
+     * clause without a word.
+     */
+    protected function checkClauses(Table $table): void {}
+
+    /**
      * The operations of an ALTER TABLE in the order its statements run them, which is the order they
      * were queued in.
      *
@@ -190,15 +201,13 @@ class TableRenderer implements ComponentRenderer
     }
 
     /**
-     * Render ALTER TABLE, its operations in the order they were queued.
-     *
-     * A statement that adds or drops an index `concurrently()` ends with `, LOCK=NONE`, the form
-     * MariaDB takes it in, as it takes the index inside the table. It holds for the whole statement:
-     * MariaDB makes every change of it while the table takes writes, or fails rather than lock the
-     * table.
+     * Render ALTER TABLE, its operations in the order they were queued, and then the clauses that hold
+     * for all of them ({@see clauses()}).
      */
     protected function renderAlter(Table $component): string
     {
+        $this->checkClauses($component);
+
         if ($component->alterOperations === []) {
             throw new InvalidArgumentException('No ALTER TABLE operations defined.');
         }
@@ -212,7 +221,7 @@ class TableRenderer implements ComponentRenderer
             $component->alterOperations
         );
 
-        return $sql . ' ' . implode(', ', $operations) . (self::addsConcurrently($component) ? ', LOCK=NONE' : '');
+        return $sql . ' ' . implode(', ', [...$operations, ...self::clauses($component)]);
     }
 
     /**
@@ -354,6 +363,8 @@ class TableRenderer implements ComponentRenderer
             return [$this->render($table)];
         }
 
+        $this->checkClauses($table);
+
         $pieces = [];
         $name = $table->name;
         $group = null;
@@ -377,10 +388,10 @@ class TableRenderer implements ComponentRenderer
                 $pieces[] = self::indexDropOn($table, $name, $operation['name'], $operation['index'] ?? null);
                 $group = null;
             } elseif ($this->standsAlone($operation)) {
-                $pieces[] = $this->queue(Table::alter($name), $operation);
+                $pieces[] = $this->queue(self::part($table, $name), $operation);
                 $group = null;
             } elseif ($group === null || $this->apartFrom($group->alterOperations, $operation)) {
-                $group = $this->queue(Table::alter($name), $operation);
+                $group = $this->queue(self::part($table, $name), $operation);
                 $pieces[] = $group;
             } else {
                 $this->queue($group, $operation);
@@ -401,6 +412,12 @@ class TableRenderer implements ComponentRenderer
             },
             $pieces
         );
+    }
+
+    /** An ALTER TABLE for some of the table's operations, by the name it has at that point, under its clauses. */
+    private static function part(Table $table, string $name): Table
+    {
+        return Table::alter($name)->lock($table->lock)->algorithm($table->algorithm);
     }
 
     /**
@@ -515,8 +532,32 @@ class TableRenderer implements ComponentRenderer
         return $given?->cascade === true ? $drop->cascade() : $drop;
     }
 
-    /** Whether an ALTER TABLE adds or drops an index while the table takes writes. */
-    private static function addsConcurrently(Table $table): bool
+    /**
+     * The clauses that end an ALTER TABLE, in the form MariaDB takes them, and hold for every change of
+     * it: `ALGORITHM`, and `LOCK`, which is `NONE` where the statement adds or drops an index
+     * `concurrently()`, as MariaDB takes the index inside the table.
+     *
+     * @return list<string>
+     *
+     * @throws InvalidArgumentException for an index added or dropped `concurrently()` under another lock
+     */
+    private static function clauses(Table $table): array
+    {
+        $index = self::concurrentIndex($table);
+        if ($index !== null && $table->lock !== null && $table->lock !== AlterLock::None) {
+            throw new InvalidArgumentException("Index {$index->name} is concurrently(), which is LOCK=NONE, and lock() names LOCK={$table->lock->value} for the same ALTER TABLE; drop one of the two.");
+        }
+
+        $lock = $index === null ? $table->lock : AlterLock::None;
+
+        return [
+            ...$table->algorithm === null ? [] : ["ALGORITHM={$table->algorithm->value}"],
+            ...$lock === null ? [] : ["LOCK={$lock->value}"],
+        ];
+    }
+
+    /** The first index an ALTER TABLE adds or drops while the table takes writes, or null for none. */
+    private static function concurrentIndex(Table $table): ?Index
     {
         foreach ($table->alterOperations as $operation) {
             $index = match ($operation['type']) {
@@ -525,11 +566,11 @@ class TableRenderer implements ComponentRenderer
                 default => null,
             };
             if ($index?->concurrently === true) {
-                return true;
+                return $index;
             }
         }
 
-        return false;
+        return null;
     }
 
     /**

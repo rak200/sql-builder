@@ -15,6 +15,8 @@ use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
+use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
@@ -472,6 +474,7 @@ final class SqliteDdlTest extends TestCase
         $notTheKey = 'SQLite auto-increments only an integer column that is the whole primary key, which id is not.';
         $noCascade = 'SQLite %s does not support CASCADE / RESTRICT.';
         $concurrently = 'SQLite builds and drops an index while it holds the write lock of the database; drop concurrently().';
+        $noClause = 'SQLite has neither LOCK nor ALGORITHM on ALTER TABLE; drop lock() and algorithm() from the one of t.';
         $methods = [];
 
         foreach ([IndexMethod::Hash, IndexMethod::Gist, IndexMethod::SpGist, IndexMethod::Gin, IndexMethod::Brin] as $method) {
@@ -555,6 +558,13 @@ final class SqliteDdlTest extends TestCase
             'VALIDATE CONSTRAINT' => [
                 static fn (Dialect $d): string => $alter()->validateConstraint('ck')->toSql($d),
                 'SQLite has no ALTER TABLE ... VALIDATE CONSTRAINT, as it adds no constraint NOT VALID.',
+            ],
+            'LOCK on ALTER TABLE' => [static fn (Dialect $d): string => $alter()->dropColumn('a')->lock(AlterLock::Default)->toSql($d), $noClause],
+            'ALGORITHM on ALTER TABLE' => [static fn (Dialect $d): string => $alter()->dropColumn('a')->algorithm(AlterAlgorithm::Default)->toSql($d), $noClause],
+            'LOCK beside an index alone' => [static fn (Dialect $d): string => implode('; ', $alter()->index($index())->lock(AlterLock::None)->toStatements($d)), $noClause],
+            'ALGORITHM beside an index dropped alone' => [
+                static fn (Dialect $d): string => implode('; ', $alter()->dropIndex('ix')->algorithm(AlterAlgorithm::Instant)->toStatements($d)),
+                $noClause,
             ],
             'ADD COLUMN with a primary key' => [
                 static fn (Dialect $d): string => $alter()->addColumn($column()->primaryKey())->toSql($d),

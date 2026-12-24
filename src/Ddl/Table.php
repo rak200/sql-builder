@@ -8,6 +8,8 @@ use InvalidArgumentException;
 use Rak200\Collections\Vector;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Name;
+use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
+use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
 
@@ -67,6 +69,12 @@ class Table implements Reversible
      * @var list<AlterOperation>
      */
     public private(set) array $alterOperations = [];
+
+    /** The lock the ALTER TABLE holds while it runs, from {@see lock()}, or null to leave it to the engine. */
+    public private(set) ?AlterLock $lock = null;
+
+    /** How the engine makes the changes of the ALTER TABLE, from {@see algorithm()}, or null to leave it to the engine. */
+    public private(set) ?AlterAlgorithm $algorithm = null;
 
     /**
      * Table columns (CREATE mode).
@@ -402,6 +410,48 @@ class Table implements Reversible
     }
 
     /**
+     * Name the lock the ALTER TABLE holds while it runs, MariaDB's `LOCK` (ALTER mode only); null names
+     * none.
+     *
+     * Under `AlterLock::None`, MariaDB refuses the ALTER TABLE, before it changes anything, where it
+     * cannot make a change of it while the table is written. PostgreSQL and SQLite have no such clause,
+     * and their dialects refuse it.
+     *
+     * Every statement of {@see toStatements()} carries the clause, and {@see reverse()} keeps it. A
+     * table is renamed only under a lock that holds back its reads and writes, so the MariaDB dialect
+     * refuses `None` and `Shared` beside {@see renameTo()}, before the changes ahead of the rename run.
+     * An index added or dropped `concurrently()` is `LOCK=NONE` too, and takes no other lock beside it.
+     */
+    public function lock(?AlterLock $lock): static
+    {
+        $this->ensureMode(self::MODE_ALTER, 'alter');
+        $this->lock = $lock;
+
+        return $this;
+    }
+
+    /**
+     * Name how the engine makes the changes of the ALTER TABLE, MariaDB's `ALGORITHM` (ALTER mode only);
+     * null names nothing.
+     *
+     * Under `AlterAlgorithm::Instant`, `NoCopy` or `Inplace`, MariaDB refuses the ALTER TABLE, before it
+     * changes anything, where a change of it takes more work than that. PostgreSQL and SQLite have no
+     * such clause, and their dialects refuse it.
+     *
+     * Every statement of {@see toStatements()} carries the clause, and {@see reverse()} keeps it. Under
+     * `AlterAlgorithm::Copy`, MariaDB copies the table whatever the changes are, and gets two of them
+     * wrong without a word: it loses the foreign keys of a table it renames, and keeps one that
+     * {@see dropConstraint()} drops by its name. The MariaDB dialect refuses both there.
+     */
+    public function algorithm(?AlterAlgorithm $algorithm): static
+    {
+        $this->ensureMode(self::MODE_ALTER, 'alter');
+        $this->algorithm = $algorithm;
+
+        return $this;
+    }
+
+    /**
      * Describe the table with a comment. In `CREATE` mode it is the table's comment; in `ALTER` mode it
      * queues a change to it, and an empty comment, `''`, removes the one the table has. The other
      * statements ignore it.
@@ -508,7 +558,8 @@ class Table implements Reversible
      *
      * CREATE TABLE reverses to DROP TABLE, with `IF EXISTS` where it had `IF NOT EXISTS`, which drops
      * its indexes and comments with it. ALTER TABLE reverses to an ALTER TABLE of the table by the
-     * name its renames leave it with, which undoes each operation, the last first:
+     * name its renames leave it with, with its {@see lock()} and its {@see algorithm()}, which undoes
+     * each operation, the last first:
      *
      * - an added column, index or constraint is dropped, holding its definition;
      * - a column, index or constraint dropped with its definition is added back. A column added
@@ -578,7 +629,7 @@ class Table implements Reversible
             }
         }
 
-        $reversed = static::alter($name);
+        $reversed = static::alter($name)->lock($this->lock)->algorithm($this->algorithm);
         $reversed->alterOperations = array_reverse($undone);
 
         return $reversed;

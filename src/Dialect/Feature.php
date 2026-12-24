@@ -178,6 +178,12 @@ enum Feature
      */
     case NotValidConstraint;
 
+    /**
+     * How much an `ALTER TABLE` may lock its table, and how the engine makes its changes, from
+     * `Table::lock()` and `Table::algorithm()`.
+     */
+    case AlterLockAlgorithm;
+
     /** A comment on a table or a column, from `Table::comment()` or `Column::comment()`. */
     case Comments;
 
