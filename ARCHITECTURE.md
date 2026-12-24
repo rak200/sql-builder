@@ -247,11 +247,20 @@ name holds two backticks. The quoting used to collapse a doubled quote character
 name, and that collapse is what let a request string close its identifier and read another table
 through a prepared statement with nothing bound.
 
+**A dot that is part of a name is escaped, `\.`**, since PostgreSQL, MariaDB and SQLite all take a
+table called `user.rule`. `Name` reads the parts for the whole library, and `Name::escape()` writes one
+from any text. Three alternatives were left out. Reading a name that arrives already quoted would bring
+back what the collapse let through. A type for a name would change the signature of every method that
+takes one. Doubling the dot, as in `user..rule`, looks like a slip, and could not tell a part that ends
+in a dot from the next one starting with it. The escape costs a name that held a backslash right before
+a dot, or two backslashes in a row, which now reads otherwise; any other name reads as it did.
+
 **An index's name is one identifier, a `.` in it included.** An index lives in its table's schema on
 MariaDB, PostgreSQL and SQLite, so its name never carries one: `quoteSingleIdentifier()` quotes it
-whole, `rep.ix` as `` `rep.ix` ``. The schema comes from the index's table, and each dialect writes it
-where its engine takes it: on the table in PostgreSQL's CREATE INDEX, before the index's name in its
-DROP INDEX and in SQLite, and into the flattened table name on MariaDB.
+whole, `rep.ix` as `` `rep.ix` ``. It reads an escape too, so that a name can be written one way
+everywhere. The schema comes from the index's table, and each dialect writes it where its engine
+takes it: on the table in PostgreSQL's CREATE INDEX, before the index's name in its DROP INDEX and
+in SQLite, and into the flattened table name on MariaDB.
 
 ## An alias renders where it is a projection
 

@@ -565,6 +565,10 @@ final class TableTest extends TestCase
             ['ALTER TABLE `t` RENAME TO `u`', 'ALTER TABLE `u` DROP COLUMN `a`'],
             $renderer->renderStatements(Table::alter('t')->renameTo('u')->dropColumn('a'))
         );
+        $this->assertSame(
+            ['ALTER TABLE `rep`.`t.1` RENAME TO `t.2`', 'ALTER TABLE `rep`.`t.2` DROP COLUMN `a`'],
+            $renderer->renderStatements(Table::alter('rep.t\.1')->renameTo('t\.2')->dropColumn('a'))
+        );
     }
 
     public function testCascadeClearsAnEarlierRestrict(): void
@@ -917,6 +921,8 @@ final class TableTest extends TestCase
         $this->assertSame('ALTER TABLE `rep`.`u` RENAME TO `t`', (string) Table::alter('rep.t')->renameTo('u')->reverse());
         $this->assertSame('ALTER TABLE `arch`.`u` RENAME TO `rep`.`t`', (string) Table::alter('rep.t')->renameTo('arch.u')->reverse());
         $this->assertSame('ALTER TABLE `rep`.`v` RENAME TO `u`, RENAME TO `t`', (string) Table::alter('rep.t')->renameTo('u')->renameTo('v')->reverse());
+        $this->assertSame('ALTER TABLE `rep`.`t.2` RENAME TO `t.1`', (string) Table::alter('rep.t\.1')->renameTo('t\.2')->reverse());
+        $this->assertSame('ALTER TABLE `arch`.`t.2` RENAME TO `rep`.`t.1`', (string) Table::alter('rep.t\.1')->renameTo('arch.t\.2')->reverse());
     }
 
     /**

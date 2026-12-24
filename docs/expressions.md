@@ -43,6 +43,8 @@ Two distinct factories — same name, different purpose:
 | `Expr::ref($name)` | `Reference\Column` | column references inside conditions, ORDER BY, GROUP BY, JOIN ON |
 | `Expr::identifier($name)` | `Reference\Identifier` | bare names in `USING (...)` (rejects dots) |
 
+In the first two a dot separates a schema, a table and a column, and `\.` is [a dot that is part of a name](names.md).
+
 ```php
 Expr::col('email', 'contact_email');  // `email` AS `contact_email` — in SELECT
 Expr::ref('u.id');                     // `u`.`id` — in WHERE and JOIN

@@ -22,6 +22,7 @@ use Rak200\SqlBuilder\Common\Enum\Operator\Math;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Check;
@@ -1344,20 +1345,6 @@ final class EngineTest extends TestCase
     }
 
     /**
-     * Each engine with PDO preparing on the server, then emulating the prepare.
-     *
-     * @return iterable<string, array{'mariadb'|'postgres', bool}>
-     */
-    public static function engines(): iterable
-    {
-        foreach (['mariadb' => 'MariaDB', 'postgres' => 'PostgreSQL'] as $engine => $name) {
-            yield "{$name}, native prepares" => [$engine, false];
-
-            yield "{$name}, emulated prepares" => [$engine, true];
-        }
-    }
-
-    /**
      * MariaDB's multi-table UPDATE takes a LIMIT, and the sorted one the dialect refuses is one it
      * gets wrong: sorted on the other table's column, it sets each row from the last row the join
      * read (MDEV-41585). Where the last assertion fails, MariaDB sets those rows right, and the
@@ -1505,6 +1492,99 @@ final class EngineTest extends TestCase
             $this->assertInstanceOf(PDOStatement::class, $columns);
             $this->assertSame(['a', 'b'], $columns->fetchAll(PDO::FETCH_COLUMN));
             $this->assertSame(['sqlb_kept.ix_b'], $this->indexes());
+        } finally {
+            $this->pdo->rollBack();
+        }
+    }
+
+    /**
+     * A dot escaped in the name of a table, a column, a key and an alias, which each engine keeps in the
+     * name (#174). Split there, the name was another table's, or no name at all. The builder renders no
+     * temporary table, so the case makes it one.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testANameKeepsItsEscapedDot(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $create = Table::create('sqlb\.t')
+            ->column(Column::create('id', DataType::Int)->primaryKey())
+            ->column(Column::create('full\.name', DataType::VarChar)->length(32))
+            ->constraint(UniqueKey::create('sqlb\.uq')->columns(['full\.name']))
+        ;
+        $this->pdo->exec(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $create->toSql($this->dialect)));
+
+        $insert = Insert::create()->into('sqlb\.t')->columns('id', 'full\.name')->values(1, 'ana')->values(2, 'bia');
+        $this->assertSame(2, $this->change($insert->prepare($this->dialect)));
+        $upsert = Insert::create()->into('sqlb\.t')->columns('id', 'full\.name')->values(1, 'eva')->onConflict('id')->doUpdate(['full\.name' => Expr::excluded('full\.name')]);
+        $this->change($upsert->prepare($this->dialect));
+        $update = Update::create()->table('sqlb\.t')->set('full\.name', Expr::ref('users.email'))->from('users')->where(Expr::and(Expr::eq('sqlb\.t.id', 2), Expr::eq('users.id', 2)));
+        $this->assertSame(1, $this->change($update->prepare($this->dialect)));
+
+        $names = Select::create()->select(Expr::col('sqlb\.t.full\.name', 'the\.name'))->from('sqlb\.t')->orderBy('the\.name');
+        $rows = $this->pdo->query($names->toSql($this->dialect));
+        $this->assertInstanceOf(PDOStatement::class, $rows);
+        $this->assertSame([['the.name' => 'bia@example.test'], ['the.name' => 'eva']], $rows->fetchAll(PDO::FETCH_ASSOC));
+
+        $this->pdo->exec(Table::alter('sqlb\.t')->renameTo('sqlb\.u')->toSql($this->dialect));
+        $this->assertSame(1, $this->change(Delete::create()->from('sqlb\.u')->where(Expr::eq('full\.name', 'eva'))->prepare($this->dialect)));
+        $this->assertSame([['2']], $this->table("SELECT id FROM {$this->quote}sqlb.u{$this->quote}"));
+    }
+
+    /**
+     * Each engine with PDO preparing on the server, then emulating the prepare.
+     *
+     * @return iterable<string, array{'mariadb'|'postgres', bool}>
+     */
+    public static function engines(): iterable
+    {
+        foreach (['mariadb' => 'MariaDB', 'postgres' => 'PostgreSQL'] as $engine => $name) {
+            yield "{$name}, native prepares" => [$engine, false];
+
+            yield "{$name}, emulated prepares" => [$engine, true];
+        }
+    }
+
+    /**
+     * The same in a schema of PostgreSQL's (#174): the table is created there, renamed and renamed back
+     * by the reverse, referenced by another, and its index dropped from the schema. A name taken from the
+     * catalog and escaped is the table's again. PostgreSQL runs DDL inside a transaction, and the case
+     * rolls it back.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('postgres')]
+    public function testATableNamedWithADotStaysInItsSchema(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->beginTransaction();
+
+        try {
+            $this->pdo->exec('CREATE SCHEMA sqlb_kept');
+            $run = function (Index|Table $builder): void {
+                foreach ($builder instanceof Table ? $builder->toStatements($this->dialect) : [$builder->toSql($this->dialect)] as $sql) {
+                    $this->pdo->exec($sql);
+                }
+            };
+            $tables = "SELECT tablename FROM pg_tables WHERE schemaname = 'sqlb_kept' ORDER BY 1";
+            $run(Table::create('sqlb_kept.user\.rule')->column(Column::create('id', DataType::Int)->primaryKey())->index(Index::create('ix')->columns(['id'])));
+            $run(Table::create('sqlb_kept.child')->column(Column::create('rule', DataType::Int))->constraint(ForeignKey::create('fk')->columns(['rule'])->references('sqlb_kept.user\.rule', ['id'])));
+            $this->assertSame([['child'], ['user.rule']], $this->table($tables));
+
+            $rename = Table::alter('sqlb_kept.user\.rule')->renameTo('user\.role')->addColumn(Column::create('b', DataType::Int));
+            $run($rename);
+            $this->assertSame([['child'], ['user.role']], $this->table($tables));
+            $run($rename->reverse());
+            $this->assertSame([['child'], ['user.rule']], $this->table($tables));
+
+            $run(Index::drop('ix')->table('sqlb_kept.user\.rule'));
+            $this->assertSame(['sqlb_kept."user.rule_pkey"'], $this->indexes());
+
+            foreach ($this->table($tables) as [$name]) {
+                $run(Table::drop('sqlb_kept.' . Name::escape((string) $name)));
+            }
+            $this->assertSame([], $this->table($tables));
         } finally {
             $this->pdo->rollBack();
         }

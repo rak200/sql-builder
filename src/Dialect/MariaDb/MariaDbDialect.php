@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Dialect\MariaDb;
 
 use InvalidArgumentException;
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
@@ -178,7 +179,7 @@ class MariaDbDialect extends DefaultDialect
      */
     public function resolveTableName(string $name): string
     {
-        return str_replace('.', '_', $name);
+        return implode('_', Name::parts($name));
     }
 
     /**
@@ -187,7 +188,7 @@ class MariaDbDialect extends DefaultDialect
      */
     public function resolveColumnReference(string $name): string
     {
-        $parts = explode('.', $name);
+        $parts = Name::parts($name);
         if (count($parts) < 3) {
             return $name;
         }

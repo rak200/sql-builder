@@ -40,6 +40,7 @@ use Rak200\SqlBuilder\Common\Expression\UuidOutput as UuidOutputExpression;
 use Rak200\SqlBuilder\Common\Expression\Value as ValueExpression;
 use Rak200\SqlBuilder\Common\Expression\Window as WindowExpression;
 use Rak200\SqlBuilder\Common\Join;
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
 use Rak200\SqlBuilder\Common\Reference\Identifier as SimpleIdentifier;
@@ -595,19 +596,20 @@ class DefaultDialect extends Dialect
     }
 
     /**
-     * Quote each `.`-separated part of a name in `$quote` through {@see quotePart()}, and leave a part
-     * that is exactly `*` bare.
+     * Quote each part of a name in `$quote` through {@see quotePart()}, a dot between each two, and
+     * leave a part that is exactly `*` bare.
      */
     protected function quoteParts(string $identifier, string $quote): string
     {
         return implode('.', array_map(
             fn (string $part): string => $part === '*' ? $part : $this->quotePart($part, $quote),
-            explode('.', $identifier)
+            Name::parts($identifier)
         ));
     }
 
     /**
-     * Quote one identifier in `$quote`, whatever it holds, dots included.
+     * Quote one identifier in `$quote`, whatever it holds, dots included, its escapes read by
+     * {@see Name::unescape()}.
      *
      * The quote character inside it is doubled, the escape every engine here reads, so the identifier
      * is quoted as the text it holds and cannot end its own quoting. Collapsing a doubled quote
@@ -616,7 +618,7 @@ class DefaultDialect extends Dialect
      */
     protected function quotePart(string $identifier, string $quote): string
     {
-        return $quote . str_replace($quote, $quote . $quote, $identifier) . $quote;
+        return $quote . str_replace($quote, $quote . $quote, Name::unescape($identifier)) . $quote;
     }
 
     // --- Renderer factories (override-points) -----------------------------

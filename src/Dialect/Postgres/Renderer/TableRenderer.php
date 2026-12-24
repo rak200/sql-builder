@@ -6,6 +6,7 @@ namespace Rak200\SqlBuilder\Dialect\Postgres\Renderer;
 
 use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -109,8 +110,8 @@ class TableRenderer extends BaseTableRenderer
      */
     protected function renderAlterOperation(Table $table, array $operation): string
     {
-        if ($operation['type'] === 'RENAME TO' && str_contains($operation['name'], '.')) {
-            throw new UnsupportedFeatureException("PostgreSQL renames a table inside its own schema, and moves it to another with SET SCHEMA; name {$operation['name']} without the schema.");
+        if ($operation['type'] === 'RENAME TO' && Name::isQualified($operation['name'])) {
+            throw new UnsupportedFeatureException("PostgreSQL renames a table inside its own schema, and moves it to another with SET SCHEMA; name {$operation['name']} without the schema, or write \\. for a dot that is part of the name.");
         }
 
         return $operation['type'] === 'MODIFY COLUMN'

@@ -32,6 +32,12 @@ final class LockTest extends TestCase
         $this->assertSame(['jobs', 'u'], new Lock(Strength::Update, ['a' => 'jobs', 7 => 'u'])->tables);
     }
 
+    /** A dot of a table's own name is no schema (#174). */
+    public function testATableIsNamedWithADotOfItsOwn(): void
+    {
+        $this->assertSame(['jobs\.old'], new Lock(Strength::Update, ['jobs\.old'])->tables);
+    }
+
     /** PostgreSQL rejects a qualified name after OF; a name the FROM clause gives is never qualified. */
     #[DataProvider('namesRefused')]
     public function testATableThatIsNotANameTheFromClauseGivesIsRefused(string $table): void
@@ -48,6 +54,8 @@ final class LockTest extends TestCase
         yield 'empty' => [''];
 
         yield 'with a schema' => ['public.jobs'];
+
+        yield 'with a schema, and a dot of its own' => ['public.jobs\.old'];
     }
 
     public function testWaitingKeepsTheRestAndLeavesTheLockAsItWas(): void

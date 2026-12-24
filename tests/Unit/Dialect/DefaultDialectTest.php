@@ -287,6 +287,25 @@ final class DefaultDialectTest extends TestCase
         $this->assertSame('`a"b`', $dialect->quoteIdentifier('a"b'));
     }
 
+    /** `\.` is a dot of the part it is in, and `\\` a backslash; before any other character a backslash stands for itself (#174). */
+    public function testQuoteIdentifierKeepsAnEscapedDotInItsPart(): void
+    {
+        $dialect = Dialect::default();
+        $this->assertSame('`auth`.`user.rule`', $dialect->quoteIdentifier('auth.user\.rule'));
+        $this->assertSame('`a.b`.`c.d`.*', $dialect->quoteIdentifier('a\.b.c\.d.*'));
+        $this->assertSame('`a\`.`b`', $dialect->quoteIdentifier('a\\\.b'));
+        $this->assertSame('`App\User`.`id`', $dialect->quoteIdentifier('App\User.id'));
+        $this->assertSame('`a.``b`', $dialect->quoteIdentifier('a\.`b'));
+    }
+
+    /** An escape reads the same where the name is one identifier already, so a name can be written one way everywhere (#174). */
+    public function testQuoteSingleIdentifierReadsAnEscape(): void
+    {
+        $dialect = Dialect::default();
+        $this->assertSame('`rep.ix`', $dialect->quoteSingleIdentifier('rep\.ix'));
+        $this->assertSame('`App\User.ix`', $dialect->quoteSingleIdentifier('App\User.ix'));
+    }
+
     public function testQuoteSingleIdentifierQuotesTheWholeName(): void
     {
         $dialect = Dialect::default();

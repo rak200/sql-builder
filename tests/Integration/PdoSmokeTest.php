@@ -24,6 +24,7 @@ use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
+use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Reversible;
@@ -1074,6 +1075,28 @@ final class PdoSmokeTest extends TestCase
 
         $this->pdo->exec(Index::drop('main.ix')->table('rep.events')->toSql($this->dialect));
         $this->assertSame([], $this->column("SELECT `name` FROM `rep`.sqlite_master WHERE `type` = 'index'"));
+    }
+
+    /**
+     * A dot escaped in a table's name and a column's, which SQLite keeps in the name, in the database the
+     * table is in (#174): through its index, a foreign key that references it, and its rename. Split at the
+     * dot, the name was a syntax error, and the last two were refused.
+     */
+    public function testANameKeepsItsEscapedDot(): void
+    {
+        $this->pdo->exec("ATTACH DATABASE ':memory:' AS `rep`");
+        $rule = Table::create('rep.user\.rule')->column(Column::create('id', DataType::Int)->primaryKey())->column(Column::create('full\.name', DataType::Text));
+        $this->pdo->exec($rule->toSql($this->dialect));
+        $child = Table::create('rep.child')->column(Column::create('rule', DataType::Int))->constraint(ForeignKey::create('fk')->columns(['rule'])->references('user\.rule', ['id']));
+        $this->pdo->exec($child->toSql($this->dialect));
+        $this->pdo->exec(Index::create('ix')->table('rep.user\.rule')->columns(['full\.name'])->toSql($this->dialect));
+        $this->pdo->exec(Insert::create()->into('rep.user\.rule')->columns('id', 'full\.name')->values(1, 'ana')->toSql($this->dialect));
+        $this->pdo->exec(Table::alter('rep.user\.rule')->renameTo('user\.role')->toSql($this->dialect));
+
+        $this->assertSame(['ana'], $this->column(Select::create()->select('rep.user\.role.full\.name')->from('rep.user\.role')));
+        $this->assertSame(['child', 'user.role'], $this->column("SELECT `name` FROM `rep`.sqlite_master WHERE `type` = 'table' ORDER BY `name`"));
+        $this->assertSame(['user.role'], $this->column("SELECT `tbl_name` FROM `rep`.sqlite_master WHERE `name` = 'ix'"));
+        $this->assertSame(['user.role'], $this->column("SELECT `table` FROM `rep`.pragma_foreign_key_list('child')"));
     }
 
     /**

@@ -6,6 +6,7 @@ namespace Rak200\SqlBuilder\Dialect\Sqlite\Renderer;
 
 use Rak200\Collections\Vector;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
@@ -85,7 +86,7 @@ class TableRenderer extends BaseTableRenderer
             $operation['type'] === 'ADD CONSTRAINT',
             $operation['type'] === 'DROP CONSTRAINT' => "SQLite has no ALTER TABLE ... {$operation['type']}; build a new table and copy the rows instead.",
             $operation['type'] === 'ADD COLUMN' && $operation['column']->primaryKey => "SQLite cannot add a primary key to a table; declare {$operation['column']->name} in CREATE TABLE.",
-            $operation['type'] === 'RENAME TO' && str_contains($operation['name'], '.') => "SQLite renames a table inside its own database; name {$operation['name']} without the schema.",
+            $operation['type'] === 'RENAME TO' && Name::isQualified($operation['name']) => "SQLite renames a table inside its own database; name {$operation['name']} without the schema, or write \\. for a dot that is part of the name.",
             default => null,
         };
 

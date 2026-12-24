@@ -136,6 +136,11 @@ protected `columnSize()`, even where its name for the type takes none, as SQLite
 MariaDB's `BINARY(16)` do: it refuses a scale on any type but `Decimal`, and a `Decimal`'s precision
 of 0.
 
+A dialect or a renderer that takes a name apart does it with `Name`, which leaves an
+[escaped dot](names.md) in its part. `Name::parts()` gives the parts as they are written, and
+`Name::isQualified()` whether there is more than one. `Name::unqualified()` is the last,
+`Name::qualifier()` what comes before it, and `Name::unescape()` the text a part stands for.
+
 Two more reach no renderer. `parameterValue()` is the value a placeholder carries for a value a
 statement was given: a backed enum's value, a date and time's text, a `Stringable`'s string, or a
 refusal for what PDO cannot bind. `PreparedStatement` calls it for every value, under `prepare()` and

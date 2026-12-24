@@ -114,12 +114,14 @@ final class PostgresDialectTest extends TestCase
         $this->assertSame('"t"""."id"', $dialect->quoteIdentifier('t".id'));
         $this->assertSame('"a`b"', $dialect->quoteIdentifier('a`b'));
         $this->assertSame('"u".*', $dialect->quoteIdentifier('u.*'));
+        $this->assertSame('"auth"."user.""rule"', $dialect->quoteIdentifier('auth.user\."rule'));
     }
 
     public function testASingleIdentifierIsQuotedWhole(): void
     {
         $dialect = new PostgresDialect();
         $this->assertSame('"rep.ix"', $dialect->quoteSingleIdentifier('rep.ix'));
+        $this->assertSame('"rep.ix"', $dialect->quoteSingleIdentifier('rep\.ix'));
         $this->assertSame('"a""b.c"', $dialect->quoteSingleIdentifier('a"b.c'));
         $this->assertSame('"a`b"', $dialect->quoteSingleIdentifier('a`b'));
     }

@@ -50,6 +50,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ViewRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Delete;
 use Rak200\SqlBuilder\Dml\Insert;
+use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Update;
 
 /**
@@ -132,6 +133,14 @@ final class MariaDbDialectTest extends TestCase
             'UPDATE `users` AS `u`, `audit` AS `a`, `logs` SET `u`.`name` = `a`.`name`, `a`.`seen` = TRUE WHERE (`a`.`user_id` = `u`.`id`) LIMIT 10',
             $update->toSql(new MariaDbDialect())
         );
+    }
+
+    /** A dot of a column's own name qualifies nothing, so the target still qualifies the column (#174). */
+    public function testAMultiTableUpdateQualifiesAColumnWithADotInItsName(): void
+    {
+        $update = Update::create()->table('users', 'u')->set('full\.name', 1)->set('u.last\.name', 2)->from('audit');
+
+        $this->assertSame('UPDATE `users` AS `u`, `audit` SET `u`.`full.name` = 1, `u`.`last.name` = 2', $update->toSql(new MariaDbDialect()));
     }
 
     /** A target without an alias qualifies its columns by its name, flattened like every name. */
@@ -395,6 +404,18 @@ final class MariaDbDialectTest extends TestCase
 
         $this->assertSame('users', $dialect->resolveTableName('users'));
         $this->assertSame('reporting_events', $dialect->resolveTableName('reporting.events'));
+    }
+
+    /** A dot of the name is no separator, so it stays where it is, escaped for the quoting that comes after (#174). */
+    public function testAnEscapedDotIsNotFlattened(): void
+    {
+        $dialect = new MariaDbDialect();
+
+        $this->assertSame('user\.rule', $dialect->resolveTableName('user\.rule'));
+        $this->assertSame('auth_user\.rule', $dialect->resolveTableName('auth.user\.rule'));
+        $this->assertSame('user\.rule.id', $dialect->resolveColumnReference('user\.rule.id'));
+        $this->assertSame('auth_user\.rule.full\.name', $dialect->resolveColumnReference('auth.user\.rule.full\.name'));
+        $this->assertSame('SELECT `auth_user.rule`.`full.name` FROM `auth_user.rule`', Select::create()->select('auth.user\.rule.full\.name')->from('auth.user\.rule')->toSql($dialect));
     }
 
     public function testAPlainInsertRendersOnTheBaseDialect(): void

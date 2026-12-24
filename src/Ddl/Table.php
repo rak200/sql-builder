@@ -7,6 +7,7 @@ namespace Rak200\SqlBuilder\Ddl;
 use InvalidArgumentException;
 use Rak200\Collections\Vector;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
 
@@ -295,7 +296,8 @@ class Table implements Reversible
      * Queue a `RENAME TO new_name` for the whole table (ALTER mode only).
      *
      * A new name without a schema keeps the table in the one it is in. The PostgreSQL and SQLite
-     * dialects refuse one with a schema, as those engines rename a table inside its own.
+     * dialects refuse one with a schema, as those engines rename a table inside its own. A dot that is
+     * part of the new name is written `\.`, so that it ends no schema ({@see Name}).
      */
     public function renameTo(string $newName): static
     {
@@ -595,7 +597,7 @@ class Table implements Reversible
                 ? ['type' => 'ADD CONSTRAINT', 'constraint' => clone $operation['constraint']]
                 : throw new IrreversibleException("dropConstraint() holds no definition of {$operation['name']} to add it back; give it the constraint."),
             'RENAME COLUMN' => ['type' => 'RENAME COLUMN', 'old' => $operation['new'], 'new' => $operation['old']],
-            'RENAME TO' => ['type' => 'RENAME TO', 'name' => str_contains($operation['name'], '.') ? $name : self::unqualified($name)],
+            'RENAME TO' => ['type' => 'RENAME TO', 'name' => Name::isQualified($operation['name']) ? $name : Name::unqualified($name)],
             'MODIFY COLUMN' => isset($operation['from'])
                 ? ['type' => 'MODIFY COLUMN', 'column' => clone $operation['from'], 'from' => clone $operation['column']]
                 : throw new IrreversibleException("modifyColumn() holds {$operation['column']->name} as it will be, not as it was, so it cannot be reversed; give it the Column it was, as from."),
@@ -611,23 +613,13 @@ class Table implements Reversible
         return (clone $index)->ifExists($index->ifNotExists)->ifNotExists($index->ifExists);
     }
 
-    /** The name without its schema. */
-    private static function unqualified(string $name): string
-    {
-        $dot = strrpos($name, '.');
-
-        return $dot === false ? $name : substr($name, $dot + 1);
-    }
-
     /**
      * The table's name after a rename, by the rule {@see TableRenderer} names it by: a new name that
      * names no schema keeps the table in the one it was in.
      */
     private static function renamed(string $name, string $new): string
     {
-        $dot = strrpos($name, '.');
-
-        return $dot === false || str_contains($new, '.') ? $new : substr($name, 0, $dot + 1) . $new;
+        return Name::isQualified($name) && !Name::isQualified($new) ? Name::qualifier($name) . '.' . $new : $new;
     }
 
     private function ensureMode(string $mode, string $factoryHint): void

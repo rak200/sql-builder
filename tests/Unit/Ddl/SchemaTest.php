@@ -12,6 +12,7 @@ use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
@@ -364,6 +365,13 @@ final class SchemaTest extends TestCase
                 'ALTER TABLE `rep`.`t` RENAME TO `u`',
                 'ALTER TABLE `rep`.`u` RENAME TO `t`',
             ],
+            'the table renamed in its schema, to a name with a dot' => [
+                static fn (): Table => Table::create('rep.t')->column($int('a')),
+                static fn (): Table => Table::create('rep.t\.2')->column($int('a')),
+                [],
+                'ALTER TABLE `rep`.`t` RENAME TO `t.2`',
+                'ALTER TABLE `rep`.`t.2` RENAME TO `t`',
+            ],
             'a comment given to the table' => [
                 static fn (): Table => $t($int('a')),
                 static fn (): Table => $t($int('a'))->comment('Orders'),
@@ -454,6 +462,21 @@ final class SchemaTest extends TestCase
             'an index by what its statement takes alone' => [
                 static fn (): Table => $t($int('a'))->index(Index::create('ix')->table('t')->columns(['a'])),
                 static fn (): Table => $t($int('a'))->index(Index::create('ix')->columns(['a'])->ifNotExists()->concurrently()),
+                [],
+            ],
+            'an index named with a dot, escaped in the first' => [
+                static fn (): Table => $t($int('a'))->index(Index::create('t\.ix')->columns(['a'])),
+                static fn (): Table => $t($int('a'))->index(Index::create('t.ix')->columns(['a'])),
+                [],
+            ],
+            'an index named with a dot, escaped in the second' => [
+                static fn (): Table => $t($int('a'))->index(Index::create('t.ix')->columns(['a'])),
+                static fn (): Table => $t($int('a'))->index(Index::create('t\.ix')->columns(['a'])),
+                [],
+            ],
+            'a column named with a backslash, by hand and through Name::escape()' => [
+                static fn (): Table => $t($int(Name::escape('App\Id'))),
+                static fn (): Table => $t($int('App\Id')),
                 [],
             ],
             'a constraint with no name in both' => [

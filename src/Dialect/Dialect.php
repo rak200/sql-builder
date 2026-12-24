@@ -42,6 +42,7 @@ use Rak200\SqlBuilder\Common\Expression\Value as ValueExpression;
 use Rak200\SqlBuilder\Common\Expression\Window as WindowExpression;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Join;
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
 use Rak200\SqlBuilder\Common\Reference\Identifier as SimpleIdentifier;
@@ -252,6 +253,7 @@ abstract class Dialect
 
     /**
      * Quote a SQL identifier (column name, table name, etc), each part of a qualified name on its own.
+     * An escaped dot is no end of a part, as {@see Name} says.
      *
      * @param string $identifier the identifier to quote
      *
@@ -261,7 +263,7 @@ abstract class Dialect
 
     /**
      * Quote one identifier whole, such as an index's name: a dot in it is part of the name, where
-     * {@see quoteIdentifier()} would start another part.
+     * {@see quoteIdentifier()} would start another part. An escape reads the same in both.
      *
      * @param string $identifier the identifier to quote, dots included
      *
@@ -358,7 +360,8 @@ abstract class Dialect
      *
      * Renderers that emit a *table* identifier (CREATE/ALTER TABLE, FROM,
      * JOIN, REFERENCES, ON, CREATE VIEW, CREATE SEQUENCE, …) must run table
-     * names through this hook before quoting.
+     * names through this hook before quoting. An override reads the name's parts with
+     * {@see Name::parts()}, which leaves an escaped dot in its part.
      *
      * @param string $name table name, optionally schema-qualified
      *
