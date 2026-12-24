@@ -12,7 +12,9 @@ use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\Truth;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Common\PreparableStatement;
 use Rak200\SqlBuilder\Common\Reference\Table as TableReference;
+use Rak200\SqlBuilder\Common\SingleStatement;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Prepared\PreparedStatement;
 
@@ -27,9 +29,10 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-final class Delete implements ExpressionInterface
+final class Delete implements PreparableStatement
 {
     use Composable;
+    use SingleStatement;
 
     /**
      * Target table reference.

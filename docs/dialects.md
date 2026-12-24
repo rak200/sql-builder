@@ -31,6 +31,9 @@ $query->toSql(new PostgresDialect());           // SELECT * FROM "users"
 $query->toSql(Dialect::fromDsn('pgsql://h/db')); // SELECT * FROM "users"
 ```
 
+Code that receives a builder it did not build takes it as a `Statement`, which has `toSql()` and the
+list of what to run, `toStatements()`: [Statements](statements.md).
+
 A dialect renders for one version of its engine, and `Dialect::fromPdo()` gives the one for the server
 a connection is open to, at that server's version: [Versions](#versions).
 

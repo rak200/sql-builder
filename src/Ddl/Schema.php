@@ -10,6 +10,7 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Common\Order;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnRef;
+use Rak200\SqlBuilder\Common\SingleStatement;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 
@@ -44,6 +45,8 @@ use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
  */
 class Schema implements Reversible
 {
+    use SingleStatement;
+
     /** Builds `CREATE SCHEMA`. */
     public const string MODE_CREATE = 'CREATE';
 

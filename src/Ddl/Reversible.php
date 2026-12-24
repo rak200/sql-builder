@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Ddl;
 
-use Rak200\SqlBuilder\Common\ExpressionInterface;
-use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Common\Statement;
 
 /**
- * A DDL statement that can say which statement undoes it: a {@see Table}, an {@see Index}, a
+ * A DDL {@see Statement} that can say which statement undoes it: a {@see Table}, an {@see Index}, a
  * {@see View}, a {@see Sequence} or a {@see Schema}.
  *
  * A list of them is undone by each one's reverse, the last first, so that what was created last, and
@@ -16,7 +15,7 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
-interface Reversible extends ExpressionInterface
+interface Reversible extends Statement
 {
     /**
      * The statement that undoes this one, as a new builder; this one is left as it was.
@@ -28,7 +27,4 @@ interface Reversible extends ExpressionInterface
      * @throws IrreversibleException when the statement does not hold what undoing it takes
      */
     public function reverse(): static;
-
-    /** Render the statement with a specific dialect. */
-    public function toSql(Dialect $dialect): string;
 }

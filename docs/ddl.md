@@ -39,7 +39,7 @@ Each DDL builder has factory methods for the statement variant it can emit:
 
 Constraint builders (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`) have only `create()`; the constraint name is optional (omit for unnamed) and they're added to a `Table` via `->constraint()` / `->constraints()`.
 
-Every builder but the constraints also gives `reverse()`, the statement that undoes it, which [Migrations](migrations.md) describes. `Schema::diff()` compares two definitions of a table and gives the `ALTER TABLE` between them, which [Schema diff](schema-diff.md) describes.
+Each builder in the table is a [`Statement`](statements.md), the type for code that renders a builder it did not build, and gives `reverse()`, the statement that undoes it, which [Migrations](migrations.md) describes. `Schema::diff()` compares two definitions of a table and gives the `ALTER TABLE` between them, which [Schema diff](schema-diff.md) describes.
 
 ## Contents
 
@@ -125,7 +125,7 @@ Table::create('orders')
 
 ### Statements
 
-**`toStatements()` renders what a table takes on a dialect, as a list of statements to run in order.** It is one statement on MariaDB. PostgreSQL and SQLite take the table and then a `CREATE INDEX` for each index, in its table's schema, and PostgreSQL a `COMMENT ON` for each [comment](#comments--comment) before them. A loop over the list runs a table on any of the three:
+**`toStatements()` renders what a table takes on a dialect, as a list of statements to run in order.** It is one statement on MariaDB. PostgreSQL and SQLite take the table and then a `CREATE INDEX` for each index, in its table's schema, and PostgreSQL a `COMMENT ON` for each [comment](#comments--comment) before them. A loop over the list runs a table on any of the three, and [any other statement](statements.md), whose list holds one:
 
 ```php
 $orders = Table::create('orders')

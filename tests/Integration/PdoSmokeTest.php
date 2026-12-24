@@ -20,6 +20,7 @@ use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Common\Statement;
 use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
@@ -928,9 +929,9 @@ final class PdoSmokeTest extends TestCase
                 ->renameTo('members'),
         ];
         $down = array_map(static fn (Reversible $statement): Reversible => $statement->reverse(), array_reverse($up));
-        $run = function (Reversible ...$statements): void {
+        $run = function (Statement ...$statements): void {
             foreach ($statements as $statement) {
-                foreach ($statement instanceof Table ? $statement->toStatements($this->dialect) : [$statement->toSql($this->dialect)] as $sql) {
+                foreach ($statement->toStatements($this->dialect) as $sql) {
                     $this->pdo->exec($sql);
                 }
             }

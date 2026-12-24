@@ -22,7 +22,7 @@ shaped this way is [ARCHITECTURE.md](ARCHITECTURE.md); what each class does is
 
 ```
 src/
-├── Common/            # Expr (the factory), ExpressionInterface, Join, Order, Window
+├── Common/            # Expr (the factory), ExpressionInterface, Statement, Join, Order, Window
 │   ├── Expression/    # Binary, Unary, Column, Value, Raw, Func, CaseWhen, Exists, Subquery,
 │   │                  # Param, UuidInput, UuidOutput, Window, Grouping
 │   ├── Reference/     # Column, Table, Identifier

@@ -18,8 +18,10 @@ use Rak200\SqlBuilder\Common\Expression\Row;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Join;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Common\PreparableStatement;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnRef;
 use Rak200\SqlBuilder\Common\Reference\Table as TableReference;
+use Rak200\SqlBuilder\Common\SingleStatement;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Prepared\PreparedStatement;
 
@@ -34,10 +36,11 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
  *
  * @author Ricardo Augusto Küstner <rak.ricardo@windowslive.com>
  */
-final class Select implements ExpressionInterface
+final class Select implements PreparableStatement
 {
     use Composable;
     use Pageable;
+    use SingleStatement;
 
     /**
      * Why {@see seekAfter()} and {@see distinctOn()} refuse each other: the cursor filters the rows
