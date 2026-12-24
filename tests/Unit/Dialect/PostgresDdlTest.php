@@ -12,9 +12,11 @@ use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
+use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -639,6 +641,69 @@ final class PostgresDdlTest extends TestCase
             'CREATE INDEX IF NOT EXISTS "ix_a" ON "u" ("a")',
             'ALTER TABLE "u" ADD COLUMN "e" INT NULL',
         ], $table->toStatements(new PostgresDialect()));
+    }
+
+    /**
+     * The validations beside each other are an ALTER TABLE of their own, apart from every other
+     * operation, whose lock would hold back every write while PostgreSQL 14 to 18 read the table for
+     * them (#171). The operations keep their order, and a validation after the table's rename names it
+     * as renamed.
+     */
+    public function testAnAlterTableSplitsAroundItsValidations(): void
+    {
+        $table = Table::alter('rep.t')
+            ->validateConstraint('fk')
+            ->constraint(Check::create('ck')->condition('a > 0')->notValid())
+            ->constraint(ForeignKey::create('fk_b')->columns(['b'])->references('r', ['id'])->notValid())
+            ->validateConstraint('ck')
+            ->validateConstraint('fk_b')
+            ->dropColumn('c')
+            ->renameTo('u')
+            ->validateConstraint('ck_2')
+        ;
+
+        $this->assertSame([
+            'ALTER TABLE "rep"."t" VALIDATE CONSTRAINT "fk"',
+            'ALTER TABLE "rep"."t" ADD CONSTRAINT "ck" CHECK (a > 0) NOT VALID, ADD CONSTRAINT "fk_b" FOREIGN KEY ("b") REFERENCES "r" ("id") NOT VALID',
+            'ALTER TABLE "rep"."t" VALIDATE CONSTRAINT "ck", VALIDATE CONSTRAINT "fk_b"',
+            'ALTER TABLE "rep"."t" DROP COLUMN "c"',
+            'ALTER TABLE "rep"."t" RENAME TO "u"',
+            'ALTER TABLE "rep"."u" VALIDATE CONSTRAINT "ck_2"',
+        ], $table->toStatements(new PostgresDialect()));
+    }
+
+    /** One statement renders where it validates alone, or does nothing of the kind. */
+    public function testAValidationRendersBesideNoOtherOperation(): void
+    {
+        $key = ForeignKey::create('fk')->columns(['a'])->references('r', ['id'])->notValid();
+
+        $this->assertSame('ALTER TABLE "t" VALIDATE CONSTRAINT "fk", VALIDATE CONSTRAINT "ck"', Table::alter('t')->validateConstraint('fk')->validateConstraint('ck')->toSql(new PostgresDialect()));
+        $this->assertSame(
+            'ALTER TABLE "t" ADD CONSTRAINT "fk" FOREIGN KEY ("a") REFERENCES "r" ("id") NOT VALID, DROP COLUMN "c"',
+            Table::alter('t')->constraint($key)->dropColumn('c')->toSql(new PostgresDialect())
+        );
+    }
+
+    /** @param Closure(): Table $table */
+    #[DataProvider('accompaniedValidationProvider')]
+    public function testAValidationBesideAnotherOperationIsRefused(Closure $table): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage('PostgreSQL validates a constraint without blocking writes only in an ALTER TABLE that does nothing else; toStatements() gives it one of its own.');
+
+        $table()->toSql(new PostgresDialect());
+    }
+
+    /** @return array<string, array{Closure(): Table}> */
+    public static function accompaniedValidationProvider(): array
+    {
+        $check = static fn (): Check => Check::create('ck')->condition('a > 0')->notValid();
+
+        return [
+            'after another operation' => [static fn (): Table => Table::alter('t')->constraint($check())->validateConstraint('ck')],
+            'before another operation' => [static fn (): Table => Table::alter('t')->validateConstraint('ck')->dropColumn('c')],
+            'between two' => [static fn (): Table => Table::alter('t')->dropColumn('c')->validateConstraint('ck')->dropColumn('d')],
+        ];
     }
 
     /** A table renamed stays in its schema, so the statements after the rename name it there. */

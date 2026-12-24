@@ -1626,6 +1626,98 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A foreign key and a CHECK added `NOT VALID` over rows that break them (#171). Each binds every
+     * row written from then on, and fails to validate until the rows it was added over are right.
+     *
+     * The validation takes a lock that no write waits for, and beside another operation of its ALTER
+     * TABLE one that every write does, which is why toStatements() keeps it apart. The reverse then
+     * validates again, which changes nothing, and drops both.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('postgres')]
+    public function testAConstraintAddedNotValidIsValidatedWhileTheTableTakesWrites(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec('CREATE TEMPORARY TABLE sqlb_order (id INT PRIMARY KEY, user_id INT, amount INT, note INT)');
+        $this->pdo->exec('INSERT INTO sqlb_order (id, user_id, amount) VALUES (1, 1, 10), (2, 9, -5)');
+        $valid = fn (): array => $this->table("SELECT conname, convalidated FROM pg_constraint WHERE conrelid = 'sqlb_order'::regclass AND contype IN ('c', 'f') ORDER BY conname");
+        // The locks a statement holds on the table, in a transaction of its own, which is undone.
+        $locks = function (string $sql): array {
+            $this->pdo->beginTransaction();
+
+            try {
+                $this->pdo->exec($sql);
+
+                return $this->table("SELECT mode FROM pg_locks WHERE pid = pg_backend_pid() AND relation = 'sqlb_order'::regclass AND mode NOT IN ('AccessShareLock', 'RowShareLock') ORDER BY mode");
+            } finally {
+                $this->pdo->rollBack();
+            }
+        };
+
+        $add = Table::alter('sqlb_order')
+            ->constraint(ForeignKey::create('sqlb_order_fk')->columns(['user_id'])->references('users', ['id'])->onDelete(ForeignKeyAction::CASCADE)->notValid())
+            ->constraint(Check::create('sqlb_order_ck')->condition(Expr::gt('amount', 0))->notValid())
+        ;
+        $validate = Table::alter('sqlb_order')->validateConstraint('sqlb_order_ck')->validateConstraint('sqlb_order_fk');
+
+        $this->pdo->exec($add->toSql($this->dialect));
+        $this->assertSame([['sqlb_order_ck', '0'], ['sqlb_order_fk', '0']], $valid());
+        $this->assertFalse($this->writes('INSERT INTO sqlb_order (id, user_id, amount) VALUES (3, 9, 10)'), 'The foreign key takes a new row that breaks it.');
+        $this->assertFalse($this->writes('INSERT INTO sqlb_order (id, user_id, amount) VALUES (3, 1, -5)'), 'The CHECK takes a new row that breaks it.');
+        $this->assertTrue($this->writes('INSERT INTO sqlb_order (id, user_id, amount) VALUES (3, 2, 7)'));
+
+        foreach (['sqlb_order_ck', 'sqlb_order_fk'] as $name) {
+            $this->assertFalse($this->writes(Table::alter('sqlb_order')->validateConstraint($name)->toSql($this->dialect)), "{$name} validates over a row that breaks it.");
+        }
+
+        $this->pdo->exec('UPDATE sqlb_order SET amount = 5, user_id = 3 WHERE id = 2');
+        $this->assertSame([['ShareUpdateExclusiveLock']], $locks($validate->toSql($this->dialect)));
+        $this->assertContains(['AccessExclusiveLock'], $locks('ALTER TABLE sqlb_order VALIDATE CONSTRAINT sqlb_order_fk, DROP COLUMN note'));
+        $this->assertSame([['sqlb_order_ck', '0'], ['sqlb_order_fk', '0']], $valid());
+
+        $this->pdo->exec($validate->toSql($this->dialect));
+        $this->assertSame([['sqlb_order_ck', '1'], ['sqlb_order_fk', '1']], $valid());
+
+        foreach ([$validate->reverse(), $add->reverse()] as $undo) {
+            $this->pdo->exec($undo->toSql($this->dialect));
+        }
+
+        $this->assertSame([], $valid());
+    }
+
+    /**
+     * The same added and validated by one Table::alter(), and by its reverse undone, as the statements
+     * the dialect splits it into. Validated and dropped in one ALTER TABLE, PostgreSQL finds no
+     * constraint to validate, so the reverse runs only because it is split too.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('postgres')]
+    public function testAConstraintAddedAndValidatedTogetherIsUndoneByItsReverse(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec('CREATE TEMPORARY TABLE sqlb_order (id INT PRIMARY KEY, amount INT)');
+        $check = Check::create('sqlb_order_ck')->condition(Expr::gt('amount', 0));
+        $valid = fn (): array => $this->table("SELECT convalidated FROM pg_constraint WHERE conrelid = 'sqlb_order'::regclass AND contype = 'c'");
+        $table = Table::alter('sqlb_order')->constraint($check->notValid())->validateConstraint('sqlb_order_ck');
+
+        foreach ([[$table, [['1']]], [$table->reverse(), []]] as [$alter, $constraints]) {
+            $statements = $alter->toStatements($this->dialect);
+            $this->assertCount(2, $statements);
+
+            foreach ($statements as $sql) {
+                $this->pdo->exec($sql);
+            }
+
+            $this->assertSame($constraints, $valid());
+        }
+
+        $this->pdo->exec(Table::alter('sqlb_order')->constraint($check)->toSql($this->dialect));
+        $this->assertFalse($this->writes('ALTER TABLE sqlb_order VALIDATE CONSTRAINT sqlb_order_ck, DROP CONSTRAINT sqlb_order_ck'));
+    }
+
+    /**
      * PostgreSQL alone, for a case only its dialect renders. DDL binds nothing, so one prepare mode is
      * enough.
      *
@@ -1634,6 +1726,39 @@ final class EngineTest extends TestCase
     public static function postgres(): iterable
     {
         yield 'PostgreSQL' => ['postgres', false];
+    }
+
+    /**
+     * What the MariaDB dialect refuses of the same (#171), MariaDB has no form of: both are syntax
+     * errors, and a constraint is added only over rows that keep it.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('mariadb')]
+    public function testMariaDbAddsNoConstraintWithoutCheckingTheRows(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $check = Check::create('users_ck')->condition(Expr::gt('id', 1));
+
+        foreach ([Table::alter('users')->constraint((clone $check)->notValid()), Table::alter('users')->validateConstraint('users_ck')] as $alter) {
+            try {
+                $alter->toSql($this->dialect);
+                $this->fail('The dialect adds a constraint without checking the rows, or validates one.');
+            } catch (UnsupportedFeatureException) {
+            }
+
+            try {
+                $this->pdo->exec((string) $alter);
+                $this->fail('MariaDB adds a constraint without checking the rows, or validates one.');
+            } catch (PDOException $rejection) {
+                $this->assertSame(1064, $rejection->errorInfo[1] ?? null);
+            }
+        }
+
+        $add = Table::alter('users')->constraint($check)->toSql($this->dialect);
+        $this->assertFalse($this->writes($add), 'MariaDB adds a CHECK over a row that breaks it.');
+        $this->pdo->exec('DELETE FROM users WHERE id = 1');
+        $this->assertTrue($this->writes($add));
     }
 
     /**

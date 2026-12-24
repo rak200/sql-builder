@@ -491,6 +491,18 @@ final class MariaDbDdlTest extends TestCase
                 static fn (): string => Table::alter('t')->dropConstraint('fk')->constraint($key())->toSql(new MariaDbDialect('12.0')),
                 "MariaDB supports foreign key fk dropped and added again in one ALTER TABLE from 12.1, and this dialect renders for 12.0.{$apart}",
             ],
+            'a foreign key added NOT VALID' => [
+                static fn (): string => Table::alter('t')->constraint($key()->notValid())->toSql(new MariaDbDialect('13.1')),
+                'MariaDB has no NOT VALID: it checks every row of t as it adds a constraint.',
+            ],
+            'a CHECK added NOT VALID, in statements of their own' => [
+                static fn (): string => implode('; ', Table::alter('t')->constraint(Check::create('ck')->condition('a > 0')->notValid())->renameTo('u')->toStatements(new MariaDb105Dialect())),
+                'MariaDB has no NOT VALID: it checks every row of t as it adds a constraint.',
+            ],
+            'a constraint validated' => [
+                static fn (): string => Table::alter('t')->validateConstraint('fk')->toSql(new MariaDbDialect('13.1')),
+                'MariaDB has no VALIDATE CONSTRAINT: it checks every row of t as it adds a constraint, such as fk.',
+            ],
             'an expression as a key' => [static fn (): string => $index()->columns([Expr::func('LOWER', 'a')])->toSql(new MariaDbDialect()), $expression],
             'an expression in an order' => [
                 static fn (): string => $index()->columns([new Order(Expr::func('LOWER', 'a'), Direction::DESC)])->toSql(new MariaDbDialect('11.8')),

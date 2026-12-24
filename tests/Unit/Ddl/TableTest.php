@@ -10,18 +10,24 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\Collections\Vector;
+use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\IrreversibleException;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use ReflectionProperty;
 
@@ -373,6 +379,51 @@ final class TableTest extends TestCase
         );
     }
 
+    /** `NOT VALID` follows all that the constraint has, on the ones that are, named or not, and on no other. */
+    public function testAlterAddsAConstraintNotValid(): void
+    {
+        $this->assertSame(
+            'ALTER TABLE `t` ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `r` (`id`) ON DELETE CASCADE NOT VALID, '
+            . 'ADD CHECK (a > 0) NOT VALID, ADD CONSTRAINT `ck` CHECK (b > 0), ADD CONSTRAINT `uq` UNIQUE (`a`)',
+            (string) Table::alter('t')
+                ->constraint(ForeignKey::create('fk')->columns(['a'])->references('r', ['id'])->onDelete(ForeignKeyAction::CASCADE)->notValid())
+                ->constraint(Check::create()->condition('a > 0')->notValid())
+                ->constraint(Check::create('ck')->condition('b > 0')->notValid()->notValid(false))
+                ->constraint(UniqueKey::create('uq')->columns(['a']))
+        );
+    }
+
+    /** A new table holds no row to check, so it takes the constraint as any other, on the dialects that refuse it in ALTER TABLE too. */
+    #[DataProvider('dialectProvider')]
+    public function testCreateIgnoresThatAConstraintIsNotValid(Dialect $dialect): void
+    {
+        $table = static fn (bool $notValid): string => Table::create('t')
+            ->column(Column::create('a', DataType::Int))
+            ->constraint(ForeignKey::create('fk')->columns(['a'])->references('r', ['id'])->notValid($notValid))
+            ->constraint(Check::create('ck')->condition('a > 0')->notValid($notValid))
+            ->toSql($dialect)
+        ;
+
+        $this->assertStringNotContainsString('VALID', $table(true));
+        $this->assertSame($table(false), $table(true));
+    }
+
+    /** @return array<string, array{Dialect}> */
+    public static function dialectProvider(): array
+    {
+        return [
+            'the default' => [new DefaultDialect()],
+            'MariaDB' => [new MariaDbDialect('11.8')],
+            'PostgreSQL' => [new PostgresDialect('17')],
+            'SQLite' => [new SqliteDialect()],
+        ];
+    }
+
+    public function testAlterValidatesAConstraint(): void
+    {
+        $this->assertSame('ALTER TABLE `t` VALIDATE CONSTRAINT `fk`, VALIDATE CONSTRAINT `ck`', (string) Table::alter('t')->validateConstraint('fk')->validateConstraint('ck'));
+    }
+
     public function testConstraintsAddsEachOne(): void
     {
         $sql = (string) Table::create('t')
@@ -617,6 +668,14 @@ final class TableTest extends TestCase
         $this->expectExceptionMessage('This method is only available in ALTER mode. Use Table::alter().');
 
         Table::create('t')->dropConstraint('c');
+    }
+
+    public function testValidateConstraintRefusesCreateMode(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('This method is only available in ALTER mode. Use Table::alter().');
+
+        Table::create('t')->validateConstraint('fk');
     }
 
     public function testAlterModeQueuesOperationsWithoutTouchingTheDefinition(): void
@@ -889,6 +948,29 @@ final class TableTest extends TestCase
         $sql = (string) $table;
 
         $this->assertSame("ALTER TABLE `u` RENAME TO `t`, COMMENT 'Orders', MODIFY COLUMN `a` INT NULL", (string) $table->reverse());
+        $this->assertSame($sql, (string) $table->reverse()->reverse());
+    }
+
+    /**
+     * A constraint added `NOT VALID` reverses to its drop, and one dropped is added back as the
+     * definition given says. A validation reverses to itself, which does nothing to a valid
+     * constraint, as nothing takes one back: a reverse written as the validation's own would refuse
+     * the whole ALTER TABLE.
+     */
+    public function testAConstraintAddedNotValidAndValidatedReverses(): void
+    {
+        $table = Table::alter('t')
+            ->constraint(Check::create('ck')->condition('a > 0')->notValid())
+            ->dropConstraint(Check::create('ck_old')->condition('a > 1')->notValid())
+            ->validateConstraint('fk')
+            ->renameTo('u')
+        ;
+        $sql = (string) $table;
+
+        $this->assertSame(
+            'ALTER TABLE `u` RENAME TO `t`, VALIDATE CONSTRAINT `fk`, ADD CONSTRAINT `ck_old` CHECK (a > 1) NOT VALID, DROP CONSTRAINT `ck`',
+            (string) $table->reverse()
+        );
         $this->assertSame($sql, (string) $table->reverse()->reverse());
     }
 

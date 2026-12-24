@@ -121,10 +121,11 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   `UPDATE` and before `FROM`; neither takes `RETURNING`, and the UPDATE
  *   takes no `ORDER BY` (see {@see UpdateRenderer} and {@see DeleteRenderer}).
  * - **What MariaDB has no form of**: `LATERAL` joins, `CUBE`,
- *   `GROUPING SETS`, a lock that names its tables (`OF`) and temporary
- *   views are rejected (see {@see JoinRenderer},
- *   {@see GroupingExpressionRenderer}, {@see SelectRenderer} and
- *   {@see ViewRenderer}).
+ *   `GROUPING SETS`, a lock that names its tables (`OF`), temporary views
+ *   and a constraint added without checking the rows a table holds
+ *   (`NOT VALID`) are rejected (see {@see JoinRenderer},
+ *   {@see GroupingExpressionRenderer}, {@see SelectRenderer},
+ *   {@see ViewRenderer} and {@see TableRenderer}).
  * - **What it runs as something else**: a `FULL` join, which it runs as an
  *   inner join, `SET DEFAULT` on a foreign key, which it runs as `RESTRICT`,
  *   a descending index key before 10.8, which it builds ascending, and an
@@ -190,7 +191,7 @@ class MariaDbDialect extends DefaultDialect
             Feature::Merge, Feature::MergeReturning, Feature::LateralJoin, Feature::FullJoin, Feature::Cube,
             Feature::GroupingSets, Feature::ForeignKeySetDefault, Feature::NullsDistinct, Feature::TemporaryView,
             Feature::Schemas, Feature::DropSequenceCascade, Feature::IndexExpression, Feature::IndexNullsPlacement,
-            Feature::PartialIndex, Feature::IndexInclude, Feature::NonBTreeIndex => false,
+            Feature::PartialIndex, Feature::IndexInclude, Feature::NonBTreeIndex, Feature::NotValidConstraint => false,
             default => parent::supportedSince($feature),
         };
     }

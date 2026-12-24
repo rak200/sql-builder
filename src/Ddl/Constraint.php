@@ -17,6 +17,13 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 abstract class Constraint implements ExpressionInterface
 {
     /**
+     * Whether ALTER TABLE adds the constraint `NOT VALID`, without checking the rows the table holds,
+     * which {@see ForeignKey::notValid()} and {@see Check::notValid()} ask for. It says how the
+     * constraint is added and not what it is, so the constraint renders the same with it.
+     */
+    public protected(set) bool $notValid = false;
+
+    /**
      * Name the constraint; an empty name leaves it unnamed.
      *
      * @param string $name constraint name (empty for unnamed constraints)

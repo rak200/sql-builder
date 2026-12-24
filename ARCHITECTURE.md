@@ -140,6 +140,21 @@ on PostgreSQL. `modifyColumn()` leaves a comment it does not restate to each eng
 take a `COMMENT ON` that `toSql()` has no room for, so the two renderings of one ALTER TABLE would
 do different things.
 
+**A constraint is added `NOT VALID` by the statement, and not by the constraint.** The words say how
+`ALTER TABLE` adds a constraint, which is the same one with them and without. So the table's renderer
+writes them, and the constraint's own SQL leaves them out. `CREATE TABLE` then ignores `notValid()` with
+no rule of its own, and `Schema::diff()`, which compares what each constraint renders, finds no
+difference between two that differ in nothing else.
+
+**PostgreSQL's dialect keeps a validation apart, although PostgreSQL takes it beside other
+operations.** Alone, a `VALIDATE CONSTRAINT` lets the table be written while it reads every row, which
+is all it is for. Beside another operation it reads them under that one's lock: the statement runs, does
+what `notValid()` is there to avoid, and says nothing. So `toSql()` refuses it, as it refuses what the
+engine rejects, and `toStatements()` starts an `ALTER TABLE` at it. Validations share one, as they take
+the same lock, and PostgreSQL reads the table once for all its `CHECK`s. A transaction undoes the split,
+as it keeps every lock until it ends, and it belongs to what runs the statements, so
+[DDL](docs/ddl.md#adding-to-a-table-in-use--notvalid) asks for two.
+
 ## A whole statement has a type
 
 **`Statement` is the type of every builder of a whole statement, for code that receives one it did not
@@ -183,6 +198,11 @@ transaction, and MariaDB commits each statement, so a migration that fails there
 index and keeps it once the key is dropped, every engine adds a column back at the end of its table,
 and MariaDB and PostgreSQL drop an index with its column. The reverse brings back what the statement
 holds, and [Migrations](docs/migrations.md#on-each-engine) says what each engine leaves different.
+
+**A validation reverses to itself.** No statement takes one back, and none is missed, as the constraint
+binds the rows to come the same before it and after. Validated again, a valid constraint costs no read.
+Refusing the reverse, as a drop by its name is refused one, would refuse the whole `ALTER TABLE`, and
+the whole list it is in, for the one step that changes no definition.
 
 **A drop given the definition renders by the constraint's kind.** MariaDB names every primary key
 `PRIMARY`, and its `DROP CONSTRAINT` keeps a foreign key, still enforced and without a word, in an

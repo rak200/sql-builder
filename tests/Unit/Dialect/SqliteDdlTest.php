@@ -550,7 +550,12 @@ final class SqliteDdlTest extends TestCase
                 'SQLite has no primary key on a generated column; index id as UNIQUE instead.',
             ],
             'ADD CONSTRAINT' => [static fn (Dialect $d): string => $alter()->constraint(UniqueKey::create('uq')->columns(['a']))->toSql($d), sprintf($noOperation, 'ADD CONSTRAINT')],
+            'ADD CONSTRAINT, NOT VALID' => [static fn (Dialect $d): string => $alter()->constraint(Check::create('ck')->condition('a > 0')->notValid())->toSql($d), sprintf($noOperation, 'ADD CONSTRAINT')],
             'DROP CONSTRAINT' => [static fn (Dialect $d): string => $alter()->dropConstraint('uq')->toSql($d), sprintf($noOperation, 'DROP CONSTRAINT')],
+            'VALIDATE CONSTRAINT' => [
+                static fn (Dialect $d): string => $alter()->validateConstraint('ck')->toSql($d),
+                'SQLite has no ALTER TABLE ... VALIDATE CONSTRAINT, as it adds no constraint NOT VALID.',
+            ],
             'ADD COLUMN with a primary key' => [
                 static fn (Dialect $d): string => $alter()->addColumn($column()->primaryKey())->toSql($d),
                 'SQLite cannot add a primary key to a table; declare id in CREATE TABLE.',

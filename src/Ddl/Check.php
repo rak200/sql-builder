@@ -52,6 +52,22 @@ class Check extends Constraint
         return $this;
     }
 
+    /**
+     * Have ALTER TABLE add the constraint `NOT VALID`, without checking the rows the table holds. It
+     * binds every row written from then on, and {@see Table::validateConstraint()} checks the others
+     * later, while the table takes writes. Adding it with the check, PostgreSQL holds back the reads
+     * and the writes of the table until it has read every row.
+     *
+     * PostgreSQL has it, and the MariaDB and SQLite dialects refuse it. CREATE TABLE ignores it on
+     * every dialect, as a new table holds no row to check.
+     */
+    public function notValid(bool $notValid = true): static
+    {
+        $this->notValid = $notValid;
+
+        return $this;
+    }
+
     /** Render this constraint in the default dialect. */
     public function __toString(): string
     {

@@ -6,8 +6,10 @@ namespace Rak200\SqlBuilder\Dialect\Renderer\Ddl;
 
 use InvalidArgumentException;
 use Rak200\Collections\Vector;
+use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Constraint;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Dialect;
@@ -233,7 +235,8 @@ class TableRenderer implements ComponentRenderer
                 'RENAME TO %s',
                 $this->dialect->quoteIdentifier($this->dialect->resolveTableName($operation['name']))
             ),
-            'ADD CONSTRAINT' => sprintf('ADD %s', $this->dialect->renderExpression($operation['constraint'])),
+            'ADD CONSTRAINT' => sprintf('ADD %s%s', $this->dialect->renderExpression($operation['constraint']), self::isNotValid($operation['constraint']) ? ' NOT VALID' : ''),
+            'VALIDATE CONSTRAINT' => sprintf('VALIDATE CONSTRAINT %s', $this->dialect->quoteIdentifier($operation['name'])),
             'DROP CONSTRAINT' => sprintf('DROP CONSTRAINT %s', $this->dialect->quoteIdentifier($operation['name'])),
             'ADD INDEX' => sprintf('ADD %s', $this->renderIndexDefinition($table, $operation['index'])),
             'DROP INDEX' => $this->renderIndexDrop($table, $operation['name'], $operation['index'] ?? null),
@@ -280,6 +283,12 @@ class TableRenderer implements ComponentRenderer
         }
 
         return $sql;
+    }
+
+    /** Whether a constraint is one an ALTER TABLE adds `NOT VALID`, without checking the rows the table holds. */
+    protected static function isNotValid(ExpressionInterface $constraint): bool
+    {
+        return $constraint instanceof Constraint && $constraint->notValid;
     }
 
     /**
@@ -469,6 +478,7 @@ class TableRenderer implements ComponentRenderer
             'ADD CONSTRAINT' => $table->constraint($operation['constraint']),
             'DROP COLUMN' => $table->dropColumn($operation['column'] ?? $operation['name']),
             'DROP CONSTRAINT' => $table->dropConstraint($operation['constraint'] ?? $operation['name']),
+            'VALIDATE CONSTRAINT' => $table->validateConstraint($operation['name']),
             'DROP INDEX' => $table->dropIndex($operation['index'] ?? $operation['name']),
             'RENAME TO' => $table->renameTo($operation['name']),
             'RENAME COLUMN' => $table->renameColumn($operation['old'], $operation['new']),

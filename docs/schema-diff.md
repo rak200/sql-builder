@@ -96,6 +96,9 @@ what the diff compares:
   column renders without the mark, which would otherwise add the key a second time.
 - **An index compares by what it is, not by how its statement runs.** `table()`, `ifNotExists()`
   and `concurrently()` make no difference.
+- **So does a constraint**, and `notValid()` makes no difference. A constraint the diff adds keeps
+  it, so the rows the table holds are checked later, by
+  [`validateConstraint()`](ddl.md#adding-to-a-table-in-use--notvalid).
 - **A constraint with no name is the same as one that renders alike**, as no name tells them apart.
 
 **A column keeps its place.** The diff compares columns by name, so two definitions that list the

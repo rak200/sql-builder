@@ -71,6 +71,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   changes through `SET EXPRESSION` (see {@see ColumnRenderer} and {@see TableRenderer}).
  * - **A rename** is the one operation of its ALTER TABLE, and a table's new name takes no schema (see
  *   {@see TableRenderer}).
+ * - **The validation of a constraint** is in an ALTER TABLE with other validations alone, as beside
+ *   any other operation it blocks writes while it reads the table (see {@see TableRenderer}).
  * - **A comment** is a `COMMENT ON` of its own, which `Table::toStatements()` gives it; `toSql()`
  *   refuses one (see {@see TableRenderer}).
  * - **A lock** is refused on a query with GROUP BY, HAVING or DISTINCT, and on an operand of a set
