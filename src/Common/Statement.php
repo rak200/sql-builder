@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rak200\SqlBuilder\Common;
 
 use InvalidArgumentException;
+use LogicException;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Reversible;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -31,7 +32,10 @@ interface Statement extends ExpressionInterface
      *
      * @throws UnsupportedFeatureException where the dialect's engine lacks what this asks for, or takes
      *                                     it only as several statements, which {@see toStatements()} gives
-     * @throws InvalidArgumentException    where the builder lacks what the statement needs, such as its table
+     * @throws InvalidArgumentException    where the builder lacks what the statement needs, such as its
+     *                                     table, or holds a value the dialect cannot write
+     * @throws LogicException              where this holds an {@see Expr::param()}, which only
+     *                                     {@see PreparableStatement::prepare()} renders
      */
     public function toSql(Dialect $dialect): string;
 
@@ -45,7 +49,10 @@ interface Statement extends ExpressionInterface
      * @return list<string>
      *
      * @throws UnsupportedFeatureException where the dialect's engine lacks what this asks for
-     * @throws InvalidArgumentException    where the builder lacks what the statement needs, such as its table
+     * @throws InvalidArgumentException    where the builder lacks what the statement needs, such as its
+     *                                     table, or holds a value the dialect cannot write
+     * @throws LogicException              where this holds an {@see Expr::param()}, which only
+     *                                     {@see PreparableStatement::prepare()} renders
      */
     public function toStatements(Dialect $dialect): array;
 }

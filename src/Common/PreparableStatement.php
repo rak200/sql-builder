@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Common;
 
+use InvalidArgumentException;
 use Rak200\SqlBuilder\Dialect\Dialect;
+use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Delete;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Merge;
@@ -30,6 +32,10 @@ interface PreparableStatement extends Statement
     /**
      * Render this statement in bind mode for the given dialect: its SQL with a `?` in place of each
      * value, and the values in order.
+     *
+     * @throws UnsupportedFeatureException where the dialect's engine lacks what this asks for
+     * @throws InvalidArgumentException    where the builder lacks what the statement needs, such as its
+     *                                     table, or holds a value no placeholder can carry
      */
     public function prepare(Dialect $dialect): PreparedStatement;
 }
