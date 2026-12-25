@@ -28,6 +28,7 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\LikeExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\NextValueExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\PrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SequenceRenderer;
@@ -240,6 +241,7 @@ final class PostgresDialectTest extends TestCase
             'deleteRenderer' => ['deleteRenderer', DeleteRenderer::class],
             'viewRenderer' => ['viewRenderer', ViewRenderer::class],
             'sequenceRenderer' => ['sequenceRenderer', SequenceRenderer::class],
+            'privilegeRenderer' => ['privilegeRenderer', PrivilegeRenderer::class],
             'indexRenderer' => ['indexRenderer', IndexRenderer::class],
             'selectRenderer' => ['selectRenderer', SelectRenderer::class],
             'setRenderer' => ['setRenderer', SetRenderer::class],

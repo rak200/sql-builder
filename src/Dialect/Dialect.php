@@ -52,8 +52,10 @@ use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
+use Rak200\SqlBuilder\Ddl\Grant;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
+use Rak200\SqlBuilder\Ddl\Revoke;
 use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -460,6 +462,12 @@ abstract class Dialect
     /** Render a CREATE, ALTER or DROP SCHEMA statement. */
     abstract public function renderSchema(Schema $component): string;
 
+    /** Render a GRANT. */
+    abstract public function renderGrant(Grant $component): string;
+
+    /** Render a REVOKE. */
+    abstract public function renderRevoke(Revoke $component): string;
+
     /** Render a PRIMARY KEY constraint. */
     abstract public function renderPrimaryKey(PrimaryKey $component): string;
 
@@ -649,6 +657,8 @@ abstract class Dialect
             $expression instanceof Sequence => $this->renderSequence($expression),
             $expression instanceof Index => $this->renderIndex($expression),
             $expression instanceof Schema => $this->renderSchema($expression),
+            $expression instanceof Grant => $this->renderGrant($expression),
+            $expression instanceof Revoke => $this->renderRevoke($expression),
             $expression instanceof PrimaryKey => $this->renderPrimaryKey($expression),
             $expression instanceof UniqueKey => $this->renderUniqueKey($expression),
             $expression instanceof ForeignKey => $this->renderForeignKey($expression),

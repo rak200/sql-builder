@@ -14,8 +14,11 @@ use Rak200\SqlBuilder\Common\SingleStatement;
 use Rak200\SqlBuilder\Common\Statement;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\Enum\Privilege;
+use Rak200\SqlBuilder\Ddl\Grant;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Reversible;
+use Rak200\SqlBuilder\Ddl\Revoke;
 use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -70,7 +73,7 @@ final class StatementTest extends TestCase
     public static function types(): iterable
     {
         $dml = [Select::class, Set::class, Insert::class, Update::class, Delete::class, Merge::class];
-        $ddl = [Table::class, Index::class, View::class, Sequence::class, Schema::class];
+        $ddl = [Table::class, Index::class, View::class, Sequence::class, Schema::class, Grant::class, Revoke::class];
 
         yield 'a statement' => [Statement::class, [...$dml, ...$ddl]];
 
@@ -128,6 +131,10 @@ final class StatementTest extends TestCase
         yield 'Sequence' => [Sequence::create('s'), 'CREATE SEQUENCE "s"'];
 
         yield 'Schema' => [Schema::create('rep'), 'CREATE SCHEMA "rep"'];
+
+        yield 'Grant' => [Grant::create(Privilege::Select)->on('t')->to('u'), 'GRANT SELECT ON "t" TO "u"'];
+
+        yield 'Revoke' => [Revoke::create(Privilege::Select)->on('t')->from('u'), 'REVOKE SELECT ON "t" FROM "u"'];
     }
 
     /**

@@ -20,6 +20,7 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\LikeExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\NextValueExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Postgres\Renderer\PrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SequenceRenderer;
@@ -40,6 +41,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\StringAggExpressionRenderer as Def
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as DefaultUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer as DefaultIndexRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\PrivilegeRenderer as DefaultPrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer as DefaultSequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as DefaultTableRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer as DefaultUniqueKeyRenderer;
@@ -77,6 +79,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   {@see TableRenderer}).
  * - **A comment** is a `COMMENT ON` of its own, which `Table::toStatements()` gives it; `toSql()`
  *   refuses one (see {@see TableRenderer}).
+ * - **A GRANT or a REVOKE** takes no privilege to define a table, and no host in a user's name (see
+ *   {@see PrivilegeRenderer}).
  * - **A lock** is refused on a query with GROUP BY, HAVING or DISTINCT, and on an operand of a set
  *   operation, as PostgreSQL rejects both (see {@see SelectRenderer} and {@see SetRenderer}).
  * - **Functions** cast the first part of a concatenation and the value of `STRING_AGG()` to `TEXT`,
@@ -109,7 +113,7 @@ class PostgresDialect extends DefaultDialect
             Feature::OnDuplicateKeyUpdate, Feature::OnConflictUpdateWithoutTarget, Feature::UpdateOrderByLimit,
             Feature::DeleteOrderByLimit, Feature::UpdateFromOrderBy, Feature::DeleteUsingOrderByLimit, Feature::IndexInTable,
             Feature::RenameWithOtherChanges, Feature::CommentInTable, Feature::ViewIfNotExists, Feature::LockWithGrouping,
-            Feature::LockInSetOperation, Feature::AlterLockAlgorithm => false,
+            Feature::LockInSetOperation, Feature::AlterLockAlgorithm, Feature::DefinitionPrivileges, Feature::UserHost => false,
             default => parent::supportedSince($feature),
         };
     }
@@ -250,6 +254,11 @@ class PostgresDialect extends DefaultDialect
     protected function sequenceRenderer(): DefaultSequenceRenderer
     {
         return $this->sequenceRenderer ??= new SequenceRenderer($this);
+    }
+
+    protected function privilegeRenderer(): DefaultPrivilegeRenderer
+    {
+        return $this->privilegeRenderer ??= new PrivilegeRenderer($this);
     }
 
     protected function uuidInputExpressionRenderer(): DefaultUuidInputExpressionRenderer

@@ -19,8 +19,11 @@ use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
 use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
+use Rak200\SqlBuilder\Ddl\Enum\Privilege;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
+use Rak200\SqlBuilder\Ddl\Grant;
 use Rak200\SqlBuilder\Ddl\Index;
+use Rak200\SqlBuilder\Ddl\Revoke;
 use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -272,6 +275,23 @@ final class FeatureTest extends TestCase
                 static fn (Dialect $d): string => Sequence::drop('seq')->cascade()->toSql($d),
                 static fn (Dialect $d): string => Sequence::drop('seq')->restrict()->toSql($d),
             ],
+            Feature::Privileges => [
+                static fn (Dialect $d): string => Grant::create(Privilege::Select)->on('t')->to('u')->toSql($d),
+                static fn (Dialect $d): string => Revoke::create(Privilege::All)->on('t')->from('u')->toSql($d),
+            ],
+            Feature::AllTablesPrivileges => [
+                static fn (Dialect $d): string => Grant::create(Privilege::Select)->onAllTables('s')->to('u')->toSql($d),
+                static fn (Dialect $d): string => Revoke::create(Privilege::Select)->onAllTables('s')->from('u')->toSql($d),
+            ],
+            Feature::FutureTablesPrivileges => [static fn (Dialect $d): string => Grant::create(Privilege::Select)->onFutureTables('s')->to('u')->toSql($d)],
+            Feature::SchemaPrivileges => [static fn (Dialect $d): string => Grant::create(Privilege::Usage)->onSchema('s')->to('u')->toSql($d)],
+            Feature::TruncatePrivilege => [static fn (Dialect $d): string => Grant::create(Privilege::Truncate)->on('t')->to('u')->toSql($d)],
+            Feature::DefinitionPrivileges => array_map(
+                static fn (Privilege $privilege): Closure => static fn (Dialect $d): string => Grant::create($privilege)->on('t')->to('u')->toSql($d),
+                [Privilege::Create, Privilege::Alter, Privilege::Drop, Privilege::Index, Privilege::CreateView, Privilege::ShowView]
+            ),
+            Feature::AllPrivilegesOnColumns => [static fn (Dialect $d): string => Grant::create(Privilege::All)->on('t')->columns(['a'])->to('u')->toSql($d)],
+            Feature::UserHost => [static fn (Dialect $d): string => Grant::create(Privilege::Select)->on('t')->to('u', 'localhost')->toSql($d)],
         };
     }
 

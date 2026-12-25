@@ -76,8 +76,8 @@ becoming SQL, as every name is quoted, and a name taken from a request is still 
 
 ## Names of one part
 
-An index's name, the constraint `onConflictConstraint()` names and the column `Expr::excluded()` names
-have one part, so a dot in them needs no escape. An escaped one is the same name:
+An index's name, a user's in a [`Grant`](ddl.md#grant-and-revoke) or a `Revoke`, the constraint
+`onConflictConstraint()` names and the column `Expr::excluded()` names have one part, so a dot in them needs no escape. An escaped one is the same name:
 
 ```php
 Index::create('ix.kind')->table('events')->columns(['kind']);

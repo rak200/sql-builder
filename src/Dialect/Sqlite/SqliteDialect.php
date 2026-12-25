@@ -28,6 +28,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\UnaryExpressionRenderer as Default
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ForeignKeyRenderer as DefaultForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer as DefaultIndexRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\PrivilegeRenderer as DefaultPrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SchemaRenderer as DefaultSchemaRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer as DefaultSequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as DefaultTableRenderer;
@@ -56,6 +57,7 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JsonLengthExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JsonTextExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\NextValueExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\PrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\RandomExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SchemaRenderer;
@@ -130,7 +132,9 @@ class SqliteDialect extends DefaultDialect
             Feature::LockWithGrouping, Feature::LockInSetOperation, Feature::ExceptAll, Feature::IntersectAll,
             Feature::DistinctOn, Feature::IndexNullsPlacement, Feature::IndexInclude, Feature::NonBTreeIndex,
             Feature::ConcurrentIndex, Feature::ModifyGeneratedColumn, Feature::Comments, Feature::CommentInTable, Feature::NotValidConstraint,
-            Feature::AlterLockAlgorithm => false,
+            Feature::AlterLockAlgorithm, Feature::Privileges, Feature::AllTablesPrivileges, Feature::FutureTablesPrivileges,
+            Feature::SchemaPrivileges, Feature::TruncatePrivilege, Feature::DefinitionPrivileges, Feature::AllPrivilegesOnColumns,
+            Feature::UserHost => false,
             default => parent::supportedSince($feature),
         };
     }
@@ -223,6 +227,11 @@ class SqliteDialect extends DefaultDialect
     protected function sequenceRenderer(): DefaultSequenceRenderer
     {
         return $this->sequenceRenderer ??= new SequenceRenderer($this);
+    }
+
+    protected function privilegeRenderer(): DefaultPrivilegeRenderer
+    {
+        return $this->privilegeRenderer ??= new PrivilegeRenderer($this);
     }
 
     protected function indexRenderer(): DefaultIndexRenderer

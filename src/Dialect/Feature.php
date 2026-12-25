@@ -213,4 +213,28 @@ enum Feature
 
     /** `CASCADE` or `RESTRICT` on `DROP SEQUENCE`, from `Sequence::cascade()` or `restrict()`. */
     case DropSequenceCascade;
+
+    /** `GRANT` and `REVOKE`, which `Grant` and `Revoke` build. */
+    case Privileges;
+
+    /** Privileges on every table of a schema, from `onAllTables()` on a `Grant` or a `Revoke`. */
+    case AllTablesPrivileges;
+
+    /** Privileges on the tables a schema comes to have, from `onFutureTables()` on a `Grant` or a `Revoke`. */
+    case FutureTablesPrivileges;
+
+    /** Privileges on a schema itself, from `onSchema()` on a `Grant` or a `Revoke`. */
+    case SchemaPrivileges;
+
+    /** The privilege to empty a table, `Privilege::Truncate`. */
+    case TruncatePrivilege;
+
+    /** The privileges to define a table, `Privilege::Create` on one, `Alter`, `Drop`, `Index`, `CreateView` and `ShowView`. */
+    case DefinitionPrivileges;
+
+    /** `Privilege::All` on some of a table's columns, from `columns()` on a `Grant` or a `Revoke`. */
+    case AllPrivilegesOnColumns;
+
+    /** The host a user connects from, the second argument of `Grant::to()` and `Revoke::from()`. */
+    case UserHost;
 }
