@@ -220,6 +220,18 @@ Table::alter('people')
 // ALTER TABLE "people" ALTER COLUMN "full_name" TYPE VARCHAR(120), ALTER COLUMN "full_name" DROP NOT NULL, ALTER COLUMN "full_name" SET EXPRESSION AS ((CAST("last_name" AS TEXT) || ', ' || "first_name"))
 ```
 
+**PostgreSQL can fail to change a type and an expression in one `ALTER TABLE`**, so run such a change through `toStatements()`, which gives each one of its own, the type first. The two can be of one column, as here, or of two. In one statement, as `toSql()` renders them, PostgreSQL fails with an internal error, `cache lookup failed for index`, or for a constraint, where the column whose type changes has an index or a constraint, `NOT NULL` included from 18. That is [a bug of PostgreSQL](https://www.postgresql.org/message-id/CACJufxHZsgn3zM5g-x7YmtFGzNDnRwR07S+GYfiUs+tZ45MDDw@mail.gmail.com), which 17, 18 and 19 have:
+
+```php
+$total = static fn (DataType $type, int $times): Column => Column::create('total', $type)->generatedAs(Expr::mul('price', $times), stored: true);
+
+Table::alter('orders')->modifyColumn($total(DataType::BigInt, 3), from: $total(DataType::Int, 2))->toStatements(new PostgresDialect('17'));
+// ['ALTER TABLE "orders" ALTER COLUMN "total" TYPE BIGINT',
+//   'ALTER TABLE "orders" ALTER COLUMN "total" DROP NOT NULL, ALTER COLUMN "total" SET EXPRESSION AS (("price" * 3))']
+```
+
+Each of the two can write the whole table again. Without `from` a change always writes the type, so give it to a change of the expression alone, which is then one statement.
+
 Given `from` with the same expression, the change leaves it out, as it does [a type that stays the same](#alter-table): PostgreSQL would write the whole table again for the expression of a stored column. So the type of a stored column, and its `NOT NULL`, change before 17 too, where PostgreSQL has no `SET EXPRESSION`:
 
 ```php
@@ -424,7 +436,7 @@ PostgreSQL also takes a rename only as the one operation of its `ALTER TABLE`, s
 
 SQLite takes one operation per `ALTER TABLE`, of four kinds: `addColumn()`, `dropColumn()`, `renameColumn()` and `renameTo()`. Its dialect refuses `modifyColumn()`, `constraint()` and `dropConstraint()`, for which SQLite's way is to build a new table and copy the rows, `validateConstraint()`, and an added column that is a primary key. In `toSql()` it refuses a second operation and `index()` too. SQLite 3.54 adds and drops a `CHECK` constraint, which the dialect still refuses, as the versions before it reject one. `renameTo()` takes a name without a schema, as SQLite renames a table inside its own database.
 
-**`toStatements()` splits an `ALTER TABLE` where the engine takes an operation only in a statement of its own**: an index on PostgreSQL and SQLite, which becomes a `CREATE INDEX`, or a `DROP INDEX` where `dropIndex()` drops it, a rename and a comment on PostgreSQL, the comment as a `COMMENT ON`, and every operation on SQLite. On PostgreSQL it also keeps the validations of constraints apart from the other operations, beside which they [hold the table's writes back](#adding-to-a-table-in-use--notvalid). On MariaDB it starts a new statement at an operation MariaDB refuses beside one before it: a change to a column, or its drop, beside its rename, and before 12.1 a foreign key added by the name of one the statement drops ([Schema diff](schema-diff.md#on-each-engine)). The operations keep their order, but for a table's rename on MariaDB, which goes last. `renameTo()` with a name that has no schema keeps the table in its own: PostgreSQL's schema, SQLite's database, or the [prefix](dialects.md#schema-simulation-mariadb) or database MariaDB's dialects write for one. A statement after the rename names the table there:
+**`toStatements()` splits an `ALTER TABLE` where the engine takes an operation only in a statement of its own**: an index on PostgreSQL and SQLite, which becomes a `CREATE INDEX`, or a `DROP INDEX` where `dropIndex()` drops it, a rename and a comment on PostgreSQL, the comment as a `COMMENT ON`, and every operation on SQLite. On PostgreSQL it also keeps the validations of constraints apart from the other operations, beside which they [hold the table's writes back](#adding-to-a-table-in-use--notvalid), and a change of type apart from one of a [generated column's expression](#generated-columns--generatedas), which PostgreSQL can fail to run in one. On MariaDB it starts a new statement at an operation MariaDB refuses beside one before it: a change to a column, or its drop, beside its rename, and before 12.1 a foreign key added by the name of one the statement drops ([Schema diff](schema-diff.md#on-each-engine)). The operations keep their order, but for a table's rename on MariaDB, which goes last, and the constraints added beside a type and an expression on PostgreSQL, which go with the expression, as they hold its values. `renameTo()` with a name that has no schema keeps the table in its own: PostgreSQL's schema, SQLite's database, or the [prefix](dialects.md#schema-simulation-mariadb) or database MariaDB's dialects write for one. A statement after the rename names the table there:
 
 ```php
 $users = Table::alter('users')

@@ -528,6 +528,7 @@ final class TableTest extends TestCase
             'renderCreate' => ['renderCreate', [$table], 'CREATE TABLE `t` (`a` INT NULL)'],
             'renderIndexDefinition' => ['renderIndexDefinition', [$table, Index::create('i')->columns(['a'])->unique()], 'UNIQUE INDEX `i` (`a`)'],
             'renderAlter' => ['renderAlter', [Table::alter('t')->dropColumn('a')], 'ALTER TABLE `t` DROP COLUMN `a`'],
+            'renderChanges' => ['renderChanges', [Table::alter('t')->lock(AlterLock::None), ['DROP COLUMN `a`', 'DROP COLUMN `b`']], 'ALTER TABLE `t` DROP COLUMN `a`, DROP COLUMN `b`, LOCK=NONE'],
             'renderAlterOperation' => ['renderAlterOperation', [$table, ['type' => 'DROP COLUMN', 'name' => 'a']], 'DROP COLUMN `a`'],
             'renderDrop' => ['renderDrop', [Table::drop('t')->ifExists()], 'DROP TABLE IF EXISTS `t`'],
             'renderComment' => ['renderComment', [$table, "It's"], "COMMENT 'It''s'"],
@@ -536,7 +537,7 @@ final class TableTest extends TestCase
     }
 
     /**
-     * The five steps toStatements() splits a table by are reachable from a subclass, and the
+     * The six steps toStatements() splits a table by are reachable from a subclass, and the
      * default renderer answers each with the table whole, a change beside its rename included, and
      * its operations in the order they were queued in.
      *
@@ -557,6 +558,7 @@ final class TableTest extends TestCase
         $this->assertFalse($renderer->call('apartFrom', [['type' => 'RENAME COLUMN', 'old' => 'a', 'new' => 'b']], ['type' => 'MODIFY COLUMN', 'column' => Column::create('b', DataType::Int)]));
         $table = Table::alter('t')->renameTo('u')->dropColumn('a');
         $this->assertSame($table->alterOperations, $renderer->call('inOrder', $table));
+        $this->assertSame(['ALTER TABLE `t` RENAME TO `u`, DROP COLUMN `a`'], $renderer->call('renderAlterTables', $table));
     }
 
     /**

@@ -692,6 +692,28 @@ final class SchemaTest extends TestCase
         ], $diff->reverse()->toStatements(new PostgresDialect()));
     }
 
+    /**
+     * On PostgreSQL a diff that widens the primary key and changes the expression of a generated column is
+     * two ALTER TABLE, which PostgreSQL fails to run as one, whichever way the diff goes (#186).
+     */
+    public function testADiffOnPostgresChangesATypeAheadOfAnExpression(): void
+    {
+        $orders = static fn (DataType $id, int $times): Table => Table::create('orders')
+            ->columns(Column::create('id', $id)->nullable(false), Column::create('price', DataType::Int), Column::create('total', DataType::Int)->generatedAs(Expr::mul('price', $times), stored: true))
+            ->constraint(PrimaryKey::create('pk_orders')->columns(['id']))
+        ;
+        $diff = Schema::diff($orders(DataType::Int, 2), $orders(DataType::BigInt, 3));
+
+        $this->assertSame([
+            'ALTER TABLE "orders" ALTER COLUMN "id" TYPE BIGINT, ALTER COLUMN "id" SET NOT NULL, ALTER COLUMN "id" DROP DEFAULT',
+            'ALTER TABLE "orders" ALTER COLUMN "total" DROP NOT NULL, ALTER COLUMN "total" SET EXPRESSION AS (("price" * 3))',
+        ], $diff->toStatements(new PostgresDialect('18')));
+        $this->assertSame([
+            'ALTER TABLE "orders" ALTER COLUMN "id" TYPE INT, ALTER COLUMN "id" SET NOT NULL, ALTER COLUMN "id" DROP DEFAULT',
+            'ALTER TABLE "orders" ALTER COLUMN "total" DROP NOT NULL, ALTER COLUMN "total" SET EXPRESSION AS (("price" * 2))',
+        ], $diff->reverse()->toStatements(new PostgresDialect('18')));
+    }
+
     /** On MariaDB a diff renames a table within its schema, under its prefix, where its reverse finds it (#162). */
     public function testADiffInASchemaKeepsTheTableUnderItsPrefixOnMariaDb(): void
     {

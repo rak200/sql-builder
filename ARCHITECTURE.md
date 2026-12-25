@@ -167,6 +167,15 @@ the same lock, and PostgreSQL reads the table once for all its `CHECK`s. A trans
 as it keeps every lock until it ends, and it belongs to what runs the statements, so
 [DDL](docs/ddl.md#adding-to-a-table-in-use--notvalid) asks for two.
 
+**On PostgreSQL a change of type and one of a generated column's expression are two statements, although
+one often runs.** One fails, with an internal error, where the column whose type changes has an index
+or a constraint, and a builder does not see what a table has. So `toStatements()` splits them all,
+which can write a table twice where once would do, and `toSql()` renders the one it is asked for. The
+second statement starts where PostgreSQL's own order for the changes of one `ALTER TABLE` reaches the
+expressions, and not where the queue does: drops, types and added columns, then expressions, then
+constraints. So the two leave what the one would, a constraint queued ahead of an expression meets its
+values, and one `ALTER TABLE` never becomes more than two.
+
 **`lock()` and `algorithm()` are the `ALTER TABLE`'s, so every statement it splits into carries them.**
 They say what the caller allows the change to cost, and a statement split off without them could cost
 what the caller ruled out. So a dialect whose engine has neither clause refuses them before it splits,

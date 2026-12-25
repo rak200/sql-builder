@@ -142,6 +142,47 @@ class TableRenderer extends BaseTableRenderer
     }
 
     /**
+     * Two ALTER TABLE where the operations change the type of a column and the expression of a generated
+     * one, the same column or another, and one for any others.
+     *
+     * PostgreSQL has had `SET EXPRESSION` since 17, and fails to run it beside a change of type where
+     * the column of that type has an index or a constraint: `cache lookup failed for index`, an internal
+     * error. It puts back what depends on the column once after the types and again after the
+     * expressions, and the second time looks for what the first replaced.
+     *
+     * The first holds what PostgreSQL runs before an expression, whatever the order it was queued in:
+     * drops, types and added columns. The second holds the expressions and the constraints added, which
+     * may be on a value only the new expression gives. A generated column's `NOT NULL` goes with its
+     * expression, as its values may be `NULL` under one and not under the other.
+     *
+     * @return list<string>
+     */
+    protected function renderAlterTables(Table $alter): array
+    {
+        $first = $second = [];
+        $types = $expressions = false;
+
+        foreach ($alter->alterOperations as $operation) {
+            $changes = $operation['type'] === 'MODIFY COLUMN'
+                ? $this->columnChanges($operation['column'], $operation['from'] ?? null)
+                : [$operation['type'] => $this->renderAlterOperation($alter, $operation)];
+            $late = match (true) {
+                isset($changes['ADD CONSTRAINT']) => $changes,
+                isset($changes['expression']) => array_diff_key($changes, ['type' => null]),
+                default => [],
+            };
+            array_push($first, ...array_values(array_diff_key($changes, $late)));
+            array_push($second, ...array_values($late));
+            $types = $types || isset($changes['type']);
+            $expressions = $expressions || isset($changes['expression']);
+        }
+
+        return $types && $expressions
+            ? [$this->renderChanges($alter, $first), $this->renderChanges($alter, $second)]
+            : parent::renderAlterTables($alter);
+    }
+
+    /**
      * Render one ALTER TABLE operation, translating MODIFY COLUMN into ALTER COLUMN.
      *
      * @param AlterOperation $operation
@@ -155,7 +196,7 @@ class TableRenderer extends BaseTableRenderer
         }
 
         return $operation['type'] === 'MODIFY COLUMN'
-            ? $this->renderColumnChange($operation['column'], $operation['from'] ?? null)
+            ? implode(', ', $this->columnChanges($operation['column'], $operation['from'] ?? null))
             : parent::renderAlterOperation($table, $operation);
     }
 
@@ -189,10 +230,12 @@ class TableRenderer extends BaseTableRenderer
      * PostgreSQL keeps it, as it keeps a comment apart from the definition: {@see Table::toStatements()}
      * gives the column's a `COMMENT ON` after the ALTER TABLE, and here it is refused.
      *
+     * @return array{type?: string, nullability: string, expression?: string, default?: string} each change, by what it changes
+     *
      * @throws UnsupportedFeatureException for an identity made or ended, a primary key, a column changed between written, stored and virtual, a comment, or a generated column the dialect's version cannot change
      * @throws InvalidArgumentException    for a generated column with a default
      */
-    private function renderColumnChange(Column $column, ?Column $from): string
+    private function columnChanges(Column $column, ?Column $from): array
     {
         $identity = $column->autoIncrement && $from?->autoIncrement === true;
         if (($column->autoIncrement && !$identity) || $column->primaryKey) {
@@ -213,19 +256,19 @@ class TableRenderer extends BaseTableRenderer
 
         $type = $this->dialect->columnType($column);
         $changes = [
-            ...self::stays($from, fn (Column $was): bool => $this->dialect->columnType($was) === $type) ? [] : ["TYPE {$type}"],
-            $column->nullable && !$identity ? 'DROP NOT NULL' : 'SET NOT NULL',
+            ...self::stays($from, fn (Column $was): bool => $this->dialect->columnType($was) === $type) ? [] : ['type' => "TYPE {$type}"],
+            'nullability' => $column->nullable && !$identity ? 'DROP NOT NULL' : 'SET NOT NULL',
             ...match (true) {
                 $column->generatedAs !== null => $this->expressionChange($column, $column->generatedAs, $from),
                 $identity => [],
-                $column->default === null => ['DROP DEFAULT'],
-                default => ['SET DEFAULT ' . $this->dialect->renderExpression($column->default)],
+                $column->default === null => ['default' => 'DROP DEFAULT'],
+                default => ['default' => 'SET DEFAULT ' . $this->dialect->renderExpression($column->default)],
             },
         ];
 
         $alter = 'ALTER COLUMN ' . $this->dialect->quoteIdentifier($column->name);
 
-        return implode(', ', array_map(static fn (string $change): string => "{$alter} {$change}", $changes));
+        return array_map(static fn (string $change): string => "{$alter} {$change}", $changes);
     }
 
     /**
@@ -261,7 +304,7 @@ class TableRenderer extends BaseTableRenderer
      * and stored or virtual as it is. The change is refused before 17, and so are a virtual column
      * before 18 and a default beside the expression, whether it changes or not.
      *
-     * @return list<string>
+     * @return array{expression?: string}
      *
      * @throws UnsupportedFeatureException where the dialect's version has no such change, or no virtual column
      * @throws InvalidArgumentException    for a generated column with a default
@@ -283,6 +326,6 @@ class TableRenderer extends BaseTableRenderer
             throw UnsupportedFeatureException::forVersion($this->dialect, Feature::VirtualGeneratedColumn, 'PostgreSQL', 'a virtual generated column');
         }
 
-        return $stays ? [] : ["SET EXPRESSION AS ({$sql})"];
+        return $stays ? [] : ['expression' => "SET EXPRESSION AS ({$sql})"];
     }
 }

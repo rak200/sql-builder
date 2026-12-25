@@ -2552,6 +2552,69 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A diff that changes a column's type and a generated column's expression runs both ways, whatever is
+     * on the column of that type, on the engine its dialect renders for (#186). PostgreSQL 17, 18 and 19
+     * fail to run it as one ALTER TABLE where that column has an index or a constraint, so it is two there.
+     * A constraint added beside the two holds the values of the new expression, which the old one's break.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testATypeAndAnExpressionChangeTogether(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $table = static fn (DataType $id, DataType $type, int $times): Table => Table::create('sqlb_t')->columns(
+            Column::create('id', $id)->nullable(false),
+            Column::create('a', DataType::Int),
+            Column::create('b', $type)->generatedAs(Expr::mul('a', $times), stored: true)
+        );
+        $check = Check::create('sqlb_ck')->condition(Expr::ge('b', 3));
+        $index = Index::create('sqlb_ix')->columns(['b']);
+        $unique = UniqueKey::create('sqlb_uq')->columns(['b']);
+        $key = PrimaryKey::create('sqlb_pk')->columns(['id']);
+        $was = $table(DataType::Int, DataType::Int, 4);
+        $is = $table(DataType::Int, DataType::BigInt, 3);
+        $diffs = [
+            'nothing on it' => [$was, $is],
+            'an index on it' => [(clone $was)->index($index), (clone $is)->index($index)],
+            'a unique key on it' => [(clone $was)->constraint($unique), (clone $is)->constraint($unique)],
+            'a check on it' => [(clone $was)->constraint($check), (clone $is)->constraint($check)],
+            'a check added that the old values break' => [$table(DataType::Int, DataType::Int, 2), (clone $is)->constraint($check)],
+            'the type of the primary key' => [(clone $was)->constraint($key), $table(DataType::BigInt, DataType::Int, 3)->constraint($key)],
+        ];
+        // A table once created, filled and changed: its columns, indexes and rows, and whether it takes a value that the check does not.
+        $left = function (Table $create, Table ...$changes) use ($engine): array {
+            foreach ([$create, ...$changes] as $table) {
+                foreach ($table->toStatements($this->dialect) as $sql) {
+                    $this->execute(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $sql));
+                }
+
+                if ($table === $create) {
+                    $this->execute('INSERT INTO sqlb_t (id, a) VALUES (1, 1), (2, 2)');
+                }
+            }
+            $state = [$this->temporaryColumns($engine, 'sqlb_t'), $this->temporaryIndexes($engine, 'sqlb_t'), $this->table('SELECT id, a, b FROM sqlb_t ORDER BY id'), $this->writes('INSERT INTO sqlb_t (id, a) VALUES (3, -1)')];
+            $this->execute('DROP TABLE sqlb_t');
+
+            return $state;
+        };
+
+        foreach ($diffs as $what => [$from, $to]) {
+            $diff = Schema::diff($from, $to);
+            $this->assertInstanceOf(Table::class, $diff);
+
+            try {
+                $this->assertSame($left($to), $left($from, $diff), "{$what}: not the table the diff leads to.");
+                $this->assertSame($left($from), $left($from, $diff, $diff->reverse()), "{$what}: not the table the diff started from.");
+                $this->assertTrue($this->dialect->supports(Feature::ModifyGeneratedColumn));
+            } catch (UnsupportedFeatureException) {
+                $this->assertFalse($this->dialect->supports(Feature::ModifyGeneratedColumn));
+                $this->execute('DROP TABLE sqlb_t');
+            }
+        }
+    }
+
+    /**
      * Comments on a table and on its columns, on the engine its dialect renders for (#91), kept as they
      * were written, a quote, a backslash and letters beyond ASCII among them. MariaDB takes them inside
      * the table and PostgreSQL in a `COMMENT ON` of its own after it, before its index. An ALTER TABLE
