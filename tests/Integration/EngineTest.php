@@ -2709,6 +2709,57 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A diff between two character sets of a table (#196) leaves the table its second definition creates,
+     * and its reverse the one its first does, each with the text the rows hold. The columns that name no
+     * character set follow the table's and keep their types, where `CONVERT TO CHARACTER SET` would make
+     * a `TEXT` a `MEDIUMTEXT`; one with its own keeps it. A column renamed and changed takes more than one
+     * ALTER TABLE, both ways, and the character set changes in the first. MariaDB 10.4 has no RENAME
+     * COLUMN, so there it renames none.
+     */
+    #[DataProvider('mariadb')]
+    public function testADiffChangesTheCharacterSetOfATableAndOfWhatTakesIt(string $engine, bool $emulate): void
+    {
+        $this->open('mariadb', $emulate);
+        $renames = $this->dialect->supports(Feature::RenameColumn) ? ['name' => 'title'] : [];
+        $title = $renames['name'] ?? 'name';
+        $table = static fn (string $name, int $length): Table => Table::create('sqlb_x')->columns(
+            Column::create($name, DataType::VarChar)->length($length),
+            Column::create('body', DataType::Text)->nullable(false),
+            Column::create('kind', DataType::Enum)->values(['é', 'b']),
+            Column::create('code', DataType::VarChar)->length(5)->charset('ascii')->collation('ascii_bin'),
+        );
+        $before = $table('name', 20)->charset('latin1', 'latin1_bin')->column(Column::create('legacy', DataType::VarChar)->length(5));
+        $after = $table($title, 30)->charset('utf8mb4', 'utf8mb4_bin')->column(Column::create('added', DataType::VarChar)->length(5));
+        $run = function (Table $table): void {
+            foreach ($table->toStatements($this->dialect) as $sql) {
+                $this->execute(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $sql));
+            }
+        };
+        $this->execute('SET NAMES utf8mb4');
+        $collation = fn (): string => (string) preg_replace('/^.* COLLATE=(\w+).*$/s', '$1', (string) $this->table('SHOW CREATE TABLE sqlb_x')[0][1]);
+        $run($before);
+        $was = $this->definition('mariadb', 'sqlb_x');
+        $this->assertSame('latin1_bin', $collation());
+        $this->execute('DROP TEMPORARY TABLE sqlb_x');
+        $run($after);
+        $will = $this->definition('mariadb', 'sqlb_x');
+        $this->assertSame('utf8mb4_bin', $collation());
+        $this->execute('DROP TEMPORARY TABLE sqlb_x');
+
+        $run($before);
+        $this->execute("INSERT INTO sqlb_x (name, body, kind, code) VALUES ('José', 'ação', 'é', 'a')");
+        $diff = Schema::diff($before, $after, $renames);
+        $this->assertCount($renames === [] ? 1 : 2, $diff->toStatements($this->dialect));
+        $run($diff);
+        $this->assertSame($will, $this->definition('mariadb', 'sqlb_x'));
+        $this->assertSame([['José', 'ação', 'é', 'a']], $this->table("SELECT {$title}, body, kind, code FROM sqlb_x"));
+
+        $run($diff->reverse());
+        $this->assertSame($was, $this->definition('mariadb', 'sqlb_x'));
+        $this->assertSame([['José', 'ação', 'é', 'a']], $this->table('SELECT name, body, kind, code FROM sqlb_x'));
+    }
+
+    /**
      * An `ENUM` and a `SET` stay what they are through a change that restates their values (#193). Made
      * nullable and nothing else, each still refuses a value out of its list and sorts by the order of the
      * list; given the list in another order, the `ENUM` keeps its rows' values and sorts by the new one.

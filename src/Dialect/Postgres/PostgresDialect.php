@@ -118,7 +118,7 @@ class PostgresDialect extends DefaultDialect
             Feature::DeleteOrderByLimit, Feature::UpdateFromOrderBy, Feature::DeleteUsingOrderByLimit, Feature::IndexInTable,
             Feature::RenameWithOtherChanges, Feature::CommentInTable, Feature::ViewIfNotExists, Feature::LockWithGrouping,
             Feature::LockInSetOperation, Feature::AlterLockAlgorithm, Feature::DefinitionPrivileges, Feature::UserHost,
-            Feature::EnumColumn, Feature::UnsignedColumn, Feature::ColumnCharset, Feature::OnUpdateCurrentTimestamp => false,
+            Feature::EnumColumn, Feature::UnsignedColumn, Feature::ColumnCharset, Feature::TableCharset, Feature::OnUpdateCurrentTimestamp => false,
             default => parent::supportedSince($feature),
         };
     }

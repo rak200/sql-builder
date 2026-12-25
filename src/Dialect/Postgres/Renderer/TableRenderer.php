@@ -33,6 +33,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * under the lock of the other: the table then takes no write while every row is read. By itself in its
  * ALTER TABLE, which {@see Table::toStatements()} gives it, a validation lets the table be written.
  *
+ * Refuses a table's default character set and collation, as PostgreSQL has neither on a table.
+ *
  * Refuses the lock and the algorithm of an ALTER TABLE: PostgreSQL has no clause for either.
  *
  * Translates `modifyColumn()`, whose MODIFY COLUMN PostgreSQL has no form of, into ALTER COLUMN, and
@@ -81,6 +83,16 @@ class TableRenderer extends BaseTableRenderer
     protected function renderComment(Table $table, string $comment): never
     {
         throw new UnsupportedFeatureException("PostgreSQL takes a comment only in a COMMENT ON of its own, which Table::toStatements() gives the comment of {$table->name}.");
+    }
+
+    /**
+     * Refuses the character set, as PostgreSQL has one for the whole database.
+     *
+     * @throws UnsupportedFeatureException always
+     */
+    protected function renderCharset(Table $table, string $charset, ?string $collation): never
+    {
+        throw new UnsupportedFeatureException("PostgreSQL has one character set for the whole database, and a collation on each column; drop charset() from {$table->name}.");
     }
 
     /**

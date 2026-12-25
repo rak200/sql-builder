@@ -276,6 +276,12 @@ of a table back into the builder's terms, which no two engines write alike. So a
 its first definition: one that does not match the table gives an `ALTER TABLE` that fails, or that
 changes what it did not mean to.
 
+**A table's character set changes through its columns, and not through `CONVERT TO`.** MariaDB converts a
+whole table with `CONVERT TO CHARACTER SET`, which also makes a `TEXT` a `MEDIUMTEXT` and overrides the
+character set a column has of its own. The diff changes the table's default and redefines each column that
+takes it, so each ends as its definition says. The MariaDB dialect puts the change of the default in the
+first `ALTER TABLE`, as a column redefined before it would take the old one.
+
 **A rename is given, never guessed.** A column that only the first definition has, beside one that
 only the second has, may be one column renamed, or one dropped and another added. The two keep
 different data, and nothing in the definitions tells them apart. A diff that guessed would one day

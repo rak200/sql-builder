@@ -125,9 +125,14 @@ class TableRenderer extends BaseTableRenderer
     }
 
     /**
-     * The operations with a rename of the table after all the others, which so share an ALTER TABLE as
-     * they would without it: MariaDB refuses to drop an index that a foreign key needs, or the primary
+     * The operations with a change of the table's character set before all the others, and a rename of
+     * the table after them.
+     *
+     * The others so share an ALTER TABLE as they would without the rename: MariaDB refuses to drop an index that a foreign key needs, or the primary
      * key of an AUTO_INCREMENT column, in a statement that does not replace it.
+     *
+     * A column added or redefined without a character set takes the table's as its ALTER TABLE leaves
+     * it, so in one that ran before the change it would take the one the table had.
      *
      * The others then run on the table by the name it had, as they do in one ALTER TABLE that renames
      * it. A foreign key that references the table by the name a rename gave it is given the name it
@@ -139,11 +144,13 @@ class TableRenderer extends BaseTableRenderer
     protected function inOrder(Table $table): array
     {
         $name = $table->name;
-        [$others, $rename] = [[], []];
+        [$charset, $others, $rename] = [[], [], []];
         foreach ($table->alterOperations as $operation) {
             if ($operation['type'] === 'RENAME TO') {
                 $name = $this->renamed($name, $operation['name']);
                 $rename = [['type' => 'RENAME TO', 'name' => $name]];
+            } elseif ($operation['type'] === 'CHARSET') {
+                $charset[] = $operation;
             } elseif ($operation['type'] === 'ADD CONSTRAINT' && $operation['constraint'] instanceof ForeignKey && $this->references($operation['constraint'], $name)) {
                 $key = $operation['constraint'];
                 $others[] = ['type' => 'ADD CONSTRAINT', 'constraint' => (clone $key)->references($table->name, $key->referenceColumns)];
@@ -152,7 +159,7 @@ class TableRenderer extends BaseTableRenderer
             }
         }
 
-        return [...$others, ...$rename];
+        return [...$charset, ...$others, ...$rename];
     }
 
     /**

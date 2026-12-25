@@ -50,6 +50,7 @@ one in place:
 | an index or a constraint only one has | `dropIndex()` or `dropConstraint()`, or `index()` or `constraint()` |
 | an index or a constraint both define differently | dropped and added again, by its name |
 | a different comment | `comment()`, given the comment as it was |
+| a different character set or collation of the table | `charset()`, given them as they were, and `modifyColumn()` of each text column that names neither |
 | a different name | `renameTo()`, within the table's schema |
 
 ```php
@@ -82,7 +83,7 @@ $diff = Schema::diff($before, $after);
 1. What goes is dropped, under the names it had: indexes, then constraints, then columns. That way
    no key still holds a column when the column goes.
 2. The table and its columns are renamed.
-3. The columns both definitions have are changed, under their new names.
+3. The table's character set changes, and then the columns both definitions have, under their new names.
 4. What comes is added: columns, then constraints, then indexes, so that a key finds its columns.
 5. The comment comes last.
 
@@ -100,6 +101,25 @@ what the diff compares:
   it, so the rows the table holds are checked later, by
   [`validateConstraint()`](ddl.md#adding-to-a-table-in-use--notvalid).
 - **A constraint with no name is the same as one that renders alike**, as no name tells them apart.
+
+**The table's character set reaches its columns.** A text column that names neither a character set nor
+a collation takes the table's, so where the table's differs the diff changes that column too, even where
+both definitions write it alike. A column that names its own stays as it is. MariaDB writes the text of
+each column again, and refuses to where a foreign key uses the column:
+
+```php
+$users = static fn (string $charset): Table => Table::create('users')
+    ->column(Column::create('name', DataType::VarChar)->length(50))
+    ->column(Column::create('code', DataType::Char)->length(2)->charset('ascii'))
+    ->charset($charset);
+
+Schema::diff($users('latin1'), $users('utf8mb4'));
+// ALTER TABLE `users` CHARACTER SET `utf8mb4`, MODIFY COLUMN `name` VARCHAR(50) NULL
+```
+
+Where the first definition names no character set, the diff runs and cannot be reversed, as nothing says
+what the table had. Where the second alone names none, the diff is refused, as nothing says what the
+table should get.
 
 **A column keeps its place.** The diff compares columns by name, so two definitions that list the
 same columns in another order give no operation. A column the diff adds goes last. Two definitions

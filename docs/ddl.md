@@ -180,6 +180,29 @@ Column::create('id', DataType::BigInt)->sequence($seq);
 Column::create('code', DataType::Char)->length(2)->primaryKey();    // `code` CHAR(2) NOT NULL PRIMARY KEY
 ```
 
+### Character set of a table — `charset()`
+
+`Table::charset()` gives a table the character set, and the collation, that each text column takes where it names none of its own. `DataType::isText()` tells which types those are: the strings, `ENUM` and `SET`. MariaDB has them on a table. One that names none takes its database's, which differs from one server to another:
+
+```php
+$notes = Table::create('notes')
+    ->column(Column::create('title', DataType::VarChar)->length(80))
+    ->column(Column::create('code', DataType::Char)->length(4)->charset('ascii'))
+    ->charset('utf8mb4', 'utf8mb4_unicode_ci');
+// CREATE TABLE `notes` (`title` VARCHAR(80) NULL, `code` CHAR(4) CHARACTER SET `ascii` NULL) CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`
+```
+
+**In `ALTER TABLE` it changes what the columns to come take, and no column the table has**, but for one that the same `ALTER TABLE` redefines without a character set of its own. MariaDB then writes the old one on each column that stays. [`Schema::diff()`](schema-diff.md) redefines every column that takes the table's, which converts the table. Given `from`, and `fromCollation` beside it, the change can be [reversed](migrations.md#undoing-an-alter-table):
+
+```php
+Table::alter('notes')
+    ->charset('utf8mb4', 'utf8mb4_bin', from: 'latin1')
+    ->modifyColumn(Column::create('title', DataType::VarChar)->length(80));
+// ALTER TABLE `notes` CHARACTER SET `utf8mb4` COLLATE `utf8mb4_bin`, MODIFY COLUMN `title` VARCHAR(80) NULL
+```
+
+PostgreSQL and SQLite have one character set for the whole database, and their dialects refuse `charset()`. A [collation](#attributes--unsigned-charset-collation-onupdatecurrenttimestamp) goes on a column on all three.
+
 ### `ENUM` and `SET` — `values()`
 
 `values()` gives the values that a column of the type `Enum` takes one of, and one of the type `Set` any number of. MariaDB has both, and the default dialect renders them as MariaDB does:

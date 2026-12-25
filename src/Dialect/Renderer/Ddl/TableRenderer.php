@@ -96,10 +96,11 @@ class TableRenderer implements ComponentRenderer
         }
 
         return sprintf(
-            'CREATE TABLE%s %s (%s)%s',
+            'CREATE TABLE%s %s (%s)%s%s',
             $component->ifNotExists ? ' IF NOT EXISTS' : '',
             $this->dialect->quoteIdentifier($this->dialect->resolveTableName($component->name)),
             implode(', ', $parts),
+            $component->charset === null ? '' : ' ' . $this->renderCharset($component, $component->charset, $component->collation),
             $component->comment === null ? '' : ' ' . $this->renderComment($component, $component->comment)
         );
     }
@@ -160,6 +161,21 @@ class TableRenderer implements ComponentRenderer
     protected function renderComment(Table $table, string $comment): string
     {
         return 'COMMENT ' . $this->dialect->quoteValue($comment);
+    }
+
+    /**
+     * The table option that gives the table its default character set and collation, `CHARACTER SET name
+     * COLLATE name`, which MariaDB takes where it takes a comment.
+     */
+    protected function renderCharset(Table $table, string $charset, ?string $collation): string
+    {
+        return 'CHARACTER SET ' . $this->dialect->quoteSingleIdentifier($charset) . ($collation === null ? '' : ' COLLATE ' . $this->dialect->quoteIdentifier($collation));
+    }
+
+    /** The copy of a CREATE TABLE, given the character set and the collation of the one it copies. */
+    protected static function charsetOf(Table $table, Table $copy): Table
+    {
+        return $table->charset === null ? $copy : $copy->charset($table->charset, $table->collation);
     }
 
     /**
@@ -292,6 +308,7 @@ class TableRenderer implements ComponentRenderer
             'ADD INDEX' => sprintf('ADD %s', $this->renderIndexDefinition($table, $operation['index'])),
             'DROP INDEX' => $this->renderIndexDrop($table, $operation['name'], $operation['index'] ?? null),
             'COMMENT' => $this->renderComment($table, $operation['comment']),
+            'CHARSET' => $this->renderCharset($table, $operation['charset'], $operation['collation']),
             default => throw new InvalidArgumentException('Unsupported ALTER TABLE operation: ' . $operation['type']),
         };
     }
@@ -367,13 +384,13 @@ class TableRenderer implements ComponentRenderer
             return [$this->render($table)];
         }
 
-        $statements = [$this->render(new Table(
+        $statements = [$this->render(self::charsetOf($table, new Table(
             $table->name,
             $this->commentsApart() ? Vector::of(Column::class, array_map(self::uncommented(...), $table->columns->toArray())) : $table->columns,
             $this->indexesApart() ? null : $table->indexes,
             $table->constraints,
             $this->commentsApart() ? null : $table->comment
-        )->ifNotExists($table->ifNotExists))];
+        )->ifNotExists($table->ifNotExists)))];
 
         if ($this->commentsApart()) {
             array_push($statements, ...$this->commentsOn($table->name, $table->comment, $table->columns->toArray()));
@@ -556,6 +573,7 @@ class TableRenderer implements ComponentRenderer
             'RENAME TO' => $table->renameTo($operation['name']),
             'RENAME COLUMN' => $table->renameColumn($operation['old'], $operation['new']),
             'COMMENT' => $table->comment($operation['comment'], $operation['from'] ?? null),
+            'CHARSET' => $table->charset($operation['charset'], $operation['collation'], $operation['from'], $operation['fromCollation']),
         };
     }
 
