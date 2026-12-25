@@ -439,6 +439,7 @@ final class MariaDbDialectTest extends TestCase
     {
         $this->assertSame('INSERT INTO `t` (`a`) VALUES (1) RETURNING `a`', Insert::create()->into('t')->columns('a')->values(1)->returning('a')->toSql(new MariaDbDialect('10.5')));
         $this->assertSame('UPDATE `t` SET `a` = 1 RETURNING `a`', Update::create()->table('t')->set('a', 1)->returning('a')->toSql(new MariaDbDialect('13.0')));
+        $this->assertSame('UPDATE `t` SET `a` = 1 RETURNING `a`', Update::create()->table('t')->set('a', 1)->returning('a')->toSql(new MariaDbDialect('13')));
         $this->assertSame('DELETE FROM `t` RETURNING `a`', Delete::create()->from('t')->returning('a')->toSql(new MariaDbDialect('10.0.5')));
     }
 

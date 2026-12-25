@@ -103,10 +103,12 @@ new MariaDbDialect('latest');                          // InvalidArgumentExcepti
 gained in a version the dialect records, `RETURNING` on MariaDB and `MERGE` on PostgreSQL among them,
 so that nothing it renders fails on an older server. `MariaDb105Dialect` and `Postgres15Dialect` are
 presets, the parent dialect at 10.5 and at 15 or at the later version they are given, and refuse an
-earlier one. `versionAtLeast()` compares the version a dialect renders for:
+earlier one. `versionAtLeast()` compares the version a dialect renders for, and takes a number that
+a version leaves out as zero:
 
 ```php
 new MariaDbDialect('11.8')->versionAtLeast('10.6'); // true
+new MariaDbDialect('13')->versionAtLeast('13.0');   // true
 new MariaDbDialect()->versionAtLeast('10.6');       // false — no version is at least any
 new MariaDb105Dialect()->version;                   // 10.5
 ```
