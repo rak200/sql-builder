@@ -111,8 +111,8 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   `CONTINUE IDENTITY` and `CASCADE` / `RESTRICT`.
  * - **What arrived in a version**: `RETURNING` on DELETE renders from 10.0.5,
  *   on INSERT from 10.5 and on UPDATE from 13.0, an alias on DELETE from
- *   11.6, `SKIP LOCKED` from 10.6, `EXCEPT ALL` and `INTERSECT ALL` from
- *   10.5, a descending index key from 10.8, `ORDER BY` and `LIMIT` on a
+ *   11.6, `SKIP LOCKED` from 10.6, `EXCEPT ALL`, `INTERSECT ALL` and
+ *   `RENAME COLUMN` from 10.5, a descending index key from 10.8, `ORDER BY` and `LIMIT` on a
  *   multi-table DELETE from 11.8, and a foreign key dropped and added again by
  *   its name in one ALTER TABLE from 12.1 (see {@see supportedSince()}). Without a version, none of them does;
  *   {@see MariaDb105Dialect} renders for 10.5.
@@ -185,7 +185,7 @@ class MariaDbDialect extends DefaultDialect
             Feature::DeleteUsingOrderByLimit => '11.8',
             Feature::UpdateReturning => '13.0',
             Feature::LockSkipLocked => '10.6',
-            Feature::ExceptAll, Feature::IntersectAll => '10.5',
+            Feature::ExceptAll, Feature::IntersectAll, Feature::RenameColumn, Feature::RenameWithOtherChanges => '10.5',
             Feature::DescendingIndex => '10.8',
             Feature::RedefineForeignKey => '12.1',
             Feature::LockOf, Feature::DistinctOn, Feature::OnConflictConstraint, Feature::OnConflictWhere, Feature::UpdateFromOrderBy,

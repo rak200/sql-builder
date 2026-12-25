@@ -21,6 +21,7 @@ use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
+use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\UniqueKey;
@@ -108,7 +109,7 @@ final class MariaDbDdlTest extends TestCase
                 'ALTER TABLE `t` MODIFY COLUMN `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY',
             ],
             'a rename beside another operation' => [
-                static fn (): string => Table::alter('t')->dropColumn('a')->renameColumn('b', 'c')->toSql(new MariaDbDialect()),
+                static fn (): string => Table::alter('t')->dropColumn('a')->renameColumn('b', 'c')->toSql(new MariaDbDialect('10.5')),
                 'ALTER TABLE `t` DROP COLUMN `a`, RENAME COLUMN `b` TO `c`',
             ],
             'a descending key, from 10.8' => [
@@ -190,7 +191,7 @@ final class MariaDbDdlTest extends TestCase
                     ->comment('x')
                     ->addColumn(Column::create('b', DataType::Int)->comment('b'))
                     ->modifyColumn(Column::create('a', DataType::BigInt)->comment(''))
-                    ->toSql(new MariaDbDialect()),
+                    ->toSql(new MariaDbDialect('10.5')),
                 "ALTER TABLE `t` RENAME COLUMN `c` TO `d`, COMMENT 'x', ADD COLUMN `b` INT NULL COMMENT 'b', MODIFY COLUMN `a` BIGINT NULL COMMENT ''",
             ],
             'comments, in one statement' => [
@@ -284,27 +285,27 @@ final class MariaDbDdlTest extends TestCase
         return [
             'a change to a renamed column, by its new name' => [
                 static fn (): Table => Table::alter('t')->renameColumn('a', 'b')->modifyColumn($big('b'))->addColumn($big('c')),
-                new MariaDbDialect(),
+                new MariaDbDialect('10.5'),
                 ['ALTER TABLE `t` RENAME COLUMN `a` TO `b`', 'ALTER TABLE `t` MODIFY COLUMN `b` BIGINT NULL, ADD COLUMN `c` BIGINT NULL'],
             ],
             'a change to a renamed column, by its old name' => [
                 static fn (): Table => Table::alter('t')->renameColumn('a', 'b')->modifyColumn($big('a')),
-                new MariaDbDialect(),
+                new MariaDbDialect('10.5'),
                 ['ALTER TABLE `t` RENAME COLUMN `a` TO `b`', 'ALTER TABLE `t` MODIFY COLUMN `a` BIGINT NULL'],
             ],
             'a rename of a changed column' => [
                 static fn (): Table => Table::alter('t')->modifyColumn($big('b'))->renameColumn('b', 'a'),
-                new MariaDbDialect(),
+                new MariaDbDialect('10.5'),
                 ['ALTER TABLE `t` MODIFY COLUMN `b` BIGINT NULL', 'ALTER TABLE `t` RENAME COLUMN `b` TO `a`'],
             ],
             'the drop of a renamed column, by either name' => [
                 static fn (): Table => Table::alter('t')->renameColumn('a', 'b')->dropColumn('b')->renameColumn('c', 'd')->dropColumn('c'),
-                new MariaDbDialect(),
+                new MariaDbDialect('10.5'),
                 ['ALTER TABLE `t` RENAME COLUMN `a` TO `b`', 'ALTER TABLE `t` DROP COLUMN `b`, RENAME COLUMN `c` TO `d`', 'ALTER TABLE `t` DROP COLUMN `c`'],
             ],
             'a change to another column beside a rename' => [
                 static fn (): Table => Table::alter('t')->renameColumn('a', 'b')->modifyColumn($big('c'))->dropColumn('d')->addColumn($big('a')),
-                new MariaDbDialect(),
+                new MariaDbDialect('10.5'),
                 ['ALTER TABLE `t` RENAME COLUMN `a` TO `b`, MODIFY COLUMN `c` BIGINT NULL, DROP COLUMN `d`, ADD COLUMN `a` BIGINT NULL'],
             ],
             'a foreign key added again, without a version' => [
@@ -492,7 +493,25 @@ final class MariaDbDdlTest extends TestCase
         $descending = 'MariaDB supports a descending index key from 10.8, and this dialect ';
         $apart = ' Table::toStatements() gives it an ALTER TABLE of its own.';
         $lost = "MariaDB can lose a table's foreign keys to its rename beside another operation in one ALTER TABLE.{$apart}";
+        $rename = 'MariaDB supports RENAME COLUMN from 10.5, and this dialect ';
         $refusals = [
+            'a renamed column, on 10.4' => [static fn (): string => Table::alter('t')->renameColumn('a', 'b')->toSql(new MariaDbDialect('10.4.34')), "{$rename}renders for 10.4.34."],
+            'a renamed column, without a version' => [
+                static fn (): string => Table::alter('t')->renameColumn('a', 'b')->toSql(new MariaDbDialect()),
+                "{$rename}has no version; give it the server's, or build it with Dialect::fromPdo().",
+            ],
+            'a renamed column after a dropped one, in statements of their own' => [
+                static fn (): string => implode('; ', Table::alter('t')->dropColumn('b')->renameColumn('a', 'b')->toStatements(new MariaDbDialect('10.4'))),
+                "{$rename}renders for 10.4.",
+            ],
+            'a renamed column in a diff' => [
+                static fn (): string => implode('; ', Schema::diff(
+                    Table::create('t')->column(Column::create('a', DataType::Int)),
+                    Table::create('t')->column(Column::create('b', DataType::Int)),
+                    ['a' => 'b']
+                )->toStatements(new MariaDbDialect('10.4'))),
+                "{$rename}renders for 10.4.",
+            ],
             'a rename of the table after another operation' => [
                 static fn (): string => Table::alter('t')->addColumn(Column::create('b', DataType::Int))->renameTo('u')->toSql(new MariaDbDialect('13.1')),
                 $lost,

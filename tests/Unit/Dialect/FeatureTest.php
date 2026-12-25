@@ -100,6 +100,7 @@ final class FeatureTest extends TestCase
     {
         $this->assertSame('10.0.5', new MariaDbDialect()->supportedSince(Feature::DeleteReturning));
         $this->assertSame('10.5', new MariaDbDialect()->supportedSince(Feature::InsertReturning));
+        $this->assertSame('10.5', new MariaDbDialect()->supportedSince(Feature::RenameColumn));
         $this->assertSame('10.8', new MariaDbDialect()->supportedSince(Feature::DescendingIndex));
         $this->assertSame('11.6', new MariaDbDialect()->supportedSince(Feature::DeleteAlias));
         $this->assertSame('11.8', new MariaDbDialect()->supportedSince(Feature::DeleteUsingOrderByLimit));
@@ -215,6 +216,10 @@ final class FeatureTest extends TestCase
             ],
             Feature::ModifyGeneratedColumn => [
                 static fn (Dialect $d): string => Table::alter('t')->modifyColumn($column('b')->generatedAs(Expr::add(Expr::ref('a'), 1), stored: true))->toSql($d),
+            ],
+            Feature::RenameColumn => [
+                static fn (Dialect $d): string => Table::alter('t')->renameColumn('a', 'b')->toSql($d),
+                static fn (Dialect $d): string => implode('; ', Table::alter('t')->renameColumn('a', 'b')->addColumn($column('c'))->toStatements($d)),
             ],
             Feature::RenameWithOtherChanges => [static fn (Dialect $d): string => Table::alter('t')->renameColumn('a', 'b')->addColumn($column('c'))->toSql($d)],
             Feature::RedefineForeignKey => [

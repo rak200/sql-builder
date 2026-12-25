@@ -166,6 +166,9 @@ enum Feature
     /** A generated column's expression changed in place, from `Table::modifyColumn()`. */
     case ModifyGeneratedColumn;
 
+    /** A column renamed, from `Table::renameColumn()`, or in a `Schema::diff()` given `$renamedColumns`. */
+    case RenameColumn;
+
     /** A rename beside another operation of the same `Table::alter()`. */
     case RenameWithOtherChanges;
 

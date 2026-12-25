@@ -1255,6 +1255,8 @@ final class EngineTest extends TestCase
             ['mariadb', Feature::LockSkipLocked, static fn (Dialect $d): string => Select::create()->select('id')->from('users')->forUpdate()->skipLocked()->toSql($d)],
             ['mariadb', Feature::ExceptAll, static fn (Dialect $d): string => Set::create(Select::create()->select('id')->from('users'))->except(Select::create()->select('id')->from('users')->where(Expr::eq('id', 1)), all: true)->toSql($d)],
             ['mariadb', Feature::IntersectAll, static fn (Dialect $d): string => Set::create(Select::create()->select('id')->from('users'))->intersect(Select::create()->select('id')->from('users')->where(Expr::eq('id', 1)), all: true)->toSql($d)],
+            ['mariadb', Feature::RenameColumn, static fn (Dialect $d): string => Table::alter('users')->renameColumn('email', 'mail')->toSql($d)],
+            ['mariadb', Feature::RenameWithOtherChanges, static fn (Dialect $d): string => Table::alter('users')->renameColumn('email', 'mail')->addColumn(Column::create('n', DataType::Int))->toSql($d)],
             ['postgres', Feature::Merge, static fn (Dialect $d): string => $merge()->toSql($d)],
             ['postgres', Feature::MergeReturning, static fn (Dialect $d): string => $merge()->returning('t.id')->toSql($d)],
             ['postgres', Feature::NullsDistinct, static fn (Dialect $d): string => Table::alter('users')->constraint(UniqueKey::create('users_email_uq')->columns(['email'])->nullsNotDistinct())->toSql($d)],
@@ -2854,7 +2856,7 @@ final class EngineTest extends TestCase
     public function testADiffLeavesTheTableItsSecondDefinitionCreatesAndItsReverseTheFirst(string $engine, bool $emulate): void
     {
         $this->open($engine, $emulate);
-        $renames = $engine === 'postgres' || $this->dialect->versionAtLeast('10.5') ? ['name' => 'title', 'note' => 'remark'] : [];
+        $renames = $this->dialect->supports(Feature::RenameColumn) ? ['name' => 'title', 'note' => 'remark'] : [];
         $named = static fn (string $column): string => $renames[$column] ?? $column;
         $key = static fn (): ForeignKey => ForeignKey::create('sqlb_d_fk')->columns(['parent_id'])->references('sqlb_d_parent', ['id']);
         $kept = static fn (): ForeignKey => ForeignKey::create('sqlb_d_kept')->columns(['owner_id'])->references('sqlb_d_parent', ['id']);
@@ -3028,7 +3030,7 @@ final class EngineTest extends TestCase
     public function testATableInASchemaStaysInItWhenRenamed(string $engine, bool $emulate): void
     {
         $this->open($engine, $emulate);
-        $renames = $engine === 'postgres' || $this->dialect->versionAtLeast('10.5') ? ['a' => 'b'] : [];
+        $renames = $this->dialect->supports(Feature::RenameColumn) ? ['a' => 'b'] : [];
         $new = $renames['a'] ?? 'a';
         $before = Table::create('sqlb_s.sqlb_old')->column(Column::create('a', DataType::Int));
         $rename = Table::alter('sqlb_s.sqlb_old')->renameTo('sqlb_new');

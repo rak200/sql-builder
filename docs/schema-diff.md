@@ -139,6 +139,9 @@ Schema::diff($mail, $email);
 //   ADD UNIQUE INDEX `ix_users_mail` (`email`) — what mail held is gone
 ```
 
+MariaDB has `RENAME COLUMN` from 10.5. Its dialect refuses to render such a diff for an earlier
+version, and [without a version](dialects.md#versions).
+
 **A key on a renamed column follows the rename.** An index, a primary key, a unique key or a
 foreign key is the same key in both definitions if it names the column by its old name in the first
 and by its new name in the second. Such a key stays. The same holds for a foreign key that
