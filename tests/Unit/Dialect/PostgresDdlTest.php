@@ -794,6 +794,90 @@ final class PostgresDdlTest extends TestCase
     }
 
     /**
+     * A change of a column's type and one of a generated column's expression, of one column or of two, are
+     * an ALTER TABLE each, which PostgreSQL 17 to 19 can fail to run as one (#186). The first holds what
+     * PostgreSQL runs before an expression, and the second each expression, with its column's nullability,
+     * and the constraints added. In one statement, the operations are written as they were queued.
+     *
+     * @param Closure(): Table $table
+     * @param list<string>     $statements
+     */
+    #[DataProvider('typeAndExpressionProvider')]
+    public function testATypeAndAnExpressionChangeInAnAlterTableEach(Closure $table, array $statements): void
+    {
+        $this->assertSame($statements, $table()->toStatements(new PostgresDialect('17')));
+    }
+
+    /** @return array<string, array{Closure(): Table, list<string>}> */
+    public static function typeAndExpressionProvider(): array
+    {
+        $of = static fn (string $name, DataType $type, int $times): Column => Column::create($name, $type)->generatedAs(Expression::mul('a', $times), stored: true);
+        $plain = static fn (DataType $type): Column => Column::create('p', $type);
+
+        return [
+            'of one column' => [
+                static fn (): Table => Table::alter('t')->modifyColumn($of('g', DataType::BigInt, 3), from: $of('g', DataType::Int, 2)),
+                ['ALTER TABLE "t" ALTER COLUMN "g" TYPE BIGINT', 'ALTER TABLE "t" ALTER COLUMN "g" DROP NOT NULL, ALTER COLUMN "g" SET EXPRESSION AS (("a" * 3))'],
+            ],
+            'of one column, which the change does not say was the same' => [
+                static fn (): Table => Table::alter('t')->modifyColumn($of('g', DataType::Int, 3)->nullable(false)),
+                ['ALTER TABLE "t" ALTER COLUMN "g" TYPE INT', 'ALTER TABLE "t" ALTER COLUMN "g" SET NOT NULL, ALTER COLUMN "g" SET EXPRESSION AS (("a" * 3))'],
+            ],
+            'of two columns, the expression first' => [
+                static fn (): Table => Table::alter('t')->modifyColumn($of('g', DataType::Int, 3), from: $of('g', DataType::Int, 2))->modifyColumn($plain(DataType::BigInt)->default(1), from: $plain(DataType::Int)),
+                ['ALTER TABLE "t" ALTER COLUMN "p" TYPE BIGINT, ALTER COLUMN "p" DROP NOT NULL, ALTER COLUMN "p" SET DEFAULT 1', 'ALTER TABLE "t" ALTER COLUMN "g" DROP NOT NULL, ALTER COLUMN "g" SET EXPRESSION AS (("a" * 3))'],
+            ],
+            'beside every other operation, and two comments' => [
+                static fn (): Table => Table::alter('t')
+                    ->constraint(Check::create('ck')->condition(Expression::gt('g', 2)))
+                    ->modifyColumn($of('g', DataType::BigInt, 3)->comment('g'), from: $of('g', DataType::Int, 2))
+                    ->addColumn(Column::create('n', DataType::Int)->comment('n'))
+                    ->modifyColumn($of('h', DataType::BigInt, 2), from: $of('h', DataType::Int, 2))
+                    ->dropConstraint('old')
+                    ->modifyColumn($plain(DataType::Int), from: $plain(DataType::Int)->default(1))
+                    ->constraint(UniqueKey::create('uq')->columns(['g']))
+                    ->dropColumn('x'),
+                [
+                    'ALTER TABLE "t" ALTER COLUMN "g" TYPE BIGINT, ADD COLUMN "n" INT NULL, ALTER COLUMN "h" TYPE BIGINT, ALTER COLUMN "h" DROP NOT NULL, '
+                    . 'DROP CONSTRAINT "old", ALTER COLUMN "p" DROP NOT NULL, ALTER COLUMN "p" DROP DEFAULT, DROP COLUMN "x"',
+                    'ALTER TABLE "t" ADD CONSTRAINT "ck" CHECK (("g" > 2)), ALTER COLUMN "g" DROP NOT NULL, ALTER COLUMN "g" SET EXPRESSION AS (("a" * 3)), ADD CONSTRAINT "uq" UNIQUE ("g")',
+                    'COMMENT ON COLUMN "t"."g" IS \'g\'',
+                    'COMMENT ON COLUMN "t"."n" IS \'n\'',
+                ],
+            ],
+            'already in two, around an index' => [
+                static fn (): Table => Table::alter('t')->modifyColumn($plain(DataType::BigInt), from: $plain(DataType::Int))
+                    ->index(Index::create('ix')->columns(['p']))
+                    ->modifyColumn($of('g', DataType::Int, 3), from: $of('g', DataType::Int, 2)),
+                [
+                    'ALTER TABLE "t" ALTER COLUMN "p" TYPE BIGINT, ALTER COLUMN "p" DROP NOT NULL, ALTER COLUMN "p" DROP DEFAULT',
+                    'CREATE INDEX "ix" ON "t" ("p")',
+                    'ALTER TABLE "t" ALTER COLUMN "g" DROP NOT NULL, ALTER COLUMN "g" SET EXPRESSION AS (("a" * 3))',
+                ],
+            ],
+            'a type alone, before a constraint' => [
+                static fn (): Table => Table::alter('t')->modifyColumn($of('g', DataType::BigInt, 2), from: $of('g', DataType::Int, 2))->constraint(UniqueKey::create('uq')->columns(['g']))->dropColumn('x'),
+                ['ALTER TABLE "t" ALTER COLUMN "g" TYPE BIGINT, ALTER COLUMN "g" DROP NOT NULL, ADD CONSTRAINT "uq" UNIQUE ("g"), DROP COLUMN "x"'],
+            ],
+            'an expression alone, before a drop' => [
+                static fn (): Table => Table::alter('t')->modifyColumn($of('g', DataType::Int, 3), from: $of('g', DataType::Int, 2))->dropColumn('x'),
+                ['ALTER TABLE "t" ALTER COLUMN "g" DROP NOT NULL, ALTER COLUMN "g" SET EXPRESSION AS (("a" * 3)), DROP COLUMN "x"'],
+            ],
+        ];
+    }
+
+    /** toSql() renders a change of type and of an expression as the one statement it is asked for (#186). */
+    public function testATypeAndAnExpressionStayInOneStatementOfToSql(): void
+    {
+        $of = static fn (DataType $type, int $times): Column => Column::create('g', $type)->generatedAs(Expression::mul('a', $times), stored: true);
+
+        $this->assertSame(
+            'ALTER TABLE "t" ALTER COLUMN "g" TYPE BIGINT, ALTER COLUMN "g" DROP NOT NULL, ALTER COLUMN "g" SET EXPRESSION AS (("a" * 3))',
+            Table::alter('t')->modifyColumn($of(DataType::BigInt, 3), from: $of(DataType::Int, 2))->toSql(new PostgresDialect('17'))
+        );
+    }
+
+    /**
      * The validations beside each other are an ALTER TABLE of their own, apart from every other
      * operation, whose lock would hold back every write while PostgreSQL 14 to 18 read the table for
      * them (#171). The operations keep their order, and a validation after the table's rename names it

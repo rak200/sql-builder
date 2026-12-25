@@ -230,7 +230,8 @@ Schema::diff($legacy, $orders)->toStatements(new MariaDbDialect('13.1'));
 ```
 
 **PostgreSQL** splits a diff as it splits any `ALTER TABLE` ([DDL](ddl.md#alter-table)): a rename
-alone, and an index or a comment apart. It changes a column through `ALTER COLUMN`, and leaves out
+alone, an index or a comment apart, and the changes of type ahead of the changes of a
+[generated column's expression](ddl.md#generated-columns--generatedas). It changes a column through `ALTER COLUMN`, and leaves out
 a type that both definitions give, as PostgreSQL refuses to write one again where a view uses the
 column. A column that differs in its comment alone gets the comment's statement, and no
 `ALTER TABLE`. An identity column that a diff changes, and that was an identity before, stays one,

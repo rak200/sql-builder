@@ -601,6 +601,8 @@ class Table implements Reversible
      * takes it in no other: a rename on PostgreSQL, every operation on SQLite. PostgreSQL gives each
      * comment a `COMMENT ON` of its own, after the statement that defines what it describes, and the
      * validations beside each other an ALTER TABLE of their own, which lets the table be written. A
+     * change of a column's type and one of a generated column's expression get an ALTER TABLE each, as
+     * PostgreSQL can fail to run the two in one, and the constraints added go with the expression. A
      * column that changes there in its comment alone, by the definition it had, gets no ALTER TABLE.
      * MariaDB's starts a new ALTER TABLE at an operation MariaDB refuses beside one before it, and
      * renames the table last, in one of its own, as MariaDB can lose the table's foreign keys

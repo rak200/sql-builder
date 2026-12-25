@@ -219,7 +219,7 @@ overrides `unboundedLimit()`.
 | `SequenceRenderer` | writes `noCache()` as `CACHE 1`, as PostgreSQL has no `NO CACHE` |
 | `SetRenderer` | refuses an operand that locks its rows |
 | `StringAggExpressionRenderer` | casts the value to `TEXT`, the one type PostgreSQL's `STRING_AGG()` takes |
-| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index added or dropped, a statement of its own in `renderStatements()`; refuses the validation of a constraint beside any operation but another, and gives the validations beside each other a statement of their own there; refuses a schema in a table's new name, and `lock()` and `algorithm()`; refuses a comment, and gives each a `COMMENT ON` there; translates `MODIFY COLUMN` into `ALTER COLUMN`, and a generated column's into `SET EXPRESSION` from 17, keeping an identity that the change says was one, leaving out a type or an expression that it says stays the same, and refusing a column that it says was written, stored or virtual and becomes another |
+| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index added or dropped, a statement of its own in `renderStatements()`; refuses the validation of a constraint beside any operation but another, and gives the validations beside each other a statement of their own there; refuses a schema in a table's new name, and `lock()` and `algorithm()`; refuses a comment, and gives each a `COMMENT ON` there; translates `MODIFY COLUMN` into `ALTER COLUMN`, and a generated column's into `SET EXPRESSION` from 17, keeping an identity that the change says was one, leaving out a type or an expression that it says stays the same, and refusing a column that it says was written, stored or virtual and becomes another; gives a change of type and one of a generated column's expression an ALTER TABLE each in `renderStatements()` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` before 15 |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
@@ -265,15 +265,16 @@ renderers, which write PostgreSQL's forms on `jsonb`.
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT` |
 | `ViewRenderer` | refuses `orReplace()`, `WITH CHECK OPTION`, and DROP VIEW's `CASCADE` and `RESTRICT` |
 
-**A table splits into statements through five protected steps** of the default `TableRenderer`:
+**A table splits into statements through six protected steps** of the default `TableRenderer`:
 `indexesApart()`, whether an index is a `CREATE INDEX` of its own, `commentsApart()`, whether a
 comment is a `COMMENT ON` of its own, and `standsAlone()`, whether an ALTER TABLE operation is the
 only one of its statement, which PostgreSQL's and SQLite's override; `apartFrom()`, whether an
 operation starts the next ALTER TABLE, given the operations queued before it in the current one, which
-PostgreSQL's and MariaDB's override; and `inOrder()`, the operations in the order the statements run
-them, which MariaDB's overrides.
-`renderStatements()` reads all five, and renders each statement through `render()`, so a statement
-it splits off is refused where `toSql()` would refuse it.
+PostgreSQL's and MariaDB's override; `inOrder()`, the operations in the order the statements run
+them, which MariaDB's overrides; and `renderAlterTables()`, the statements of the operations that the
+others leave in one ALTER TABLE, which PostgreSQL's overrides to put the changes of type ahead of the
+expressions. `renderStatements()` reads all six, and renders each part of a table as `render()` does,
+so a statement it splits off is refused where `toSql()` would refuse it.
 
 **An index dropped in ALTER TABLE renders through `renderIndexDrop()`**, which writes
 `DROP INDEX [IF EXISTS] name`, refuses `CASCADE`, which MariaDB rejects on a `DROP INDEX` inside

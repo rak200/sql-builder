@@ -47,8 +47,10 @@ class TableRenderer implements ComponentRenderer
      * that stands alone gets an ALTER TABLE of its own, and one the engine takes only apart from an
      * operation before it starts the next. The operations keep their order, but where
      * {@see inOrder()} gives them another. A statement after a rename of the table names it as
-     * renamed, in the schema it was in. Each ALTER TABLE carries the table's `lock()` and `algorithm()`,
-     * which {@see checkClauses()} refuses first where the engine has neither.
+     * renamed, in the schema it was in. The operations that share an ALTER TABLE render through
+     * {@see renderAlterTables()}, which can give one operation to more than one. Each ALTER TABLE carries
+     * the table's `lock()` and `algorithm()`, which {@see checkClauses()} refuses first where the engine
+     * has neither.
      *
      * @return list<string>
      *
@@ -233,16 +235,35 @@ class TableRenderer implements ComponentRenderer
             throw new InvalidArgumentException('No ALTER TABLE operations defined.');
         }
 
-        $sql = sprintf(
-            'ALTER TABLE %s',
-            $this->dialect->quoteIdentifier($this->dialect->resolveTableName($component->name))
-        );
-        $operations = array_map(
+        return $this->renderChanges($component, array_map(
             fn (array $operation) => $this->renderAlterOperation($component, $operation),
             $component->alterOperations
-        );
+        ));
+    }
 
-        return $sql . ' ' . implode(', ', [...$operations, ...self::clauses($component)]);
+    /**
+     * Render the ALTER TABLE statements of operations that {@see renderStatements()} keeps together, in
+     * the order they run: one, unless the engine cannot run in one what the operations change.
+     *
+     * @return list<string>
+     */
+    protected function renderAlterTables(Table $alter): array
+    {
+        return [$this->render($alter)];
+    }
+
+    /**
+     * Render `ALTER TABLE name` with the changes given, each as it is written there.
+     *
+     * @param list<string> $changes
+     */
+    protected function renderChanges(Table $alter, array $changes): string
+    {
+        return sprintf(
+            'ALTER TABLE %s %s',
+            $this->dialect->quoteIdentifier($this->dialect->resolveTableName($alter->name)),
+            implode(', ', [...$changes, ...self::clauses($alter)])
+        );
     }
 
     /**
@@ -425,14 +446,14 @@ class TableRenderer implements ComponentRenderer
             array_push($pieces, ...$comments);
         }
 
-        return array_map(
-            fn (Index|string|Table $piece): string => match (true) {
-                $piece instanceof Index => $this->dialect->renderIndex($piece),
-                $piece instanceof Table => $this->render($piece),
-                default => $piece,
+        return array_merge(...array_map(
+            fn (Index|string|Table $piece): array => match (true) {
+                $piece instanceof Index => [$this->dialect->renderIndex($piece)],
+                $piece instanceof Table => $this->renderAlterTables($piece),
+                default => [$piece],
             },
             $pieces
-        );
+        ));
     }
 
     /** An ALTER TABLE for some of the table's operations, by the name it has at that point, under its clauses. */
