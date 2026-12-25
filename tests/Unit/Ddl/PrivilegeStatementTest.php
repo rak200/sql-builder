@@ -15,6 +15,7 @@ use Rak200\SqlBuilder\Ddl\Grant;
 use Rak200\SqlBuilder\Ddl\IrreversibleException;
 use Rak200\SqlBuilder\Ddl\PrivilegeStatement;
 use Rak200\SqlBuilder\Ddl\Revoke;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 
 /**
@@ -40,6 +41,19 @@ final class PrivilegeStatementTest extends TestCase
         $this->assertSame(PrivilegeTarget::Table, $grant->target);
         $this->assertSame('orders', $grant->name);
         $this->assertSame([['name' => 'a', 'host' => null], ['name' => 'b', 'host' => 'localhost']], $grant->users);
+        $this->assertFalse($grant->grantOption);
+        $this->assertTrue($grant->withGrantOption()->grantOption);
+        $this->assertFalse($grant->withGrantOption(false)->grantOption);
+    }
+
+    public function testARevokeHoldsWhatItTakes(): void
+    {
+        $revoke = Revoke::create(Privilege::Select)->on('orders')->from('a');
+
+        $this->assertSame([false, false, false], [$revoke->grantOption, $revoke->grantOptionOnly, $revoke->cascade]);
+        $revoke->withGrantOption()->grantOptionOnly()->cascade();
+        $this->assertSame([true, true, true], [$revoke->grantOption, $revoke->grantOptionOnly, $revoke->cascade]);
+        $this->assertFalse($revoke->grantOptionOnly(false)->grantOptionOnly);
     }
 
     /** The privileges are a list, though PHP takes a named argument among them. */
@@ -57,6 +71,15 @@ final class PrivilegeStatementTest extends TestCase
 
         $grant->onAllTables('rep');
         $this->assertSame([PrivilegeTarget::AllTables, 'rep', null], [$grant->target, $grant->name, $grant->createdBy]);
+
+        $grant->onFutureSequences('app', 'owner');
+        $this->assertSame([PrivilegeTarget::FutureSequences, 'app', 'owner'], [$grant->target, $grant->name, $grant->createdBy]);
+
+        $grant->onAllSequences('rep');
+        $this->assertSame([PrivilegeTarget::AllSequences, 'rep', null], [$grant->target, $grant->name, $grant->createdBy]);
+
+        $grant->onSequence('app.numbers');
+        $this->assertSame([PrivilegeTarget::Sequence, 'app.numbers'], [$grant->target, $grant->name]);
 
         $grant->onSchema('app');
         $this->assertSame([PrivilegeTarget::Schema, 'app'], [$grant->target, $grant->name]);
@@ -85,6 +108,23 @@ final class PrivilegeStatementTest extends TestCase
             static fn (): Grant => Grant::create(Privilege::Select)->onFutureTables('app', 'owner')->to('u'),
             'ALTER DEFAULT PRIVILEGES FOR ROLE "owner" IN SCHEMA "app" REVOKE SELECT ON TABLES FROM "u"',
         ];
+
+        yield 'a sequence' => [static fn (): Grant => Grant::create(Privilege::Usage)->onSequence('app.s')->to('u'), 'REVOKE USAGE ON SEQUENCE "app"."s" FROM "u"'];
+
+        yield 'the grant option, which goes with the privileges' => [
+            static fn (): Grant => Grant::create(Privilege::Select)->on('t')->to('u')->withGrantOption(), 'REVOKE SELECT ON "t" FROM "u"',
+        ];
+    }
+
+    /** MariaDB's option stays when its privileges go, so the reverse holds that the grant gave it. */
+    public function testAGrantReversesWithItsGrantOption(): void
+    {
+        $this->assertTrue(Grant::create(Privilege::Select)->on('t')->to('u')->withGrantOption()->reverse()->grantOption);
+        $this->assertFalse(Grant::create(Privilege::Select)->on('t')->to('u')->reverse()->grantOption);
+        $this->assertSame(
+            ['REVOKE GRANT OPTION ON `t` FROM `u`', 'REVOKE ALL PRIVILEGES ON `t` FROM `u`'],
+            Grant::create(Privilege::All)->on('t')->to('u')->withGrantOption()->reverse()->toStatements(new MariaDbDialect())
+        );
     }
 
     public function testARevokeIsNotReversed(): void
@@ -114,6 +154,13 @@ final class PrivilegeStatementTest extends TestCase
             yield $name => [static fn (): Grant => Grant::create(Privilege::Select)->on($name), $table($name)];
         }
 
+        foreach (['*', 'app.*'] as $name) {
+            yield "{$name}, for a sequence" => [
+                static fn (): Grant => Grant::create(Privilege::Usage)->onSequence($name),
+                "onSequence() takes one sequence, not '{$name}'; onAllSequences() takes a schema, for every sequence in it.",
+            ];
+        }
+
         yield 'every privilege and another' => [
             static fn (): Revoke => Revoke::create(Privilege::Select, Privilege::All),
             'Privilege::All holds every other privilege; give it alone.',
@@ -124,6 +171,10 @@ final class PrivilegeStatementTest extends TestCase
         yield 'a qualified schema, for its tables' => [static fn (): Grant => Grant::create(Privilege::Select)->onAllTables('a.b'), $schema];
 
         yield 'a qualified schema, for its future tables' => [static fn (): Grant => Grant::create(Privilege::Select)->onFutureTables('a.b'), $schema];
+
+        yield 'a qualified schema, for its sequences' => [static fn (): Grant => Grant::create(Privilege::Usage)->onAllSequences('a.b'), $schema];
+
+        yield 'a qualified schema, for its future sequences' => [static fn (): Grant => Grant::create(Privilege::Usage)->onFutureSequences('a.b'), $schema];
 
         yield 'a qualified schema, for itself' => [static fn (): Grant => Grant::create(Privilege::Usage)->onSchema('a.b'), $schema];
     }

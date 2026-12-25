@@ -17,13 +17,13 @@ use Rak200\SqlBuilder\Ddl\Revoke;
  */
 enum Privilege: string
 {
-    /** Read the rows. */
+    /** Read the rows, or the last value a sequence gave. */
     case Select = 'SELECT';
 
-    /** Add rows. */
+    /** Add rows, or on MariaDB, beside `Select`, take a sequence's next value and set it. */
     case Insert = 'INSERT';
 
-    /** Change rows. */
+    /** Change rows, or on PostgreSQL take a sequence's next value and set it. */
     case Update = 'UPDATE';
 
     /** Delete rows. */
@@ -41,7 +41,10 @@ enum Privilege: string
     /** Empty the table with TRUNCATE, on PostgreSQL. MariaDB asks for `Drop` instead. */
     case Truncate = 'TRUNCATE';
 
-    /** Reach what a schema holds, on PostgreSQL: every other privilege in the schema needs it. */
+    /**
+     * On PostgreSQL, reach what a schema holds, which every other privilege in the schema needs, or take
+     * a sequence's next value.
+     */
     case Usage = 'USAGE';
 
     /** Create tables in a schema on PostgreSQL, and the table itself, or any table of a database, on MariaDB. */

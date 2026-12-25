@@ -280,9 +280,13 @@ since MariaDB writes them as its multi-table UPDATE and DELETE and SQLite writes
 | Privileges on every table of a schema, `onAllTables()` — `Feature::AllTablesPrivileges` | ✅ | ✅ | ❌ *(but with `SchemaNames::Database`)* | ❌ |
 | Privileges on a schema's future tables, `onFutureTables()` — `Feature::FutureTablesPrivileges` | ✅ | ✅ *(as `ALTER DEFAULT PRIVILEGES`)* | ❌ | ❌ |
 | Privileges on a schema itself, `onSchema()` — `Feature::SchemaPrivileges` | ✅ | ✅ | ❌ | ❌ |
+| Privileges on sequences, `onSequence()`, `onAllSequences()` and `onFutureSequences()` — `Feature::SequencePrivileges` | ✅ | ✅ | ❌ *(granted as a table, with `on()`)* | ❌ |
 | `Privilege::Truncate` — `Feature::TruncatePrivilege` | ✅ | ✅ | ❌ | ❌ |
 | `Privilege::Create` on a table, `Alter`, `Drop`, `Index`, `CreateView` and `ShowView` — `Feature::DefinitionPrivileges` | ✅ | ❌ | ✅ | ❌ |
 | `Privilege::All` on columns — `Feature::AllPrivilegesOnColumns` | ✅ | ✅ | ❌ | ❌ |
+| The grant option of some privileges alone, `grantOptionOnly()` on any but `Privilege::All` — `Feature::GrantOptionPerPrivilege` | ✅ | ✅ | ❌ | ❌ |
+| `Privilege::All` and the grant option in one `REVOKE` — `Feature::RevokeAllWithGrantOption` | ✅ | ✅ | ❌ *(as two, through `toStatements()`)* | ❌ |
+| `CASCADE` on a `REVOKE` — `Feature::RevokeCascade` | ✅ | ✅ | ❌ | ❌ |
 | A host in a user's name, `to('app', 'localhost')` — `Feature::UserHost` | ✅ | ❌ | ✅ | ❌ |
 
 **Each version is the first release measured to run the feature**, from MariaDB 10.4, 10.5, 10.6,

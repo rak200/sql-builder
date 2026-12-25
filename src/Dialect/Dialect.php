@@ -468,6 +468,17 @@ abstract class Dialect
     /** Render a REVOKE. */
     abstract public function renderRevoke(Revoke $component): string;
 
+    /**
+     * Render the statements a REVOKE takes, in the order they run: the one {@see renderRevoke()} gives,
+     * unless the engine takes it only as several.
+     *
+     * @return list<string>
+     */
+    public function renderRevokeStatements(Revoke $component): array
+    {
+        return [$this->renderRevoke($component)];
+    }
+
     /** Render a PRIMARY KEY constraint. */
     abstract public function renderPrimaryKey(PrimaryKey $component): string;
 

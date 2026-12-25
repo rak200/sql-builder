@@ -14,7 +14,7 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
 
 /**
- * Renders a {@see Grant} and a {@see Revoke}, and either on a schema's future tables as `ALTER DEFAULT PRIVILEGES`.
+ * Renders a {@see Grant} and a {@see Revoke}, and either on what a schema comes to have as `ALTER DEFAULT PRIVILEGES`.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -26,13 +26,28 @@ class PrivilegeRenderer implements ComponentRenderer
     /** Render a GRANT statement. */
     public function renderGrant(Grant $component): string
     {
-        return $this->renderStatement($component, 'GRANT', 'TO');
+        $this->check($component);
+
+        return $this->renderStatement($component, "GRANT {$this->renderPrivileges($component)}", 'TO') . ($component->grantOption ? ' WITH GRANT OPTION' : '');
     }
 
     /** Render a REVOKE statement. */
     public function renderRevoke(Revoke $component): string
     {
-        return $this->renderStatement($component, 'REVOKE', 'FROM');
+        $this->check($component);
+
+        return $this->renderStatement($component, "REVOKE {$this->renderRevoked($component)}", 'FROM') . ($component->cascade ? ' CASCADE' : '');
+    }
+
+    /**
+     * Render the statements a REVOKE takes, in the order they run: one, which a dialect overrides where
+     * its engine takes it only as several.
+     *
+     * @return list<string>
+     */
+    public function renderRevokeStatements(Revoke $component): array
+    {
+        return [$this->renderRevoke($component)];
     }
 
     /**
@@ -52,27 +67,37 @@ class PrivilegeRenderer implements ComponentRenderer
             throw new InvalidArgumentException('Privileges on columns are on those of one table; name it with on().');
         }
 
-        $onSchema = $component->target === PrivilegeTarget::Schema;
+        [$what, $fitting] = match (true) {
+            $component->target === PrivilegeTarget::Schema => ['a schema', [Privilege::Usage, Privilege::Create]],
+            $component->target === PrivilegeTarget::Sequence,
+            $component->target === PrivilegeTarget::AllSequences,
+            $component->target === PrivilegeTarget::FutureSequences => ['a sequence', [Privilege::Usage, Privilege::Select, Privilege::Update]],
+            $component->columns !== [] => ['columns', [Privilege::Select, Privilege::Insert, Privilege::Update, Privilege::References]],
+            default => ['a table', array_filter(Privilege::cases(), static fn (Privilege $privilege): bool => $privilege !== Privilege::Usage)],
+        };
 
         foreach ($component->privileges as $privilege) {
-            $fits = match ($privilege) {
-                Privilege::All => true,
-                Privilege::Usage => $onSchema,
-                Privilege::Create => $component->columns === [],
-                Privilege::Select, Privilege::Insert, Privilege::Update, Privilege::References => !$onSchema,
-                default => !$onSchema && $component->columns === [],
-            };
-
-            if (!$fits) {
-                $what = match (true) {
-                    $onSchema => 'a schema',
-                    $component->columns !== [] => 'columns',
-                    default => 'a table',
-                };
-
+            if ($privilege !== Privilege::All && !in_array($privilege, $fitting, true)) {
                 throw new InvalidArgumentException("{$privilege->value} is not a privilege on {$what}.");
             }
         }
+    }
+
+    /** The privileges, each on the columns the statement names. */
+    protected function renderPrivileges(PrivilegeStatement $component): string
+    {
+        $columns = $component->columns === [] ? '' : ' (' . implode(', ', array_map($this->dialect->quoteIdentifier(...), $component->columns)) . ')';
+
+        return implode(', ', array_map(static fn (Privilege $privilege): string => $privilege->value . $columns, $component->privileges));
+    }
+
+    /**
+     * What a REVOKE takes: the privileges, or `GRANT OPTION FOR` them. The option goes with a privilege
+     * that is taken, so one that takes both reads as one that takes the privileges.
+     */
+    protected function renderRevoked(Revoke $component): string
+    {
+        return ($component->grantOptionOnly ? 'GRANT OPTION FOR ' : '') . $this->renderPrivileges($component);
     }
 
     /**
@@ -86,25 +111,25 @@ class PrivilegeRenderer implements ComponentRenderer
             PrivilegeTarget::Table => $this->dialect->quoteIdentifier($this->dialect->resolveTableName($component->name)),
             PrivilegeTarget::AllTables => 'ALL TABLES IN SCHEMA ' . $this->dialect->quoteIdentifier($component->name),
             PrivilegeTarget::FutureTables => 'TABLES',
+            PrivilegeTarget::Sequence => 'SEQUENCE ' . $this->dialect->quoteIdentifier($this->dialect->resolveTableName($component->name)),
+            PrivilegeTarget::AllSequences => 'ALL SEQUENCES IN SCHEMA ' . $this->dialect->quoteIdentifier($component->name),
+            PrivilegeTarget::FutureSequences => 'SEQUENCES',
             PrivilegeTarget::Schema => 'SCHEMA ' . $this->dialect->quoteIdentifier($component->name),
-            null => throw new InvalidArgumentException('Privileges are on something; name it with on(), onAllTables(), onFutureTables() or onSchema().'),
+            null => throw new InvalidArgumentException('Privileges are on something; name it with on(), onAllTables(), onFutureTables(), onSequence(), onAllSequences(), onFutureSequences() or onSchema().'),
         };
     }
 
-    private function renderStatement(PrivilegeStatement $component, string $verb, string $preposition): string
+    /** What is given or taken, what it is on, and whose it is, for the objects there are or for those a schema comes to have. */
+    private function renderStatement(PrivilegeStatement $component, string $what, string $preposition): string
     {
-        $this->check($component);
-
-        $columns = $component->columns === [] ? '' : ' (' . implode(', ', array_map($this->dialect->quoteIdentifier(...), $component->columns)) . ')';
-        $privileges = array_map(static fn (Privilege $privilege): string => $privilege->value . $columns, $component->privileges);
         $users = array_map(
             fn (array $user): string => $this->dialect->quoteSingleIdentifier($user['name'])
                 . ($user['host'] === null ? '' : '@' . $this->dialect->quoteSingleIdentifier($user['host'])),
             $component->users
         );
-        $sql = sprintf('%s %s ON %s %s %s', $verb, implode(', ', $privileges), $this->renderTarget($component), $preposition, implode(', ', $users));
+        $sql = sprintf('%s ON %s %s %s', $what, $this->renderTarget($component), $preposition, implode(', ', $users));
 
-        if ($component->target !== PrivilegeTarget::FutureTables) {
+        if (!in_array($component->target, [PrivilegeTarget::FutureTables, PrivilegeTarget::FutureSequences], true)) {
             return $sql;
         }
 

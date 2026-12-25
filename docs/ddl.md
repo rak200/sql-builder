@@ -1018,6 +1018,9 @@ Grant::create(Privilege::Select)->on('orders')->to('ana.silva')->to('app', 'loca
 | `on('orders')` | a table or a view, and with `columns()` some of its columns | ✅ | ✅ |
 | `onAllTables('app')` | every table and view of a schema | with `SchemaNames::Database` | the ones there are as it runs |
 | `onFutureTables('app')` | the tables and views created later | ❌, `onAllTables()` covers them | ✅ |
+| `onSequence('order_numbers')` | a sequence | ❌, `on()` names it | ✅ |
+| `onAllSequences('app')` | every sequence of a schema | ❌, `onAllTables()` covers them | the ones there are as it runs |
+| `onFutureSequences('app')` | the sequences created later | ❌, `onAllTables()` covers them | ✅ |
 | `onSchema('app')` | the schema itself: `Usage`, `Create` | ❌, none is needed | ✅ |
 
 Access to a whole schema is one statement on MariaDB and three on PostgreSQL:
@@ -1041,11 +1044,12 @@ The privileges each engine has:
 
 | `Privilege` | On |
 |-------------|----|
-| `Select`, `Insert`, `Update`, `References` | a table, or its columns |
+| `Select`, `Update` | a table, or its columns, and on PostgreSQL a sequence |
+| `Insert`, `References` | a table, or its columns |
 | `Delete`, `Trigger` | a table |
-| `All`, given alone | a table or a schema, and on PostgreSQL columns |
+| `All`, given alone | a table or a schema, and on PostgreSQL columns or a sequence |
 | `Truncate` | a table, on PostgreSQL |
-| `Usage` | a schema, on PostgreSQL |
+| `Usage` | a schema or a sequence, on PostgreSQL |
 | `Create` | a table on MariaDB, and a schema on PostgreSQL |
 | `Alter`, `Drop`, `Index`, `CreateView`, `ShowView` | a table, on MariaDB |
 
@@ -1058,5 +1062,69 @@ A grant [reverses](migrations.md) to the revoke of the same privileges, and a re
 ```php
 $grant->reverse(); // REVOKE SELECT ON `orders` FROM `reports`
 ```
+
+### Privileges on a sequence — `onSequence()`
+
+A user needs a privilege on a [sequence](#sequence) to take its next value, and so to insert into a table where a column takes it by default, from `Column::sequence()`. Each engine has its own for that:
+
+```php
+Grant::create(Privilege::Usage)->onSequence('order_numbers')->to('app')->toSql($postgres);
+// GRANT USAGE ON SEQUENCE "order_numbers" TO "app"
+
+Grant::create(Privilege::Select, Privilege::Insert)->on('order_numbers')->to('app')->toSql($database);
+// GRANT SELECT, INSERT ON `order_numbers` TO `app`
+```
+
+- **On PostgreSQL** `Usage` takes the next value, `Update` takes it and sets it, and `Select` reads the last one. `onAllSequences()` and `onFutureSequences()` cover the sequences of a schema, as the two methods for its tables do.
+- **MariaDB grants on a sequence as on a table**, so `on()` names it, and its dialect refuses `onSequence()`. `Select` and `Insert` together take the next value, and let the user set it as well. A grant from `onAllTables()` covers the sequences of the database too. Behind a column's default, MariaDB asks for both from 10.6, even of an `INSERT` that gives the column a value. 10.4 does not ask there, and 10.5 not always, so an upgrade can refuse an `INSERT` that ran before.
+
+A column with `autoIncrement()` needs none of this, on either engine.
+
+### Passing privileges on — `withGrantOption()`
+
+`withGrantOption()` lets the users of a grant give others the privileges they get:
+
+```php
+$lead = Grant::create(Privilege::Select)->on('orders')->to('lead')->withGrantOption();
+// GRANT SELECT ON `orders` TO `lead` WITH GRANT OPTION
+```
+
+What that opens, and what closes it, differs between the engines:
+
+| | MariaDB | PostgreSQL |
+|---|---------|------------|
+| What the user can pass on | every privilege they hold on the table, whichever grant gave it, or on the database with `onAllTables()` | the privileges of this grant |
+| A `REVOKE` of the privileges | leaves the option, and the user can pass on what they are given there later | takes the option too |
+| What the user passed on | stays with whoever got it | makes the `REVOKE` fail, unless it has `cascade()` |
+
+**The reverse of the grant takes the option too**, and so does a `Revoke` with `withGrantOption()`:
+
+```php
+$lead->reverse()->toSql($database);            // REVOKE SELECT, GRANT OPTION ON `orders` FROM `lead`
+$lead->reverse()->toSql($postgres);            // REVOKE SELECT ON "orders" FROM "lead"
+$lead->reverse()->cascade()->toSql($postgres); // REVOKE SELECT ON "orders" FROM "lead" CASCADE
+```
+
+`cascade()` takes the privilege from everyone it was passed on to. MariaDB has no such form, and its dialect refuses it: revoke the privilege from each of them.
+
+**`grantOptionOnly()` takes the option and leaves the privileges:**
+
+```php
+$only = Revoke::create(Privilege::All)->on('orders')->from('lead')->grantOptionOnly();
+
+$only->toSql($database); // REVOKE GRANT OPTION ON `orders` FROM `lead`
+$only->toSql($postgres); // REVOKE GRANT OPTION FOR ALL PRIVILEGES ON "orders" FROM "lead"
+```
+
+PostgreSQL takes the option of one privilege as well, such as `Privilege::Select`. MariaDB has one option for the whole table, so its dialect takes it with `Privilege::All` and refuses any other.
+
+**MariaDB takes every privilege and the option in two statements**, which `toStatements()` gives and `toSql()` refuses to write as one:
+
+```php
+Grant::create(Privilege::All)->on('orders')->to('lead')->withGrantOption()->reverse()->toStatements($database);
+// ['REVOKE GRANT OPTION ON `orders` FROM `lead`', 'REVOKE ALL PRIVILEGES ON `orders` FROM `lead`']
+```
+
+**On PostgreSQL, revoke a privilege from the user who passed it on.** The owner's `REVOKE` takes what the owner gave, so one from a user who got the privilege from `lead` succeeds and takes nothing.
 
 [↑ Back to top](#)

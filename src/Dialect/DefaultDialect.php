@@ -358,6 +358,16 @@ class DefaultDialect extends Dialect
         return $this->privilegeRenderer()->renderRevoke($component);
     }
 
+    /**
+     * Render the statements a REVOKE takes through {@see privilegeRenderer()}, which a dialect overrides to change them.
+     *
+     * @return list<string>
+     */
+    public function renderRevokeStatements(Revoke $component): array
+    {
+        return $this->privilegeRenderer()->renderRevokeStatements($component);
+    }
+
     /** Render a PRIMARY KEY constraint through {@see primaryKeyRenderer()}, which a dialect overrides to change it. */
     public function renderPrimaryKey(PrimaryKey $component): string
     {

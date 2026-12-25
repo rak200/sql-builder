@@ -46,7 +46,7 @@ use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 | `Sequence::create()` | `Sequence::drop()` |
 | `Schema::create()` | `Schema::drop()` |
 | `Schema::alter()` with `renameTo()` | the rename back |
-| `Grant::create()` | the `Revoke` of the same privileges |
+| `Grant::create()` | the `Revoke` of the same privileges, and of the grant option where it gave it |
 
 **A guard turns around**: `ifNotExists()` on a create becomes `ifExists()` on its drop, so a
 statement that may have created nothing has a reverse that may drop nothing. A table's drop takes

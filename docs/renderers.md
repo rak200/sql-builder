@@ -82,6 +82,7 @@ the components under `Rak200\SqlBuilder\`.
 | `renderSchema()` | `Ddl\Schema` | `Ddl\SchemaRenderer` | `schemaRenderer()` |
 | `renderGrant()` | `Ddl\Grant` | `Ddl\PrivilegeRenderer::renderGrant()` | `privilegeRenderer()` |
 | `renderRevoke()` | `Ddl\Revoke` | `Ddl\PrivilegeRenderer::renderRevoke()` | `privilegeRenderer()` |
+| `renderRevokeStatements()` | `Ddl\Revoke` | `Ddl\PrivilegeRenderer::renderRevokeStatements()` | `privilegeRenderer()` |
 | `renderPrimaryKey()` | `Ddl\PrimaryKey` | `Ddl\PrimaryKeyRenderer` | `primaryKeyRenderer()` |
 | `renderUniqueKey()` | `Ddl\UniqueKey` | `Ddl\UniqueKeyRenderer` | `uniqueKeyRenderer()` |
 | `renderForeignKey()` | `Ddl\ForeignKey` | `Ddl\ForeignKeyRenderer` | `foreignKeyRenderer()` |
@@ -187,7 +188,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `RandomExpressionRenderer` | writes `RAND()` |
 | `RegexpExpressionRenderer` | puts the pattern behind `(?-i)`, or `(?i)` to ignore case, so that `REGEXP` does not follow the collation |
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is a database |
-| `PrivilegeRenderer` | writes every table of a schema as `database.*`, the name escaped as the pattern it is read as, and refuses it where a schema is a prefix; refuses privileges on a schema itself and on its future tables, `TRUNCATE`, and `ALL PRIVILEGES` on columns |
+| `PrivilegeRenderer` | writes every table of a schema as `database.*`, the name escaped as the pattern it is read as, and refuses it where a schema is a prefix; writes the grant option as one more privilege in a REVOKE, and gives it a statement of its own beside `ALL PRIVILEGES` in `renderRevokeStatements()`; refuses privileges on a schema itself, on its future tables and on sequences, `TRUNCATE`, `ALL PRIVILEGES` on columns, the grant option of some privileges alone, and `CASCADE` |
 | `SelectRenderer` | renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and refuses it beside `ORDER BY`; writes a share lock as `LOCK IN SHARE MODE`, and refuses a lock that names its tables, and `SKIP LOCKED` before 10.6; refuses `DISTINCT ON` |
 | `SequenceRenderer` | writes `NOCACHE` and `NOCYCLE`, and refuses DROP SEQUENCE's `CASCADE` and `RESTRICT` |
 | `SetRenderer` | reads an operand with a `WITH` of its own from a named derived table, as MariaDB parses no `WITH` inside an operand in parentheses; refuses `EXCEPT ALL` and `INTERSECT ALL` before 10.5 |

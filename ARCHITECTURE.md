@@ -210,8 +210,9 @@ PHP's `Stringable`, which every fragment shares, and a cast to a string renders 
 no engine's own. Declaring `toSql()` there instead would break every expression a consumer wrote, and a
 column definition would still pass for something a server runs.
 
-**Every statement has `toStatements()`, though only a table ever gives more than one.** A caller that
-has to know which builders split keeps a list of them, and the list is wrong the day another one does.
+**Every statement has `toStatements()`, though only a table and a revoke ever give more than one.** A
+caller that has to know which builders split keeps a list of them, and the list is wrong the day another
+one does.
 
 **`prepare()` is on a type of its own, `PreparableStatement`, which the DML builders are and the DDL
 ones are not.** PostgreSQL and SQLite bind no value in a definition, and MariaDB binds one in a
@@ -236,6 +237,17 @@ a query, and the library runs none.
 **A grant is reversed and a revoke is not**, as the two are wrong in opposite directions. Neither
 holds what the user had before. The revoke that undoes a grant can take a privilege too many, which
 the user then misses; the grant that undid a revoke could give one nobody had, which nobody notices.
+
+**The revoke that undoes a grant takes its grant option, and what the user passed on only when told to.**
+MariaDB keeps the option once the privileges are gone, and it would pass on whatever the user is given
+there later, so the revoke takes both, in two statements where MariaDB has no single one for them.
+PostgreSQL refuses a revoke of a privilege that was passed on, and the reverse leaves it to: what the user
+gave others is not what the grant gave, and whoever wants it taken as well asks for `cascade()`.
+
+**A privilege that one engine lacks is refused, not swapped for a wider one.** MariaDB takes a sequence's
+next value with `SELECT` and `INSERT`, which also set it, and PostgreSQL with `USAGE`, which does not. A
+dialect that wrote the one for the other would open more than the grant reads. The refusal names what the
+engine has, and the choice is made where the grant is written.
 
 **There is no type for a migration.** A list of statements is undone by each one's reverse, the last
 first, which is one line for whoever holds the list. The rest of a migration is about running it: its

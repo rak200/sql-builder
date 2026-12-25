@@ -39,6 +39,7 @@ use Rak200\SqlBuilder\Ddl\Grant;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Reversible;
+use Rak200\SqlBuilder\Ddl\Revoke;
 use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -3232,8 +3233,9 @@ final class EngineTest extends TestCase
     }
 
     /**
-     * What a grant gives and its reverse takes, as PostgreSQL answers for the user (#178), in a
-     * transaction that takes the roles, the schema and the tables back with it.
+     * What a grant gives and its reverse takes, as PostgreSQL answers for the user (#178), with the grant
+     * option and on sequences too (#197), in a transaction that takes the roles, the schema and what it
+     * holds back with it.
      */
     #[DataProvider('modes')]
     public function testAGrantGivesAndItsReverseTakes(bool $emulate): void
@@ -3244,7 +3246,7 @@ final class EngineTest extends TestCase
         try {
             foreach ([
                 'CREATE ROLE "sqlb.reader"', 'CREATE SCHEMA sqlb_app', 'CREATE TABLE sqlb_app.orders (id INT, total INT)',
-                'CREATE VIEW sqlb_app.totals AS SELECT total FROM sqlb_app.orders',
+                'CREATE VIEW sqlb_app.totals AS SELECT total FROM sqlb_app.orders', 'CREATE SEQUENCE sqlb_app.numbers',
             ] as $sql) {
                 $this->execute($sql);
             }
@@ -3255,6 +3257,10 @@ final class EngineTest extends TestCase
                 [Grant::create(Privilege::All)->on('sqlb_app.orders')->columns(['id']), "has_column_privilege('sqlb.reader', 'sqlb_app.orders', 'id', 'INSERT')"],
                 [Grant::create(Privilege::Delete)->onAllTables('sqlb_app'), "has_table_privilege('sqlb.reader', 'sqlb_app.orders', 'DELETE')"],
                 [Grant::create(Privilege::Usage, Privilege::Create)->onSchema('sqlb_app'), "has_schema_privilege('sqlb.reader', 'sqlb_app', 'USAGE')"],
+                [Grant::create(Privilege::Usage)->onSequence('sqlb_app.numbers'), "has_sequence_privilege('sqlb.reader', 'sqlb_app.numbers', 'USAGE')"],
+                [Grant::create(Privilege::Select, Privilege::Update)->onAllSequences('sqlb_app'), "has_sequence_privilege('sqlb.reader', 'sqlb_app.numbers', 'UPDATE')"],
+                [Grant::create(Privilege::All)->on('sqlb_app.orders')->withGrantOption(), "has_table_privilege('sqlb.reader', 'sqlb_app.orders', 'DELETE WITH GRANT OPTION')"],
+                [Grant::create(Privilege::Usage)->onSchema('sqlb_app')->withGrantOption(), "has_schema_privilege('sqlb.reader', 'sqlb_app', 'USAGE WITH GRANT OPTION')"],
             ];
 
             foreach ($grants as [$grant, $held]) {
@@ -3274,13 +3280,124 @@ final class EngineTest extends TestCase
             $this->execute('CREATE TABLE sqlb_app.uncovered (id INT)');
             $this->assertTrue($this->holds("has_table_privilege('sqlb.reader', 'sqlb_app.covered', 'SELECT')"));
             $this->assertFalse($this->holds("has_table_privilege('sqlb.reader', 'sqlb_app.uncovered', 'SELECT')"));
+
+            $future = Grant::create(Privilege::Usage)->onFutureSequences('sqlb_app')->to('sqlb.reader')->withGrantOption();
+            $this->execute($future->toSql($this->dialect));
+            $this->execute('CREATE SEQUENCE sqlb_app.covered_numbers');
+            $this->execute($future->reverse()->toSql($this->dialect));
+            $this->execute('CREATE SEQUENCE sqlb_app.uncovered_numbers');
+            $this->assertTrue($this->holds("has_sequence_privilege('sqlb.reader', 'sqlb_app.covered_numbers', 'USAGE WITH GRANT OPTION')"));
+            $this->assertFalse($this->holds("has_sequence_privilege('sqlb.reader', 'sqlb_app.uncovered_numbers', 'USAGE')"));
         } finally {
             $this->pdo->rollBack();
         }
     }
 
     /**
-     * MariaDB reads each form the dialect writes (#178). The suite's account may grant nothing, so the
+     * On PostgreSQL a user with the grant option passes a privilege on, and only a REVOKE that cascades
+     * takes it back then (#197). The one of the option alone leaves the user the privilege, and one from
+     * whoever was passed it takes nothing, as it is not the owner who gave it.
+     */
+    #[DataProvider('modes')]
+    public function testWhatAUserPassedOnIsTakenByCascadeAlone(bool $emulate): void
+    {
+        $this->open('postgres', $emulate);
+        $this->pdo->beginTransaction();
+
+        try {
+            foreach (['CREATE ROLE "sqlb.lead"', 'CREATE ROLE "sqlb.reader"', 'CREATE SCHEMA sqlb_app', 'GRANT USAGE ON SCHEMA sqlb_app TO "sqlb.lead"', 'CREATE TABLE sqlb_app.orders (id INT)'] as $sql) {
+                $this->execute($sql);
+            }
+            $lead = Grant::create(Privilege::Select)->on('sqlb_app.orders')->to('sqlb.lead')->withGrantOption();
+            $reader = Grant::create(Privilege::Select)->on('sqlb_app.orders')->to('sqlb.reader');
+            $pass = function () use ($lead, $reader): void {
+                $this->execute($lead->toSql($this->dialect));
+                $this->execute('SET ROLE "sqlb.lead"');
+                $this->execute($reader->toSql($this->dialect));
+                $this->execute('RESET ROLE');
+            };
+            $held = fn (): array => [
+                $this->holds("has_table_privilege('sqlb.lead', 'sqlb_app.orders', 'SELECT')"),
+                $this->holds("has_table_privilege('sqlb.lead', 'sqlb_app.orders', 'SELECT WITH GRANT OPTION')"),
+                $this->holds("has_table_privilege('sqlb.reader', 'sqlb_app.orders', 'SELECT')"),
+            ];
+
+            $pass();
+            $this->execute($reader->reverse()->toSql($this->dialect));
+            $this->assertSame([true, true, true], $held());
+
+            $this->execute('SAVEPOINT passed');
+
+            try {
+                $this->execute($lead->reverse()->toSql($this->dialect));
+                $this->fail('PostgreSQL took a privilege that was passed on, without CASCADE.');
+            } catch (PDOException $refusal) {
+                $this->assertSame('2BP01', $refusal->getCode());
+                $this->execute('ROLLBACK TO SAVEPOINT passed');
+            }
+
+            $this->execute(Revoke::create(Privilege::Select)->on('sqlb_app.orders')->from('sqlb.lead')->grantOptionOnly()->cascade()->toSql($this->dialect));
+            $this->assertSame([true, false, false], $held());
+
+            $pass();
+            $this->assertSame([true, true, true], $held());
+            $this->execute($lead->reverse()->cascade()->toSql($this->dialect));
+            $this->assertSame([false, false, false], $held());
+        } finally {
+            $this->pdo->rollBack();
+        }
+    }
+
+    /**
+     * On PostgreSQL a user who inserts into a table that takes its key from a sequence needs a privilege
+     * on it (#197), which `Privilege::Usage` is, and one who inserts where the key is an identity needs none.
+     */
+    #[DataProvider('modes')]
+    public function testAKeyFromASequenceNeedsAPrivilegeOnIt(bool $emulate): void
+    {
+        $this->open('postgres', $emulate);
+        $this->pdo->beginTransaction();
+
+        try {
+            $numbers = Sequence::create('sqlb_app.numbers');
+            foreach ([
+                Schema::create('sqlb_app'),
+                $numbers,
+                Table::create('sqlb_app.numbered')->columns(Column::create('id', DataType::Int)->sequence($numbers), Column::create('a', DataType::Int)),
+                Table::create('sqlb_app.counted')->columns(Column::create('id', DataType::Int)->autoIncrement()->primaryKey(), Column::create('a', DataType::Int)),
+            ] as $statement) {
+                $this->execute($statement->toSql($this->dialect));
+            }
+            $this->execute('CREATE ROLE "sqlb.writer"');
+            $this->execute(Grant::create(Privilege::Usage)->onSchema('sqlb_app')->to('sqlb.writer')->toSql($this->dialect));
+            $this->execute(Grant::create(Privilege::Insert)->onAllTables('sqlb_app')->to('sqlb.writer')->toSql($this->dialect));
+            $insert = fn (string $table) => $this->execute(Insert::create()->into("sqlb_app.{$table}")->columns('a')->values(1)->toSql($this->dialect));
+
+            $this->execute('SET ROLE "sqlb.writer"');
+            $insert('counted');
+            $this->execute('SAVEPOINT refused');
+
+            try {
+                $insert('numbered');
+                $this->fail('PostgreSQL gave the next value of a sequence without a privilege on it.');
+            } catch (PDOException $refusal) {
+                $this->assertSame('42501', $refusal->getCode());
+                $this->execute('ROLLBACK TO SAVEPOINT refused');
+            }
+
+            $this->execute('RESET ROLE');
+            $this->execute(Grant::create(Privilege::Usage)->onSequence('sqlb_app.numbers')->to('sqlb.writer')->toSql($this->dialect));
+            $this->execute('SET ROLE "sqlb.writer"');
+            $insert('numbered');
+            $this->execute('RESET ROLE');
+            $this->assertSame([['1', '1']], $this->table('SELECT id, a FROM sqlb_app.numbered'));
+        } finally {
+            $this->pdo->rollBack();
+        }
+    }
+
+    /**
+     * MariaDB reads each form the dialect writes (#178, #197). The suite's account may grant nothing, so the
      * server refuses it for that, with error 1044 or 1142, where it refuses a form it cannot read with 1064.
      */
     #[DataProvider('modes')]
@@ -3293,17 +3410,21 @@ final class EngineTest extends TestCase
             Grant::create(Privilege::All)->on('test.sqlb_orders'),
             Grant::create(Privilege::Select, Privilege::Update, Privilege::References)->on('test.sqlb_orders')->columns(['id', 'total']),
             Grant::create(Privilege::Select, Privilege::Trigger)->onAllTables('sqlb_app'),
+            Grant::create(Privilege::Select, Privilege::Insert)->on('test.sqlb_orders')->withGrantOption(),
+            Grant::create(Privilege::Select, Privilege::Update)->on('test.sqlb_orders')->columns(['id', 'total'])->withGrantOption(),
+            Grant::create(Privilege::All)->on('test.sqlb_orders')->withGrantOption(),
+            Grant::create(Privilege::All)->onAllTables('sqlb_app')->withGrantOption(),
         ];
 
         foreach ($grants as $grant) {
             $grant->to('sqlb.reader')->to('sqlb', 'localhost');
 
-            foreach ([$grant, $grant->reverse()] as $statement) {
+            foreach ([...$grant->toStatements($dialect), ...$grant->reverse()->toStatements($dialect)] as $sql) {
                 try {
-                    $this->execute($statement->toSql($dialect));
-                    $this->fail('The account may grant: ' . $statement->toSql($dialect));
+                    $this->execute($sql);
+                    $this->fail("The account may grant: {$sql}");
                 } catch (PDOException $refusal) {
-                    $this->assertContains($refusal->errorInfo[1] ?? null, [1044, 1142], $statement->toSql($dialect) . ': ' . $refusal->getMessage());
+                    $this->assertContains($refusal->errorInfo[1] ?? null, [1044, 1142], "{$sql}: {$refusal->getMessage()}");
                 }
             }
         }
