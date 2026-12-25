@@ -309,13 +309,21 @@ rather than per database ([MDEV-28933](https://jira.mariadb.org/browse/MDEV-2893
 drop and the add in one statement. Before it, `toStatements()` gives the add an `ALTER TABLE` of its
 own, and `toSql()` refuses it. That boundary was measured on 10.4, 10.5, 10.6, 10.11, 11.0, 11.4,
 11.8, 12.0, 12.1 and 13.1, where a `CHECK` or an index dropped and added again by its name runs in
-one statement on every version. **No version takes a change to a column, or its drop, beside its
-rename**: 10.5 to 13.1 report the column unknown by either name and in either order, so the dialect
-splits that on every version. **A table's rename is split on every version too, though each runs it
-beside another operation**: where that statement copies the table, 10.4 to 13.1 drop the table's
-foreign keys without a word ([MDEV-25885](https://jira.mariadb.org/browse/MDEV-25885), open), and
-which statement copies it depends on the table. So `toSql()` refuses a table's rename beside any
-other operation, and `toStatements()` runs it last, alone ([DDL](ddl.md#alter-table)). The pipeline
+one statement on every version. **No version takes a `CHECK` by the name of a foreign key beside that
+key's drop**: 10.4 to 13.1 answer with error 1826, so the dialect splits that on every version.
+**A name alone does not say what `dropConstraint()` drops, so the dialect takes it for one of the kind
+added.** A foreign key added after it is split on every version, as a name alone is dropped with
+`DROP CONSTRAINT`, and 12.1 and later take the two together only after `DROP FOREIGN KEY`. A `CHECK`
+added after it is not split: a `CHECK` changed by its name runs in one statement, which leaves the
+table the one it had where a row breaks the new one. Where the name was a foreign key's, MariaDB
+refuses that statement, so give `dropConstraint()` the key itself.
+**No version takes a change to a column, or its drop, beside its rename**: 10.5 to 13.1 report the
+column unknown by either name and in either order, so the dialect splits that on every version.
+**A table's rename is split on every version too, though each runs it beside another operation**:
+where that statement copies the table, 10.4 to 13.1 drop the table's foreign keys without a word
+([MDEV-25885](https://jira.mariadb.org/browse/MDEV-25885), open), and which statement copies it
+depends on the table. So `toSql()` refuses a table's rename beside any other operation, and
+`toStatements()` runs it last, alone ([DDL](ddl.md#alter-table)). The pipeline
 runs every version gate against the servers of its database job, MariaDB 11.8 and PostgreSQL 17,
 rendered by the dialect `fromPdo()` gives each, and the test suite renders a statement for each
 `Feature` on every dialect, so that the table, the dialects' answers and the renderers cannot

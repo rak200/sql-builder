@@ -172,7 +172,7 @@ enum Feature
     /** A rename beside another operation of the same `Table::alter()`. */
     case RenameWithOtherChanges;
 
-    /** A foreign key dropped and added again by its name in the same `Table::alter()`, as `Schema::diff()` changes one. */
+    /** A foreign key given to `dropConstraint()` and added again by its name in the same `Table::alter()`, as `Schema::diff()` changes one. */
     case RedefineForeignKey;
 
     /**
