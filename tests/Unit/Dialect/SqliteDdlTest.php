@@ -77,7 +77,7 @@ final class SqliteDdlTest extends TestCase
     {
         $types = [];
 
-        foreach (DataType::cases() as $type) {
+        foreach (array_filter(DataType::cases(), static fn (DataType $type): bool => $type !== DataType::Enum && $type !== DataType::Set) as $type) {
             $types[$type->value] = [$type, match ($type) {
                 DataType::Json, DataType::Jsonb, DataType::Uuid => 'TEXT',
                 default => $type->value,

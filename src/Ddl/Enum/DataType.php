@@ -58,6 +58,18 @@ enum DataType: string
     /** Text, in the largest of the four sizes: `LONGTEXT`. */
     case LongText = 'LONGTEXT';
 
+    /**
+     * One value of a list, which `Column::values()` gives: `ENUM('new', 'paid')`. MariaDB alone has it,
+     * and sorts it by the order of the list.
+     */
+    case Enum = 'ENUM';
+
+    /**
+     * Any number of the values of a list, which `Column::values()` gives, written with a comma between
+     * each two: `SET('read', 'write')`. MariaDB alone has it.
+     */
+    case Set = 'SET';
+
     // --- Binary ---
     /** Binary data, in the smallest of the four sizes: `TINYBLOB`. */
     case TinyBlob = 'TINYBLOB';

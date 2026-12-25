@@ -2709,6 +2709,36 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * An `ENUM` and a `SET` stay what they are through a change that restates their values (#193). Made
+     * nullable and nothing else, each still refuses a value out of its list and sorts by the order of the
+     * list; given the list in another order, the `ENUM` keeps its rows' values and sorts by the new one.
+     * A value is kept as it is written, a quote and a backslash in it included, but for the spaces it
+     * ends with, which the dialect refuses and MariaDB drops.
+     */
+    #[DataProvider('mariadb')]
+    public function testAnEnumAndASetKeepTheirValuesThroughAChange(string $engine, bool $emulate): void
+    {
+        $this->open('mariadb', $emulate);
+        $status = static fn (string ...$values): Column => Column::create('status', DataType::Enum)->values(array_values($values));
+        $rights = static fn (): Column => Column::create('rights', DataType::Set)->values(['write', 'read', "it's \\ own"]);
+        $create = Table::create('sqlb_n')->column($status('new', 'paid', 'void')->nullable(false))->column($rights()->nullable(false));
+        $this->execute(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $create->toSql($this->dialect)));
+        $this->execute("INSERT INTO sqlb_n VALUES ('void', 'read,write'), ('new', 'read'), ('paid', 'write')");
+
+        $this->execute(Table::alter('sqlb_n')->modifyColumn($status('new', 'paid', 'void'))->modifyColumn($rights())->toSql($this->dialect));
+        $this->assertFalse($this->writes("INSERT INTO sqlb_n VALUES ('lost', 'read')"));
+        $this->assertFalse($this->writes("INSERT INTO sqlb_n VALUES ('new', 'lost')"));
+        $this->execute('INSERT INTO sqlb_n VALUES (NULL, ' . $this->dialect->quoteValue("it's \\ own") . ')');
+        $this->assertSame([['write'], ['read'], ['write,read'], ["it's \\ own"]], $this->table('SELECT rights FROM sqlb_n ORDER BY rights'));
+
+        $this->execute(Table::alter('sqlb_n')->modifyColumn($status('void', 'paid', 'new'))->toSql($this->dialect));
+        $this->assertSame([[null, "it's \\ own"], ['void', 'write,read'], ['paid', 'write'], ['new', 'read']], $this->table('SELECT status, rights FROM sqlb_n ORDER BY status'));
+
+        $this->execute("CREATE TEMPORARY TABLE sqlb_s (a ENUM('x '))");
+        $this->assertStringContainsString("enum('x')", (string) $this->table('SHOW CREATE TABLE sqlb_s')[0][1]);
+    }
+
+    /**
      * MariaDB alone, for a case only its dialect renders. DDL binds nothing, so one prepare mode is
      * enough.
      *

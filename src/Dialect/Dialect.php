@@ -721,15 +721,24 @@ abstract class Dialect
 
     /**
      * What follows a column's type name: `(255)` for a length or a precision alone, `(15,2)` for a
-     * precision and a scale, and nothing for neither.
+     * precision and a scale, `('new', 'paid')` for the values of an `Enum` or a `Set`, and nothing for
+     * none of them.
      *
      * A scale goes on a `Decimal` alone, after its precision. A `Decimal` precision of 0 is refused, as
      * MariaDB reads `DECIMAL(0)` as `DECIMAL(10)` and PostgreSQL rejects it.
      *
-     * @throws InvalidArgumentException for a scale on another type or without a precision, or a `Decimal` precision of 0
+     * @throws InvalidArgumentException for a scale on another type or without a precision, a `Decimal` precision of 0, values on another type, or where {@see columnValues()} refuses them
      */
     protected function columnSize(Column $column): string
     {
+        if ($column->type === DataType::Enum || $column->type === DataType::Set) {
+            return $this->columnValues($column);
+        }
+
+        if ($column->values !== []) {
+            throw new InvalidArgumentException("Values go on an ENUM or a SET column alone, and {$column->name} is {$column->type->value}.");
+        }
+
         if ($column->type === DataType::Decimal && $column->length === 0) {
             throw new InvalidArgumentException("MariaDB reads DECIMAL(0) as DECIMAL(10), and PostgreSQL rejects it; give {$column->name} a precision of 1 or more.");
         }
@@ -750,6 +759,31 @@ abstract class Dialect
     }
 
     /**
+     * The values of an `Enum` or a `Set`, each quoted as any string is: `('new', 'paid')`.
+     *
+     * No engine takes an empty list, or a length beside one. MariaDB rejects a value given twice in
+     * strict mode, and outside it keeps both.
+     *
+     * @throws InvalidArgumentException for no value, a value given twice, or a length
+     */
+    protected function columnValues(Column $column): string
+    {
+        if ($column->values === []) {
+            throw new InvalidArgumentException("{$column->name} is {$column->type->value} and has no values; give it some with values().");
+        }
+
+        if ($column->values !== array_unique($column->values)) {
+            throw new InvalidArgumentException("{$column->name} is given a value twice in values().");
+        }
+
+        if ($column->length !== null || $column->scale !== null) {
+            throw new InvalidArgumentException("{$column->type->value} takes values and no length; drop the length of {$column->name}.");
+        }
+
+        return '(' . implode(', ', array_map($this->quoteValue(...), $column->values)) . ')';
+    }
+
+    /**
      * What follows a column's type and its size: ` UNSIGNED` on a number, and ` CHARACTER SET name` and
      * ` COLLATE name` on a text. The engines read each as part of the type.
      *
@@ -766,7 +800,7 @@ abstract class Dialect
             throw new InvalidArgumentException("UNSIGNED goes on a number alone, and {$column->name} is {$column->type->value}.");
         }
 
-        $texts = [DataType::Char, DataType::VarChar, DataType::TinyText, DataType::Text, DataType::MediumText, DataType::LongText];
+        $texts = [DataType::Char, DataType::VarChar, DataType::TinyText, DataType::Text, DataType::MediumText, DataType::LongText, DataType::Enum, DataType::Set];
         if (($column->charset !== null || $column->collation !== null) && !in_array($column->type, $texts, true)) {
             throw new InvalidArgumentException("A character set and a collation go on a text column alone, and {$column->name} is {$column->type->value}.");
         }

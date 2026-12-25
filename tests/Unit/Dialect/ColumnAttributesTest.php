@@ -131,10 +131,12 @@ final class ColumnAttributesTest extends TestCase
     #[DataProvider('typeProvider')]
     public function testEachGoesOnTheTypesThatHaveIt(DataType $type, bool $number, bool $text, bool $time): void
     {
-        $this->assertSame($number, self::renders(Column::create('a', $type)->unsigned()));
-        $this->assertSame($text, self::renders(Column::create('a', $type)->charset('ascii')));
-        $this->assertSame($text, self::renders(Column::create('a', $type)->collation('ascii_bin')));
-        $this->assertSame($time, self::renders(Column::create('a', $type)->onUpdateCurrentTimestamp()));
+        $column = static fn (): Column => Column::create('a', $type)->values(in_array($type, [DataType::Enum, DataType::Set], true) ? ['x'] : []);
+
+        $this->assertSame($number, self::renders($column()->unsigned()));
+        $this->assertSame($text, self::renders($column()->charset('ascii')));
+        $this->assertSame($text, self::renders($column()->collation('ascii_bin')));
+        $this->assertSame($time, self::renders($column()->onUpdateCurrentTimestamp()));
     }
 
     /** @return iterable<string, array{DataType, bool, bool, bool}> */
@@ -144,7 +146,7 @@ final class ColumnAttributesTest extends TestCase
             yield $type->name => [
                 $type,
                 in_array($type->name, ['TinyInt', 'SmallInt', 'MediumInt', 'Int', 'BigInt', 'Decimal', 'Float', 'Double'], true),
-                in_array($type->name, ['Char', 'VarChar', 'TinyText', 'Text', 'MediumText', 'LongText'], true),
+                in_array($type->name, ['Char', 'VarChar', 'TinyText', 'Text', 'MediumText', 'LongText', 'Enum', 'Set'], true),
                 in_array($type->name, ['DateTime', 'Timestamp', 'TimestampTz'], true),
             ];
         }

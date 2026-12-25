@@ -187,6 +187,9 @@ enum Feature
      */
     case AlterLockAlgorithm;
 
+    /** A column of the type `DataType::Enum` or `DataType::Set`, whose values `Column::values()` gives. */
+    case EnumColumn;
+
     /** A number that takes no negative value, from `Column::unsigned()`. */
     case UnsignedColumn;
 

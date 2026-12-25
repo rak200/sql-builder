@@ -89,7 +89,7 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * - **What SQLite has no form of** is refused: MERGE, sequences, schemas, `LATERAL`, `ROLLUP` and
  *   its kin, `ANY` and `ALL`, `ON DUPLICATE KEY UPDATE`, row locks (see {@see SelectRenderer}),
  *   `EXCEPT ALL` and `INTERSECT ALL` (see {@see SetRenderer}), a primary key on a generated column
- *   (see {@see ColumnRenderer}), an unsigned number and a character set (see {@see columnAttributes()}),
+ *   (see {@see ColumnRenderer}), an `ENUM` and a `SET` (see {@see columnType()}), an unsigned number and a character set (see {@see columnAttributes()}),
  *   `ON UPDATE CURRENT_TIMESTAMP`, a comment on a table or a column, and most of ALTER TABLE, its
  *   `LOCK` and `ALGORITHM` included (see {@see TableRenderer}).
  * - **`DELETE … USING`** becomes `WHERE EXISTS`, a subquery over the other tables that holds the
@@ -136,7 +136,7 @@ class SqliteDialect extends DefaultDialect
             Feature::ConcurrentIndex, Feature::ModifyGeneratedColumn, Feature::Comments, Feature::CommentInTable, Feature::NotValidConstraint,
             Feature::AlterLockAlgorithm, Feature::Privileges, Feature::AllTablesPrivileges, Feature::FutureTablesPrivileges,
             Feature::SchemaPrivileges, Feature::TruncatePrivilege, Feature::DefinitionPrivileges, Feature::AllPrivilegesOnColumns,
-            Feature::UserHost, Feature::UnsignedColumn, Feature::ColumnCharset, Feature::OnUpdateCurrentTimestamp => false,
+            Feature::UserHost, Feature::EnumColumn, Feature::UnsignedColumn, Feature::ColumnCharset, Feature::OnUpdateCurrentTimestamp => false,
             default => parent::supportedSince($feature),
         };
     }
@@ -167,11 +167,15 @@ class SqliteDialect extends DefaultDialect
      * Those names take no size, and the size is checked all the same, so that a column is refused
      * here as on every other dialect.
      *
-     * @throws UnsupportedFeatureException where {@see columnAttributes()} refuses an attribute SQLite has none of
+     * @throws UnsupportedFeatureException for an `Enum` or a `Set`, or where {@see columnAttributes()} refuses an attribute SQLite has none of
      * @throws InvalidArgumentException    where {@see columnSize()} refuses the size, or {@see columnAttributes()} an attribute
      */
     public function columnType(Column $column): string
     {
+        if ($column->type === DataType::Enum || $column->type === DataType::Set) {
+            throw new UnsupportedFeatureException("SQLite has no {$column->type->value}; make {$column->name} a VARCHAR, and give the table a Check of its values.");
+        }
+
         $type = parent::columnType($column);
         $integers = [DataType::TinyInt, DataType::SmallInt, DataType::MediumInt, DataType::Int, DataType::BigInt];
 
