@@ -142,6 +142,12 @@ that changes a type. `modifyColumn()` leaves a comment it does not restate to ea
 take a `COMMENT ON` that `toSql()` has no room for, so the two renderings of one ALTER TABLE would
 do different things.
 
+**A column's `UNSIGNED`, character set and collation are part of its type.** `Dialect::columnType()`
+writes them, so a definition and PostgreSQL's `ALTER COLUMN … TYPE` read one text, and a change of the
+collation alone is a change of the type, which is how PostgreSQL makes it. Each is refused on a type
+that has none, on every dialect, because MariaDB takes some there without a word: it drops a collation
+from a number, and makes a `BLOB` a `TEXT` by it.
+
 **On PostgreSQL a changed column leaves out what stays the same only where writing it costs
 something.** `modifyColumn()` redefines a column whole, so that it ends as its new definition says
 whatever it was, and `from`, which the caller gives, can be out of date. So the nullability and the

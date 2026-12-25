@@ -7,21 +7,23 @@ namespace Rak200\SqlBuilder\Dialect\Renderer\Ddl;
 use InvalidArgumentException;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
 
 /**
  * Renders a {@see Column} definition: `"name" TYPE[(length)] NULL|NOT NULL
- * [GENERATED ALWAYS AS (expr) STORED|VIRTUAL] [DEFAULT expr] [AUTO_INCREMENT] [PRIMARY KEY]
- * [COMMENT 'text']`.
+ * [GENERATED ALWAYS AS (expr) STORED|VIRTUAL] [DEFAULT expr]
+ * [ON UPDATE CURRENT_TIMESTAMP[(precision)]] [AUTO_INCREMENT] [PRIMARY KEY] [COMMENT 'text']`, where the
+ * type holds `UNSIGNED`, `CHARACTER SET name` and `COLLATE name` ({@see Dialect::columnAttributes()}).
  *
  * A primary key is `NOT NULL` whatever the column declares. A column is nullable until
  * `nullable(false)`, so a key that says nothing would be `NULL PRIMARY KEY`. MariaDB, and PostgreSQL
  * up to 17, build that key as NOT NULL, but PostgreSQL 18 rejects it (*conflicting NULL/NOT NULL
  * declarations*), and SQLite lets a key that is not an `INTEGER` hold any number of NULLs.
  *
- * A generated column takes no default and no auto-increment on any engine, which each rejects beside
- * one, so a column with either is refused.
+ * A generated column takes no default, no auto-increment and no `ON UPDATE` on any engine, which each
+ * rejects beside one, so a column with any of them is refused.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -33,7 +35,7 @@ class ColumnRenderer implements ComponentRenderer
     /**
      * Render a column definition.
      *
-     * @throws InvalidArgumentException for a generated column with a default or an auto-increment
+     * @throws InvalidArgumentException for a generated column with a default, an auto-increment or an `ON UPDATE`
      */
     public function render(Column $component): string
     {
@@ -43,6 +45,10 @@ class ColumnRenderer implements ComponentRenderer
 
         if ($component->generatedAs !== null && $component->autoIncrement) {
             throw new InvalidArgumentException("A generated column takes no auto-increment; drop autoIncrement() or generatedAs() from {$component->name}.");
+        }
+
+        if ($component->generatedAs !== null && $component->onUpdateCurrentTimestamp) {
+            throw new InvalidArgumentException("A generated column takes no ON UPDATE; drop onUpdateCurrentTimestamp() or generatedAs() from {$component->name}.");
         }
 
         $name = $this->dialect->quoteIdentifier($component->name);
@@ -56,6 +62,10 @@ class ColumnRenderer implements ComponentRenderer
 
         if ($component->default !== null) {
             $sql .= ' DEFAULT ' . $this->renderDefault($component->default);
+        }
+
+        if ($component->onUpdateCurrentTimestamp) {
+            $sql .= $this->renderOnUpdate($component);
         }
 
         if ($component->autoIncrement) {
@@ -108,6 +118,21 @@ class ColumnRenderer implements ComponentRenderer
     protected function renderDefault(ExpressionInterface $default): string
     {
         return $this->dialect->renderExpression($default);
+    }
+
+    /**
+     * ` ON UPDATE CURRENT_TIMESTAMP`, with the column's precision, which MySQL asks to be the same in
+     * both and MariaDB gives it by itself.
+     *
+     * @throws InvalidArgumentException for a column that is not a date and time
+     */
+    protected function renderOnUpdate(Column $component): string
+    {
+        if (!in_array($component->type, [DataType::DateTime, DataType::Timestamp, DataType::TimestampTz], true)) {
+            throw new InvalidArgumentException("ON UPDATE CURRENT_TIMESTAMP goes on a date and time alone, and {$component->name} is {$component->type->value}.");
+        }
+
+        return ' ON UPDATE CURRENT_TIMESTAMP' . ($component->length === null ? '' : "({$component->length})");
     }
 
     /** ` COMMENT 'text'`, last in the definition, as MariaDB takes it. */

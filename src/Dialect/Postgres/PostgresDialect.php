@@ -71,6 +71,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   (see {@see IndexRenderer}).
  * - **A generated column** is refused as a primary key where it is virtual, and its expression
  *   changes through `SET EXPRESSION` (see {@see ColumnRenderer} and {@see TableRenderer}).
+ * - **A column** takes a collation, in a schema where it names one, and neither `UNSIGNED`, a character
+ *   set nor `ON UPDATE CURRENT_TIMESTAMP` (see {@see columnAttributes()} and {@see ColumnRenderer}).
  * - **A rename** is the one operation of its ALTER TABLE, and a table's new name takes no schema (see
  *   {@see TableRenderer}).
  * - **The validation of a constraint** is in an ALTER TABLE with other validations alone, as beside
@@ -113,7 +115,8 @@ class PostgresDialect extends DefaultDialect
             Feature::OnDuplicateKeyUpdate, Feature::OnConflictUpdateWithoutTarget, Feature::UpdateOrderByLimit,
             Feature::DeleteOrderByLimit, Feature::UpdateFromOrderBy, Feature::DeleteUsingOrderByLimit, Feature::IndexInTable,
             Feature::RenameWithOtherChanges, Feature::CommentInTable, Feature::ViewIfNotExists, Feature::LockWithGrouping,
-            Feature::LockInSetOperation, Feature::AlterLockAlgorithm, Feature::DefinitionPrivileges, Feature::UserHost => false,
+            Feature::LockInSetOperation, Feature::AlterLockAlgorithm, Feature::DefinitionPrivileges, Feature::UserHost,
+            Feature::UnsignedColumn, Feature::ColumnCharset, Feature::OnUpdateCurrentTimestamp => false,
             default => parent::supportedSince($feature),
         };
     }
@@ -167,8 +170,8 @@ class PostgresDialect extends DefaultDialect
      * (`CHAR`, `VARCHAR`, `DECIMAL`, `TIME`, `TIMESTAMP` and `TIMESTAMPTZ`), and is refused on any
      * other type, as PostgreSQL 17 rejects `INT(11)` and `TEXT(10)`.
      *
-     * @throws UnsupportedFeatureException when a size is set on a type that takes none here
-     * @throws InvalidArgumentException    where {@see columnSize()} refuses the size
+     * @throws UnsupportedFeatureException when a size is set on a type that takes none here, or where {@see columnAttributes()} refuses an attribute
+     * @throws InvalidArgumentException    where {@see columnSize()} refuses the size, or {@see columnAttributes()} an attribute
      */
     public function columnType(Column $column): string
     {
@@ -184,8 +187,9 @@ class PostgresDialect extends DefaultDialect
         };
 
         $size = $this->columnSize($column);
+        $attributes = $this->columnAttributes($column);
         if ($size === '') {
-            return $type;
+            return $type . $attributes;
         }
 
         $sized = [DataType::Char, DataType::VarChar, DataType::Decimal, DataType::Time, DataType::Timestamp, DataType::TimestampTz, DataType::DateTime];
@@ -193,7 +197,26 @@ class PostgresDialect extends DefaultDialect
             throw new UnsupportedFeatureException("PostgreSQL takes no length on {$type}; drop the length of {$column->name}.");
         }
 
-        return $type . $size;
+        return $type . $size . $attributes;
+    }
+
+    /**
+     * The collation alone, refusing `UNSIGNED` and a character set, which PostgreSQL has none of.
+     *
+     * @throws UnsupportedFeatureException for an unsigned column, or one with a character set
+     * @throws InvalidArgumentException    for a collation on a type that has none
+     */
+    protected function columnAttributes(Column $column): string
+    {
+        if ($column->unsigned) {
+            throw new UnsupportedFeatureException("PostgreSQL has no unsigned number; drop unsigned() from {$column->name}, and give it a larger type or a Check.");
+        }
+
+        if ($column->charset !== null) {
+            throw new UnsupportedFeatureException("PostgreSQL has one character set for the whole database; drop charset() from {$column->name}.");
+        }
+
+        return parent::columnAttributes($column);
     }
 
     protected function insertRenderer(): DefaultInsertRenderer

@@ -154,6 +154,10 @@ final class MariaDbDdlTest extends TestCase
                 static fn (): string => Column::create('a', DataType::Int)->toSql(new MariaDbDialect()) . ', ' . Column::create('b', DataType::Int)->nullable(false)->toSql(new MariaDbDialect()),
                 '`a` INT NULL, `b` INT NOT NULL',
             ],
+            'a JSONB with a length, which the server is left to reject' => [
+                static fn (): string => Column::create('a', DataType::Jsonb)->length(5)->toSql(new MariaDbDialect()),
+                '`a` JSON(5) NULL',
+            ],
             'a virtual generated column, without NULL' => [
                 static fn (): string => Column::create('b', DataType::Int)->generatedAs(Expr::add('a', 1))->toSql(new MariaDbDialect()),
                 '`b` INT GENERATED ALWAYS AS ((`a` + 1)) VIRTUAL',

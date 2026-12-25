@@ -179,6 +179,45 @@ Column::create('id', DataType::BigInt)->sequence($seq);
 Column::create('code', DataType::Char)->length(2)->primaryKey();    // `code` CHAR(2) NOT NULL PRIMARY KEY
 ```
 
+### Attributes — `unsigned()`, `charset()`, `collation()`, `onUpdateCurrentTimestamp()`
+
+MariaDB keeps four more attributes in a column's definition, and the default dialect renders them as MariaDB does:
+
+```php
+Column::create('visits', DataType::Int)->unsigned();
+// `visits` INT UNSIGNED NULL
+Column::create('code', DataType::VarChar)->length(20)->charset('ascii')->collation('ascii_bin');
+// `code` VARCHAR(20) CHARACTER SET `ascii` COLLATE `ascii_bin` NULL
+Column::create('updated_at', DataType::DateTime)->precision(3)->default(Expr::raw('CURRENT_TIMESTAMP(3)'))->onUpdateCurrentTimestamp();
+// `updated_at` DATETIME(3) NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+```
+
+**Restate them in `modifyColumn()`.** MariaDB's `MODIFY COLUMN` redefines the column whole, so a change that leaves one of them out takes it off the column, mostly without a warning. A column that was `ascii_bin` and comes back without its collation finds `A` where it is asked for `a`:
+
+```php
+Table::alter('coupons')->modifyColumn(Column::create('code', DataType::VarChar)->length(20)->charset('ascii')->collation('ascii_bin'))->toSql(new MariaDbDialect());
+// ALTER TABLE `coupons` MODIFY COLUMN `code` VARCHAR(20) CHARACTER SET `ascii` COLLATE `ascii_bin` NULL
+```
+
+- **`unsigned()` goes on a number**: an integer type, `Decimal`, `Float` or `Double`. PostgreSQL and SQLite have no unsigned number, and their dialects refuse it; SQLite would take the word and store a negative value all the same. A `Check` keeps negative values out on either.
+- **`charset()` and `collation()` go on a text**: `Char`, `VarChar`, `Text` and its other sizes. A collation alone brings its character set on MariaDB. PostgreSQL and SQLite have one character set for the whole database, and their dialects refuse `charset()`.
+- **`onUpdateCurrentTimestamp()` goes on a `DateTime`, a `Timestamp` or a `TimestampTz`**, and on no generated column. An `UPDATE` that changes the row then sets the column, unless it gives the column a value. PostgreSQL and SQLite do this with a trigger, and their dialects refuse it.
+
+Each is refused on any other type, on every dialect. MariaDB takes some of them there and does something else: it drops a collation from an `INT` or a `DATETIME` without a word, and makes a `BLOB` that has one a `TEXT`.
+
+**A collation is the one that every engine has, under names of its own.** PostgreSQL keeps one in a schema, so a dot in the name parts the two, and one that is part of the name is [escaped](names.md). PostgreSQL changes a collation with the type, so `modifyColumn()` writes both there, and given `from` it leaves both out where neither changes:
+
+```php
+$code = static fn (string $collation): Column => Column::create('code', DataType::VarChar)->length(20)->collation($collation);
+
+$code('NOCASE')->toSql(new SqliteDialect());
+// `code` VARCHAR(20) COLLATE `NOCASE` NULL
+$code('en_US\.utf8')->toSql(new PostgresDialect());
+// "code" VARCHAR(20) COLLATE "en_US.utf8" NULL
+Table::alter('coupons')->modifyColumn($code('C'))->toSql(new PostgresDialect());
+// ALTER TABLE "coupons" ALTER COLUMN "code" TYPE VARCHAR(20) COLLATE "C", ALTER COLUMN "code" DROP NOT NULL, ALTER COLUMN "code" DROP DEFAULT
+```
+
 ### Generated columns — `generatedAs()`
 
 `generatedAs()` makes a column hold an expression of the other columns of its row, which the engine computes and no statement writes. The column is `VIRTUAL`, computed when it is read, unless `stored: true` makes it `STORED`, computed when its row is written and kept:
@@ -386,7 +425,7 @@ Table::alter('users')
 //   RENAME TO `app_users`
 ```
 
-**`modifyColumn()` redefines a column by its name**, whole, as MariaDB's `MODIFY COLUMN` does. Given `from`, the definition the column had under the same name, the change holds what changing it back takes, so that [`reverse()`](migrations.md#undoing-an-alter-table) can undo it, as it does in a [`Schema::diff()`](schema-diff.md). A `from` under another name is refused.
+**`modifyColumn()` redefines a column by its name**, whole, as MariaDB's `MODIFY COLUMN` does, so what the new definition leaves out goes: a default, `NOT NULL`, or an [attribute](#attributes--unsigned-charset-collation-onupdatecurrenttimestamp) such as `UNSIGNED` or a collation. Given `from`, the definition the column had under the same name, the change holds what changing it back takes, so that [`reverse()`](migrations.md#undoing-an-alter-table) can undo it, as it does in a [`Schema::diff()`](schema-diff.md). A `from` under another name is refused.
 
 In ALTER mode, `column()` adds a column as `addColumn()` does, `constraint()` adds a constraint, `index()` adds `ADD INDEX name (columns)`, which PostgreSQL and SQLite refuse for the same reason as in CREATE, and `comment()` changes the table's [comment](#comments--comment). An index's `ifNotExists()` writes `ADD INDEX IF NOT EXISTS`, which MariaDB takes. Calling ALTER-only methods (`addColumn`, `dropColumn`, `dropIndex`, `renameColumn`, `renameTo`, `modifyColumn`, `dropConstraint`, `validateConstraint`, `lock`, `algorithm`) on a `Table::create()` builder throws.
 
@@ -427,7 +466,7 @@ Table::alter('users')
 // ALTER TABLE "users" ALTER COLUMN "email" DROP NOT NULL, ALTER COLUMN "email" SET DEFAULT 'none'
 ```
 
-PostgreSQL takes a type for a change even where the column has it already. It refuses the statement where a view, a generated column, a trigger or a row security policy uses the column. Where none does, it puts the column's collation back to the type's own, drops its statistics until the next `ANALYZE`, and builds its partial indexes again, and those on an expression. Two types are the same where the dialect writes them the same, as it does `TinyInt` and `SmallInt`. `NOT NULL` and the default are written whatever `from` says, so that the column ends as its new definition has it, and PostgreSQL reads no row for one that stays as it was.
+PostgreSQL takes a type for a change even where the column has it already. It refuses the statement where a view, a generated column, a trigger or a row security policy uses the column. Where none does, it puts the column's collation back to the type's own unless the definition names one, drops its statistics until the next `ANALYZE`, and builds its partial indexes again, and those on an expression. Two types are the same where the dialect writes them the same, as it does `TinyInt` and `SmallInt`. `NOT NULL` and the default are written whatever `from` says, so that the column ends as its new definition has it, and PostgreSQL reads no row for one that stays as it was.
 
 A change PostgreSQL cannot cast automatically, such as `TEXT` to `INT`, needs a `USING` clause, which the builder does not render. Making a column an identity or a primary key through `modifyColumn()` is refused there, as each is an operation of its own. So are ending an identity and changing a column [between written, stored and virtual](#generated-columns--generatedas), where `from` says what the column was. A column that is an identity, and was one by its `from`, stays one: the change leaves out the default, which PostgreSQL refuses to set or drop on an identity.
 

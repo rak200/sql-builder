@@ -70,6 +70,7 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\UnaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ViewRenderer;
+use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
 /**
  * SQLite dialect, for SQLite 3.39 and later.
@@ -88,7 +89,8 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ViewRenderer;
  * - **What SQLite has no form of** is refused: MERGE, sequences, schemas, `LATERAL`, `ROLLUP` and
  *   its kin, `ANY` and `ALL`, `ON DUPLICATE KEY UPDATE`, row locks (see {@see SelectRenderer}),
  *   `EXCEPT ALL` and `INTERSECT ALL` (see {@see SetRenderer}), a primary key on a generated column
- *   (see {@see ColumnRenderer}), a comment on a table or a column, and most of ALTER TABLE, its
+ *   (see {@see ColumnRenderer}), an unsigned number and a character set (see {@see columnAttributes()}),
+ *   `ON UPDATE CURRENT_TIMESTAMP`, a comment on a table or a column, and most of ALTER TABLE, its
  *   `LOCK` and `ALGORITHM` included (see {@see TableRenderer}).
  * - **`DELETE … USING`** becomes `WHERE EXISTS`, a subquery over the other tables that holds the
  *   statement's WHERE (see {@see DeleteRenderer}).
@@ -134,7 +136,7 @@ class SqliteDialect extends DefaultDialect
             Feature::ConcurrentIndex, Feature::ModifyGeneratedColumn, Feature::Comments, Feature::CommentInTable, Feature::NotValidConstraint,
             Feature::AlterLockAlgorithm, Feature::Privileges, Feature::AllTablesPrivileges, Feature::FutureTablesPrivileges,
             Feature::SchemaPrivileges, Feature::TruncatePrivilege, Feature::DefinitionPrivileges, Feature::AllPrivilegesOnColumns,
-            Feature::UserHost => false,
+            Feature::UserHost, Feature::UnsignedColumn, Feature::ColumnCharset, Feature::OnUpdateCurrentTimestamp => false,
             default => parent::supportedSince($feature),
         };
     }
@@ -165,7 +167,8 @@ class SqliteDialect extends DefaultDialect
      * Those names take no size, and the size is checked all the same, so that a column is refused
      * here as on every other dialect.
      *
-     * @throws InvalidArgumentException where {@see columnSize()} refuses the size
+     * @throws UnsupportedFeatureException where {@see columnAttributes()} refuses an attribute SQLite has none of
+     * @throws InvalidArgumentException    where {@see columnSize()} refuses the size, or {@see columnAttributes()} an attribute
      */
     public function columnType(Column $column): string
     {
@@ -177,6 +180,25 @@ class SqliteDialect extends DefaultDialect
             $column->type === DataType::Json, $column->type === DataType::Jsonb, $column->type === DataType::Uuid => 'TEXT',
             default => $type,
         };
+    }
+
+    /**
+     * The collation alone, refusing `UNSIGNED` and a character set, which SQLite has none of.
+     *
+     * @throws UnsupportedFeatureException for an unsigned column, or one with a character set
+     * @throws InvalidArgumentException    for a collation on a type that has none
+     */
+    protected function columnAttributes(Column $column): string
+    {
+        if ($column->unsigned) {
+            throw new UnsupportedFeatureException("SQLite has no unsigned number, and would store a negative one in {$column->name}; drop unsigned(), and give the table a Check.");
+        }
+
+        if ($column->charset !== null) {
+            throw new UnsupportedFeatureException("SQLite has one character set for the whole database; drop charset() from {$column->name}.");
+        }
+
+        return parent::columnAttributes($column);
     }
 
     protected function selectRenderer(): DefaultSelectRenderer

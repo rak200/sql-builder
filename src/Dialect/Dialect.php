@@ -338,17 +338,17 @@ abstract class Dialect
     }
 
     /**
-     * The type a column renders with, its size included.
+     * The type a column renders with, its size and its attributes included.
      *
-     * Default: the `DataType` case's SQL name, followed by {@see columnSize()}. A dialect whose engine
-     * names types differently overrides it, as PostgreSQL does; both the column definition and
-     * PostgreSQL's `ALTER COLUMN … TYPE` read it.
+     * Default: the `DataType` case's SQL name, followed by {@see columnSize()} and {@see
+     * columnAttributes()}. A dialect whose engine names types differently overrides it, as PostgreSQL
+     * does; both the column definition and PostgreSQL's `ALTER COLUMN … TYPE` read it.
      *
-     * @throws InvalidArgumentException where {@see columnSize()} refuses the size
+     * @throws InvalidArgumentException where {@see columnSize()} refuses the size, or {@see columnAttributes()} an attribute
      */
     public function columnType(Column $column): string
     {
-        return $column->type->value . $this->columnSize($column);
+        return $column->type->value . $this->columnSize($column) . $this->columnAttributes($column);
     }
 
     /**
@@ -747,6 +747,36 @@ abstract class Dialect
         }
 
         return '(' . $column->length . ',' . $column->scale . ')';
+    }
+
+    /**
+     * What follows a column's type and its size: ` UNSIGNED` on a number, and ` CHARACTER SET name` and
+     * ` COLLATE name` on a text. The engines read each as part of the type.
+     *
+     * Each is refused on a type that has none. MariaDB takes some of them there without a word: it drops
+     * a collation on a number or a date, and `UNSIGNED` on a `YEAR`, and by a collation it makes a
+     * `BLOB` a `TEXT` and a `BINARY` a `CHAR`.
+     *
+     * @throws InvalidArgumentException for an attribute on a type that has none such
+     */
+    protected function columnAttributes(Column $column): string
+    {
+        $numbers = [DataType::TinyInt, DataType::SmallInt, DataType::MediumInt, DataType::Int, DataType::BigInt, DataType::Decimal, DataType::Float, DataType::Double];
+        if ($column->unsigned && !in_array($column->type, $numbers, true)) {
+            throw new InvalidArgumentException("UNSIGNED goes on a number alone, and {$column->name} is {$column->type->value}.");
+        }
+
+        $texts = [DataType::Char, DataType::VarChar, DataType::TinyText, DataType::Text, DataType::MediumText, DataType::LongText];
+        if (($column->charset !== null || $column->collation !== null) && !in_array($column->type, $texts, true)) {
+            throw new InvalidArgumentException("A character set and a collation go on a text column alone, and {$column->name} is {$column->type->value}.");
+        }
+
+        if ($column->unsigned) {
+            return ' UNSIGNED';
+        }
+
+        return ($column->charset === null ? '' : ' CHARACTER SET ' . $this->quoteSingleIdentifier($column->charset))
+            . ($column->collation === null ? '' : ' COLLATE ' . $this->quoteIdentifier($column->collation));
     }
 
     /** The version a connection's server reports, or an empty string where it reports none. */

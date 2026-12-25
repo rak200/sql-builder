@@ -6,6 +6,7 @@ namespace Rak200\SqlBuilder\Ddl;
 
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
+use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\Dialect;
 
@@ -27,17 +28,21 @@ class Column implements ExpressionInterface
     /**
      * Define a column with every attribute at once; {@see create()} is the fluent way in.
      *
-     * @param string                   $name          column name
-     * @param DataType                 $type          column data type
-     * @param null|int                 $length        length of the column, or its precision (if applicable)
-     * @param bool                     $nullable      whether the column allows NULL values
-     * @param null|ExpressionInterface $default       default value expression
-     * @param bool                     $autoIncrement whether the database generates the value
-     * @param bool                     $primaryKey    whether the column is a primary key
-     * @param null|int                 $scale         digits after the decimal point, of a `Decimal` with a precision
-     * @param null|ExpressionInterface $generatedAs   the expression a generated column holds, or null for a written column
-     * @param bool                     $stored        whether a generated column keeps its value rather than computing it when read
-     * @param null|string              $comment       the column's comment, or null for none
+     * @param string                   $name                     column name
+     * @param DataType                 $type                     column data type
+     * @param null|int                 $length                   length of the column, or its precision (if applicable)
+     * @param bool                     $nullable                 whether the column allows NULL values
+     * @param null|ExpressionInterface $default                  default value expression
+     * @param bool                     $autoIncrement            whether the database generates the value
+     * @param bool                     $primaryKey               whether the column is a primary key
+     * @param null|int                 $scale                    digits after the decimal point, of a `Decimal` with a precision
+     * @param null|ExpressionInterface $generatedAs              the expression a generated column holds, or null for a written column
+     * @param bool                     $stored                   whether a generated column keeps its value rather than computing it when read
+     * @param null|string              $comment                  the column's comment, or null for none
+     * @param bool                     $unsigned                 whether a number takes no negative value
+     * @param null|string              $charset                  the character set of a text, or null for the table's
+     * @param null|string              $collation                the collation of a text, or null for the default
+     * @param bool                     $onUpdateCurrentTimestamp whether an UPDATE that changes the row sets the column to the time it runs
      */
     public function __construct(
         /** The column name. */
@@ -67,7 +72,15 @@ class Column implements ExpressionInterface
         /** Whether a generated column keeps its value, `STORED`, rather than computing it when read, `VIRTUAL`. */
         public private(set) bool $stored = false,
         /** The column's comment, or null for none. */
-        public private(set) ?string $comment = null
+        public private(set) ?string $comment = null,
+        /** Whether the column is `UNSIGNED`, a number that takes no negative value. */
+        public private(set) bool $unsigned = false,
+        /** The character set of a text column, or null for its table's. */
+        public private(set) ?string $charset = null,
+        /** The collation of a text column, or null for the one it has by default. */
+        public private(set) ?string $collation = null,
+        /** Whether an UPDATE that changes the row sets the column to the time it runs, `ON UPDATE CURRENT_TIMESTAMP`. */
+        public private(set) bool $onUpdateCurrentTimestamp = false
     ) {}
 
     /** Create a column definition with the given name and data type. */
@@ -113,6 +126,64 @@ class Column implements ExpressionInterface
     {
         $this->length = $precision;
         $this->scale = $scale;
+
+        return $this;
+    }
+
+    /**
+     * Make a number `UNSIGNED`, which takes no negative value and, for an integer, one twice as large.
+     *
+     * MariaDB alone has it, on the integers, `Decimal`, `Float` and `Double`; what renders a column
+     * refuses it on another type. PostgreSQL and SQLite have no unsigned number, and their dialects
+     * refuse one.
+     */
+    public function unsigned(bool $unsigned = true): static
+    {
+        $this->unsigned = $unsigned;
+
+        return $this;
+    }
+
+    /**
+     * Set the character set a text column is kept in, such as `utf8mb4` or `ascii`. Null leaves it to
+     * the collation, where the column names one, and to the table.
+     *
+     * MariaDB alone has one per column. PostgreSQL and SQLite have one for the whole database, and their
+     * dialects refuse one here.
+     */
+    public function charset(?string $charset): static
+    {
+        $this->charset = $charset;
+
+        return $this;
+    }
+
+    /**
+     * Set the collation a text column compares and sorts by, or null for the one it has by default.
+     *
+     * Every engine has one per column, and each has names of its own: `ascii_bin` on MariaDB, `C` or
+     * `en-x-icu` on PostgreSQL, and `NOCASE` on SQLite. The name is read as a table's is, a dot between
+     * a schema and a name, as PostgreSQL keeps a collation in a schema: {@see Name::escape()} writes one
+     * that holds a dot, such as `en_US.utf8`.
+     */
+    public function collation(?string $collation): static
+    {
+        $this->collation = $collation;
+
+        return $this;
+    }
+
+    /**
+     * Have an UPDATE that changes the row, and gives the column no value, set it to the time it runs:
+     * `ON UPDATE CURRENT_TIMESTAMP`, with the column's precision.
+     *
+     * MariaDB alone has it, on a `DateTime`, a `Timestamp` and a `TimestampTz`; what renders a column
+     * refuses it on another type and on a generated column. PostgreSQL and SQLite do this with a
+     * trigger, and their dialects refuse it.
+     */
+    public function onUpdateCurrentTimestamp(bool $onUpdateCurrentTimestamp = true): static
+    {
+        $this->onUpdateCurrentTimestamp = $onUpdateCurrentTimestamp;
 
         return $this;
     }
