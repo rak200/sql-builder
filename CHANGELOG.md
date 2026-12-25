@@ -5,6 +5,40 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0](https://github.com/rak200/sql-builder/compare/0.18.0...0.19.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* on MariaDB, `renameColumn()` needs a dialect with the version of the server, which `Dialect::fromPdo()` reads and `new MariaDbDialect()` takes
+* a class of your own that implements `Ddl\Reversible` needs `toStatements()`, which `use SingleStatement;` gives it
+* on MariaDB, keep a table renamed without a schema in its own, under its prefix ([#167](https://github.com/rak200/sql-builder/issues/167))
+* remove Ddl\Migration, as what a migration is belongs to what runs it ([#168](https://github.com/rak200/sql-builder/issues/168))
+* on MariaDB, rename a table last, in an ALTER TABLE of its own, so it keeps its foreign keys ([#165](https://github.com/rak200/sql-builder/issues/165))
+
+### Features
+
+* add a constraint without checking the rows a table holds, and validate it later ([#181](https://github.com/rak200/sql-builder/issues/181)) ([707668c](https://github.com/rak200/sql-builder/commit/707668cdbe58f65e07e59a08625cf7f154ff98c3))
+* add Grant and Revoke, with the privileges on a schema and on the tables it comes to have ([#190](https://github.com/rak200/sql-builder/issues/190)) ([ed74b04](https://github.com/rak200/sql-builder/commit/ed74b04ce1cdd15681b4d4192c939accbba826ba))
+* add Statement and PreparableStatement, the types of a builder of a whole statement ([#180](https://github.com/rak200/sql-builder/issues/180)) ([232a576](https://github.com/rak200/sql-builder/commit/232a576d64ca838928fe12150d4c59804164bcd5))
+* name the lock and the algorithm of an ALTER TABLE, so MariaDB refuses one that blocks writes ([#183](https://github.com/rak200/sql-builder/issues/183)) ([655177b](https://github.com/rak200/sql-builder/commit/655177b3664b448b0b510f98386ffde66b690d6b))
+* remove Ddl\Migration, as what a migration is belongs to what runs it ([#168](https://github.com/rak200/sql-builder/issues/168)) ([d67412f](https://github.com/rak200/sql-builder/commit/d67412f6d8fafdc77cd7d5ea64813ba1d32714a6))
+* take an escaped dot as part of a name, and escape a name with Name::escape() ([#177](https://github.com/rak200/sql-builder/issues/177)) ([9169088](https://github.com/rak200/sql-builder/commit/9169088585a65b156a52c5791f0cdf6f20df2f34))
+* write a schema as a database on MariaDB, with SchemaNames::Database ([#179](https://github.com/rak200/sql-builder/issues/179)) ([4f695af](https://github.com/rak200/sql-builder/commit/4f695af9d7db1a89c8a64ad42f38ce1f7d5d2766))
+
+
+### Bug Fixes
+
+* change types ahead of generated expressions on PostgreSQL, which can fail to do both at once ([#188](https://github.com/rak200/sql-builder/issues/188)) ([9fca68d](https://github.com/rak200/sql-builder/commit/9fca68d222f5bc1b299472feeecfede3604af47e))
+* leave an unchanged type out of modifyColumn() on PostgreSQL, which refuses it under a view ([#184](https://github.com/rak200/sql-builder/issues/184)) ([82a60f4](https://github.com/rak200/sql-builder/commit/82a60f48fa6a820c5771dc4633037f0b34f23d81))
+* on MariaDB, keep a table renamed without a schema in its own, under its prefix ([#167](https://github.com/rak200/sql-builder/issues/167)) ([c4b9464](https://github.com/rak200/sql-builder/commit/c4b94640d7e1f65fb56719d88516c4cc766ca8bb))
+* on MariaDB, rename a table last, in an ALTER TABLE of its own, so it keeps its foreign keys ([#165](https://github.com/rak200/sql-builder/issues/165)) ([0ee4a67](https://github.com/rak200/sql-builder/commit/0ee4a67820a4d986c19aa513a836a4ce95578a78))
+* quote an index's name whole in ALTER TABLE ... DROP INDEX, as one identifier ([#175](https://github.com/rak200/sql-builder/issues/175)) ([5d32ba3](https://github.com/rak200/sql-builder/commit/5d32ba3f3f287b59ef48cfa106036f27a89636e4))
+* refuse a column changed between virtual and stored on PostgreSQL, which leaves it as it was ([#187](https://github.com/rak200/sql-builder/issues/187)) ([eec53cb](https://github.com/rak200/sql-builder/commit/eec53cb050450126731afe273b85fed1c125df79))
+* refuse a schema in a table's new name on PostgreSQL, which renames a table inside its own ([#170](https://github.com/rak200/sql-builder/issues/170)) ([6cd4e0c](https://github.com/rak200/sql-builder/commit/6cd4e0cce874ae1bfa2874eaf820a00038ff3afe))
+* refuse renameColumn() on MariaDB before 10.5, which has no RENAME COLUMN ([#189](https://github.com/rak200/sql-builder/issues/189)) ([8074da2](https://github.com/rak200/sql-builder/commit/8074da2b0c9c3ae22ee341f41303006bbde1622a))
+* render a primary key as NOT NULL on every dialect, as PostgreSQL 18 requires ([#169](https://github.com/rak200/sql-builder/issues/169)) ([c5a8487](https://github.com/rak200/sql-builder/commit/c5a84875f82a853a9621b58b60f6ac0ebccfeb2f))
+
 ## [0.18.0](https://github.com/rak200/sql-builder/compare/0.17.0...0.18.0) (2026-12-23)
 
 
