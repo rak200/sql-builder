@@ -2498,6 +2498,60 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A column changes between written, stored and virtual by being dropped and added again in one ALTER
+     * TABLE, on either engine, and a generated one is computed again (#185). In place, MariaDB makes a
+     * written column stored and a stored one written, and rejects the rest. PostgreSQL rejects an
+     * expression set on a written column and a default on a generated one, and runs `SET EXPRESSION` on
+     * a virtual column, or a stored one, whichever its definition says, and leaves it what it was. So
+     * its dialect refuses every change of the three, given what the column was.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testAColumnChangesHowItGetsItsValueByBeingAddedAgain(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $kinds = [
+            'written' => Column::create('b', DataType::Int),
+            'stored' => Column::create('b', DataType::Int)->generatedAs(Expr::mul('a', 2), stored: true),
+        ];
+
+        if ($this->dialect->supports(Feature::VirtualGeneratedColumn)) {
+            $kinds['virtual'] = Column::create('b', DataType::Int)->generatedAs(Expr::mul('a', 2));
+        }
+        $kind = fn (): string => $this->generatedColumns($engine, 'sqlb_t')['b'] ?? 'written';
+
+        foreach ($kinds as $was => $from) {
+            foreach (array_diff_key($kinds, [$was => null]) as $is => $to) {
+                $create = Table::create('sqlb_t')->columns(Column::create('a', DataType::Int), $from)->toSql($this->dialect);
+                $this->execute(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $create));
+                $this->execute('INSERT INTO sqlb_t (a) VALUES (1)');
+                $change = Table::alter('sqlb_t')->modifyColumn($to, from: $from);
+
+                if ($engine === 'mariadb') {
+                    $changes = $was !== 'virtual' && $is !== 'virtual';
+                    $this->assertSame($changes, $this->writes($change->toSql($this->dialect)), "{$was} to {$is}");
+                    $this->assertSame($changes ? $is : $was, $kind());
+                } else {
+                    try {
+                        $change->toSql($this->dialect);
+                        $this->fail("The dialect makes a {$was} column {$is}.");
+                    } catch (UnsupportedFeatureException) {
+                    }
+                    $alter = 'ALTER TABLE sqlb_t ALTER COLUMN b ' . ($is === 'written' ? 'DROP DEFAULT' : 'SET EXPRESSION AS (a * 2)');
+                    $this->assertSame($was !== 'written' && $is !== 'written', $this->writes($alter), "{$was} to {$is}");
+                    $this->assertSame($was, $kind());
+                }
+
+                $this->execute(Table::alter('sqlb_t')->dropColumn($from)->addColumn($to)->toSql($this->dialect));
+                $this->assertSame($is, $kind());
+                $this->assertSame([['1', $is === 'written' ? null : '2']], $this->table('SELECT a, b FROM sqlb_t'));
+                $this->execute('DROP TABLE sqlb_t');
+            }
+        }
+    }
+
+    /**
      * Comments on a table and on its columns, on the engine its dialect renders for (#91), kept as they
      * were written, a quote, a backslash and letters beyond ASCII among them. MariaDB takes them inside
      * the table and PostgreSQL in a `COMMENT ON` of its own after it, before its index. An ALTER TABLE

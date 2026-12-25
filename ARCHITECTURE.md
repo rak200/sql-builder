@@ -83,7 +83,9 @@ An index's method is the same case: whether a method takes a column depends on t
 which an `Index` does not hold, so PostgreSQL reports a unique or a sorted hash index as it reports a
 GIN index on a type with no operator class for it. A generated column is both cases. A `Column` holds
 whether it is generated, stored and a primary key, so a dialect refuses a primary key that its engine
-makes no such column. An index on a virtual column, which PostgreSQL 18 rejects, a `PrimaryKey`
+makes no such column. A `modifyColumn()` given `from` holds what the column was too, so the PostgreSQL
+dialect refuses to make a virtual column stored, which PostgreSQL runs without an error and does not
+do. An index on a virtual column, which PostgreSQL 18 rejects, a `PrimaryKey`
 constraint that names a generated column, and an expression that PostgreSQL holds not to be
 immutable are the engine's to report: an index and a constraint name columns they do not hold, and
 nothing in a function's name says whether it is immutable. A comment holds its whole text, so the

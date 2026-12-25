@@ -236,7 +236,8 @@ column. A column that differs in its comment alone gets the comment's statement,
 `ALTER TABLE`. An identity column that a diff changes, and that was an identity before, stays one,
 and the change leaves out its default, which PostgreSQL refuses to set or drop on an identity. A
 diff that makes a column an identity, or ends one, is refused, as either is an operation of its own
-there.
+there. So is one that changes a column between written, stored and virtual, which takes
+[dropping it and adding it again](ddl.md#generated-columns--generatedas).
 
 ```php
 $plan = static fn (): Column => Column::create('plan', DataType::VarChar)->length(10);

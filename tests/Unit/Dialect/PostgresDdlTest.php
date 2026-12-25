@@ -265,6 +265,11 @@ final class PostgresDdlTest extends TestCase
             'the definition it had' => [static fn (): Column => $name(), static fn (): Column => $name(), $rest],
             'another length' => [static fn (): Column => $name(40), static fn (): Column => $name(), 'ALTER COLUMN "c" TYPE VARCHAR(40), ' . $rest],
             'another type PostgreSQL gives the same name' => [static fn (): Column => $of(DataType::SmallInt), static fn (): Column => $of(DataType::TinyInt), $rest],
+            'an expression of a virtual column, which this version has none of, dropped' => [
+                static fn (): Column => $of(DataType::Int),
+                static fn (): Column => $of(DataType::Int)->generatedAs(Expression::ref('a')),
+                $rest,
+            ],
             'an identity' => [
                 static fn (): Column => $of(DataType::Int)->autoIncrement(),
                 static fn (): Column => $of(DataType::Int)->autoIncrement(),
@@ -415,8 +420,43 @@ final class PostgresDdlTest extends TestCase
             'NOT NULL' => ['16', static fn (): Column => $plus(1)->nullable(false), static fn (): Column => $plus(1), 'ALTER COLUMN "b" SET NOT NULL'],
             'NOT NULL on a virtual one' => ['18', static fn (): Column => $plus(1, stored: false)->nullable(false), static fn (): Column => $plus(1, stored: false), 'ALTER COLUMN "b" SET NOT NULL'],
             'another expression' => ['17', static fn (): Column => $plus(1), static fn (): Column => $plus(2), $expression],
-            'the expression of one that was virtual' => ['18', static fn (): Column => $plus(1), static fn (): Column => $plus(1, stored: false), $expression],
-            'the expression of one that was written' => ['17', static fn (): Column => $plus(1), static fn (): Column => Column::create('b', DataType::Int), $expression],
+            'the expression of one said to have been virtual, where there was none' => ['17', static fn (): Column => $plus(1), static fn (): Column => $plus(1, stored: false), $expression],
+        ];
+    }
+
+    /**
+     * No ALTER COLUMN changes a column between written, stored and virtual (#185). PostgreSQL 18 and 19
+     * run `SET EXPRESSION` on a virtual column said to be stored, or the other way, and leave it as it
+     * was; every version rejects one on a written column, and a default on a generated one.
+     *
+     * @param Closure(): Column $column
+     * @param Closure(): Column $from
+     */
+    #[DataProvider('kindProvider')]
+    public function testAColumnStaysWrittenStoredOrVirtual(string $version, Closure $column, Closure $from, string $message): void
+    {
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage($message);
+
+        Table::alter('t')->modifyColumn($column()->comment('b'), from: $from())->toStatements(new PostgresDialect($version));
+    }
+
+    /** @return array<string, array{string, Closure(): Column, Closure(): Column, string}> */
+    public static function kindProvider(): array
+    {
+        $written = static fn (): Column => Column::create('b', DataType::Int);
+        $stored = static fn (): Column => $written()->generatedAs(Expression::ref('a'), stored: true);
+        $virtual = static fn (): Column => $written()->generatedAs(Expression::ref('a'));
+        $again = '; drop the column and add it again.';
+
+        return [
+            'virtual to stored' => ['18', $stored, $virtual, "PostgreSQL cannot make b stored through ALTER COLUMN, as it was virtual{$again}"],
+            'stored to virtual' => ['18', $virtual, $stored, "PostgreSQL cannot make b virtual through ALTER COLUMN, as it was stored{$again}"],
+            'written to stored' => ['14', $stored, $written, "PostgreSQL cannot make b stored through ALTER COLUMN, as it was written{$again}"],
+            'written to virtual' => ['18', $virtual, $written, "PostgreSQL cannot make b virtual through ALTER COLUMN, as it was written{$again}"],
+            'stored to written' => ['14', $written, $stored, 'PostgreSQL cannot make b written through ALTER COLUMN, as it was stored.'],
+            'virtual to written' => ['18', $written, $virtual, 'PostgreSQL cannot make b written through ALTER COLUMN, as it was virtual.'],
+            'stored to virtual, before 18' => ['17', $virtual, $stored, 'PostgreSQL supports a virtual generated column from 18, and this dialect renders for 17.'],
         ];
     }
 

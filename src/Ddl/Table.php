@@ -276,6 +276,8 @@ class Table implements Reversible
      * The PostgreSQL dialects read that definition too, and leave the column's type, and a generated
      * column's expression, out of a change that keeps them. PostgreSQL would take either for a change,
      * and refuse the type where a view uses the column, or write the table again for the expression.
+     * They refuse by it what PostgreSQL has no `ALTER COLUMN` for: an identity ended, and a column
+     * changed between written, stored and virtual.
      *
      * @param Column      $column the column as it will be
      * @param null|Column $from   the column as it was, under the same name

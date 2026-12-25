@@ -210,7 +210,7 @@ The kind is written either way, in the one form all three engines take; MariaDB'
 - **The expression is the engine's to check.** PostgreSQL takes an immutable one alone, so it rejects `NOW()`, and `CONCAT()` too, which is not immutable there; `Expr::concat()` renders as `||` on PostgreSQL, which is. SQLite rejects any function that is not deterministic, and MariaDB rejects one in a stored column and computes it in a virtual one when the column is read. PostgreSQL also rejects a generated column that reads another, which MariaDB and SQLite take.
 - **No statement writes a generated column.** PostgreSQL and SQLite reject an `INSERT` or `UPDATE` that gives one a value, and so does MariaDB in its default strict mode. Outside it MariaDB ignores the value with a warning, and on a temporary table it ignores the value in strict mode too, without one.
 
-`addColumn()` adds a generated column on every engine, and SQLite adds a stored one only to a table with no rows. `modifyColumn()` changes its expression. MariaDB's `MODIFY COLUMN` refuses to change a column between stored and virtual, and makes a written column stored alone. PostgreSQL's `SET EXPRESSION`, from 17, changes the expression of a column that is generated already, and keeps it stored or virtual as it was, whatever the column says:
+`addColumn()` adds a generated column on every engine, and SQLite adds a stored one only to a table with no rows. `modifyColumn()` changes its expression, through `MODIFY COLUMN` on MariaDB and `SET EXPRESSION` on PostgreSQL, which has it from 17:
 
 ```php
 Table::alter('people')
@@ -230,7 +230,19 @@ Table::alter('people')->modifyColumn($fullName(240), from: $fullName(120))->toSq
 // ALTER TABLE "people" ALTER COLUMN "full_name" TYPE VARCHAR(240), ALTER COLUMN "full_name" DROP NOT NULL
 ```
 
-Neither engine makes a generated column written again through `modifyColumn()`: MariaDB rejects it, and PostgreSQL does it with `DROP EXPRESSION`, which the builder has no form of.
+**To change a column between written, stored and virtual, drop it and add it again.** MariaDB's `MODIFY COLUMN` makes a written column stored and a stored one written, and rejects any change to or from virtual. PostgreSQL's `ALTER COLUMN` makes none of these changes, and does not always say so: it runs `SET EXPRESSION` on a virtual column whose new definition is stored, and leaves it virtual. So its dialects refuse them, given `from`:
+
+```php
+$total = static fn (bool $stored): Column => Column::create('total', DataType::Int)->generatedAs(Expr::mul('price', 2), stored: $stored);
+
+Table::alter('orders')->modifyColumn($total(true), from: $total(false))->toSql(new PostgresDialect('18'));
+// UnsupportedFeatureException: PostgreSQL cannot make total stored through ALTER COLUMN, as it was virtual; drop the column and add it again.
+
+Table::alter('orders')->dropColumn($total(false))->addColumn($total(true))->toSql(new PostgresDialect('18'));
+// ALTER TABLE "orders" DROP COLUMN "total", ADD COLUMN "total" INT NULL GENERATED ALWAYS AS (("price" * 2)) STORED
+```
+
+The engine computes the values of a generated column again, and a written one comes back with none. PostgreSQL drops the column's indexes and constraints with it, so add them again too, and refuses the drop where a view uses the column. It makes a stored column written, with its values, through `DROP EXPRESSION`, which the builder has no form of: run it as [a statement of your own](statements.md#a-statement-of-your-own).
 
 ### Comments — `comment()`
 
@@ -399,7 +411,7 @@ Table::alter('users')
 
 PostgreSQL takes a type for a change even where the column has it already. It refuses the statement where a view, a generated column, a trigger or a row security policy uses the column. Where none does, it puts the column's collation back to the type's own, drops its statistics until the next `ANALYZE`, and builds its partial indexes again, and those on an expression. Two types are the same where the dialect writes them the same, as it does `TinyInt` and `SmallInt`. `NOT NULL` and the default are written whatever `from` says, so that the column ends as its new definition has it, and PostgreSQL reads no row for one that stays as it was.
 
-A change PostgreSQL cannot cast automatically, such as `TEXT` to `INT`, needs a `USING` clause, which the builder does not render. Making a column an identity or a primary key through `modifyColumn()` is refused there, as each is an operation of its own, and so is ending an identity, where `from` says the column was one. A column that is an identity, and was one by its `from`, stays one: the change leaves out the default, which PostgreSQL refuses to set or drop on an identity.
+A change PostgreSQL cannot cast automatically, such as `TEXT` to `INT`, needs a `USING` clause, which the builder does not render. Making a column an identity or a primary key through `modifyColumn()` is refused there, as each is an operation of its own. So are ending an identity and changing a column [between written, stored and virtual](#generated-columns--generatedas), where `from` says what the column was. A column that is an identity, and was one by its `from`, stays one: the change leaves out the default, which PostgreSQL refuses to set or drop on an identity.
 
 ```php
 Table::alter('users')

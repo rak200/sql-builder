@@ -38,7 +38,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * Translates `modifyColumn()`, whose MODIFY COLUMN PostgreSQL has no form of, into ALTER COLUMN, and
  * a generated column's into `SET EXPRESSION` from 17, where PostgreSQL brought it. The type and the
  * expression are left out where the definition the column had says they stay the same, as PostgreSQL
- * takes either for a change.
+ * takes either for a change. Refuses there what no ALTER COLUMN does, by that definition: a column made
+ * an identity or a primary key, or changed between written, stored and virtual.
  *
  * Refuses a comment inside either statement: PostgreSQL keeps a comment only through a `COMMENT ON` of
  * its own, `COMMENT ON TABLE` and `COMMENT ON COLUMN`, which {@see Table::toStatements()} gives it.
@@ -180,15 +181,15 @@ class TableRenderer extends BaseTableRenderer
      *
      * A generated column has no default, and PostgreSQL rejects `DROP DEFAULT` on one, so its third
      * change is `SET EXPRESSION AS (expr)`, which PostgreSQL has from 17. It changes the expression
-     * of a column that is generated already, and keeps it stored or virtual, as it was: PostgreSQL has
-     * no form that changes either, nor one that generates a written column. It is left out as the type
-     * is, as PostgreSQL writes a table with a stored column again even for the same expression.
+     * of a column that is generated already, and keeps it stored or virtual, as it was, so a change
+     * between the two is refused ({@see checkKind()}). It is left out as the type is, as PostgreSQL
+     * writes a table with a stored column again even for the same expression.
      *
      * A comment is not among the properties redefined. MODIFY COLUMN drops one it does not restate, and
      * PostgreSQL keeps it, as it keeps a comment apart from the definition: {@see Table::toStatements()}
      * gives the column's a `COMMENT ON` after the ALTER TABLE, and here it is refused.
      *
-     * @throws UnsupportedFeatureException for an identity made or ended, a primary key, a comment, or a generated column the dialect's version cannot change
+     * @throws UnsupportedFeatureException for an identity made or ended, a primary key, a column changed between written, stored and virtual, a comment, or a generated column the dialect's version cannot change
      * @throws InvalidArgumentException    for a generated column with a default
      */
     private function renderColumnChange(Column $column, ?Column $from): string
@@ -200,6 +201,10 @@ class TableRenderer extends BaseTableRenderer
 
         if (!$column->autoIncrement && $from?->autoIncrement === true) {
             throw new UnsupportedFeatureException("PostgreSQL cannot end the identity of {$column->name} through ALTER COLUMN.");
+        }
+
+        if ($from !== null) {
+            $this->checkKind($column, $from);
         }
 
         if ($column->comment !== null) {
@@ -221,6 +226,34 @@ class TableRenderer extends BaseTableRenderer
         $alter = 'ALTER COLUMN ' . $this->dialect->quoteIdentifier($column->name);
 
         return implode(', ', array_map(static fn (string $change): string => "{$alter} {$change}", $changes));
+    }
+
+    /**
+     * Refuse a column that was written, stored or virtual and becomes another of the three, which
+     * PostgreSQL has no ALTER COLUMN for. It rejects an expression set on a written column and a default
+     * on a generated one, and runs `SET EXPRESSION` on a column said to be of the other kind without an
+     * error, leaving it as it was.
+     *
+     * A version that has no virtual column refuses one by itself, and learns nothing from a column said
+     * to have been one, as from any other definition its dialect refuses to write.
+     *
+     * @throws UnsupportedFeatureException for a column that changes between the three
+     */
+    private function checkKind(Column $column, Column $from): void
+    {
+        [$was, $is] = array_map(static fn (Column $column): string => match (true) {
+            $column->generatedAs === null => 'written',
+            $column->stored => 'stored',
+            default => 'virtual',
+        }, [$from, $column]);
+
+        if ($was === $is || (in_array('virtual', [$was, $is], true) && !$this->dialect->supports(Feature::VirtualGeneratedColumn))) {
+            return;
+        }
+
+        throw new UnsupportedFeatureException(
+            "PostgreSQL cannot make {$column->name} {$is} through ALTER COLUMN, as it was {$was}" . ($is === 'written' ? '.' : '; drop the column and add it again.')
+        );
     }
 
     /**
