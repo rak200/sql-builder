@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use LogicException;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Reversible;
+use Rak200\SqlBuilder\Ddl\Revoke;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
@@ -43,8 +44,8 @@ interface Statement extends ExpressionInterface
      * Render the statements that run this on a dialect, in the order they run, each to be sent to the
      * server on its own.
      *
-     * They are one, the one {@see toSql()} renders, for every builder but a {@see Table}, which an
-     * engine may take only as several.
+     * They are one, the one {@see toSql()} renders, for every builder but a {@see Table} and a
+     * {@see Revoke}, which an engine may take only as several.
      *
      * @return list<string>
      *

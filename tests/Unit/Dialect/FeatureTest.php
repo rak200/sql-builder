@@ -294,7 +294,19 @@ final class FeatureTest extends TestCase
             Feature::Privileges => [
                 static fn (Dialect $d): string => Grant::create(Privilege::Select)->on('t')->to('u')->toSql($d),
                 static fn (Dialect $d): string => Revoke::create(Privilege::All)->on('t')->from('u')->toSql($d),
+                static fn (Dialect $d): string => Grant::create(Privilege::Select)->on('t')->to('u')->withGrantOption()->toSql($d),
+                static fn (Dialect $d): string => Revoke::create(Privilege::Select)->on('t')->from('u')->withGrantOption()->toSql($d),
+                static fn (Dialect $d): string => Revoke::create(Privilege::All)->on('t')->from('u')->grantOptionOnly()->toSql($d),
+                static fn (Dialect $d): string => implode('; ', Revoke::create(Privilege::All)->on('t')->from('u')->withGrantOption()->toStatements($d)),
             ],
+            Feature::SequencePrivileges => [
+                static fn (Dialect $d): string => Grant::create(Privilege::Usage)->onSequence('s')->to('u')->toSql($d),
+                static fn (Dialect $d): string => Grant::create(Privilege::Usage)->onAllSequences('s')->to('u')->toSql($d),
+                static fn (Dialect $d): string => Revoke::create(Privilege::Usage)->onFutureSequences('s')->from('u')->toSql($d),
+            ],
+            Feature::GrantOptionPerPrivilege => [static fn (Dialect $d): string => Revoke::create(Privilege::Select)->on('t')->from('u')->grantOptionOnly()->toSql($d)],
+            Feature::RevokeAllWithGrantOption => [static fn (Dialect $d): string => Revoke::create(Privilege::All)->on('t')->from('u')->withGrantOption()->toSql($d)],
+            Feature::RevokeCascade => [static fn (Dialect $d): string => Revoke::create(Privilege::Select)->on('t')->from('u')->cascade()->toSql($d)],
             Feature::AllTablesPrivileges => [
                 static fn (Dialect $d): string => Grant::create(Privilege::Select)->onAllTables('s')->to('u')->toSql($d),
                 static fn (Dialect $d): string => Revoke::create(Privilege::Select)->onAllTables('s')->from('u')->toSql($d),

@@ -22,6 +22,15 @@ enum PrivilegeTarget
     /** The tables and views a schema comes to have, from {@see PrivilegeStatement::onFutureTables()}. */
     case FutureTables;
 
+    /** One sequence, from {@see PrivilegeStatement::onSequence()}. */
+    case Sequence;
+
+    /** Every sequence of a schema, from {@see PrivilegeStatement::onAllSequences()}. */
+    case AllSequences;
+
+    /** The sequences a schema comes to have, from {@see PrivilegeStatement::onFutureSequences()}. */
+    case FutureSequences;
+
     /** A schema itself, from {@see PrivilegeStatement::onSchema()}. */
     case Schema;
 }

@@ -7,7 +7,7 @@ namespace Rak200\SqlBuilder\Ddl;
 use Rak200\SqlBuilder\Dialect\Dialect;
 
 /**
- * Gives users privileges on a table or a view, some of its columns, or a schema's tables.
+ * Gives users privileges on a table or a view, some of its columns, a sequence, or what a schema holds.
  *
  * ```php
  * echo Grant::create(Privilege::Select)->on('orders')->to('reports');
@@ -39,7 +39,10 @@ class Grant extends PrivilegeStatement
     /**
      * The {@see Revoke} that takes the same privileges back, as a new statement; this one is left as it was.
      *
-     * It takes one that a user held before the grant too, as a grant does not hold who had what.
+     * It takes one that a user held before the grant too, as a grant does not hold who had what, and the
+     * grant option with them where {@see withGrantOption()} gave it. Where a user has passed one on,
+     * PostgreSQL refuses it until it is given {@see Revoke::cascade()}, and MariaDB leaves it with whoever
+     * got it.
      */
     public function reverse(): Revoke
     {

@@ -202,7 +202,8 @@ class MariaDbDialect extends DefaultDialect
             Feature::GroupingSets, Feature::ForeignKeySetDefault, Feature::NullsDistinct, Feature::TemporaryView,
             Feature::Schemas, Feature::DropSequenceCascade, Feature::IndexExpression, Feature::IndexNullsPlacement,
             Feature::PartialIndex, Feature::IndexInclude, Feature::NonBTreeIndex, Feature::NotValidConstraint,
-            Feature::FutureTablesPrivileges, Feature::SchemaPrivileges, Feature::TruncatePrivilege, Feature::AllPrivilegesOnColumns => false,
+            Feature::FutureTablesPrivileges, Feature::SchemaPrivileges, Feature::SequencePrivileges, Feature::TruncatePrivilege,
+            Feature::AllPrivilegesOnColumns, Feature::GrantOptionPerPrivilege, Feature::RevokeAllWithGrantOption, Feature::RevokeCascade => false,
             Feature::AllTablesPrivileges => $this->schemas === SchemaNames::Database,
             default => parent::supportedSince($feature),
         };

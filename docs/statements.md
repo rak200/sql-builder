@@ -55,8 +55,9 @@ own.
 | `prepare(Dialect)`, of a `PreparableStatement` | a [`PreparedStatement`](prepared-statements.md): its SQL, with a `?` for each value, and the values |
 | `__toString()` | `toSql()` in the default dialect |
 
-`toStatements()` is a list of one for every builder but `Table`, which an engine may take
-[only as several](ddl.md#statements):
+`toStatements()` is a list of one for every builder but two, which an engine may take only as several:
+a `Table`, [often](ddl.md#statements), and a `Revoke`, on MariaDB where it takes
+[every privilege and the grant option](ddl.md#passing-privileges-on--withgrantoption):
 
 ```php
 $render = static fn (Statement $statement, Dialect $dialect): array => $statement->toStatements($dialect);

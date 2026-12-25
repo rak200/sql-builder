@@ -241,6 +241,9 @@ enum Feature
     /** Privileges on a schema itself, from `onSchema()` on a `Grant` or a `Revoke`. */
     case SchemaPrivileges;
 
+    /** Privileges on sequences, from `onSequence()`, `onAllSequences()` and `onFutureSequences()` on a `Grant` or a `Revoke`. */
+    case SequencePrivileges;
+
     /** The privilege to empty a table, `Privilege::Truncate`. */
     case TruncatePrivilege;
 
@@ -249,6 +252,15 @@ enum Feature
 
     /** `Privilege::All` on some of a table's columns, from `columns()` on a `Grant` or a `Revoke`. */
     case AllPrivilegesOnColumns;
+
+    /** The grant option of some privileges and not of the others, from `Revoke::grantOptionOnly()` on any but `Privilege::All`. */
+    case GrantOptionPerPrivilege;
+
+    /** Every privilege and the grant option taken back in one statement, from `Revoke::withGrantOption()` on `Privilege::All`. */
+    case RevokeAllWithGrantOption;
+
+    /** `CASCADE` on a REVOKE, from `Revoke::cascade()`. */
+    case RevokeCascade;
 
     /** The host a user connects from, the second argument of `Grant::to()` and `Revoke::from()`. */
     case UserHost;
