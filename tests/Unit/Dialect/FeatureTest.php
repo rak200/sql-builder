@@ -239,6 +239,10 @@ final class FeatureTest extends TestCase
                 static fn (Dialect $d): string => Table::alter('t')->dropColumn('a')->algorithm(AlterAlgorithm::Instant)->toSql($d),
                 static fn (Dialect $d): string => implode('; ', Table::alter('t')->index($index()->columns(['a']))->lock(AlterLock::None)->toStatements($d)),
             ],
+            Feature::EnumColumn => array_map(
+                static fn (DataType $type): Closure => static fn (Dialect $d): string => Column::create('a', $type)->values(['x'])->toSql($d),
+                [DataType::Enum, DataType::Set]
+            ),
             Feature::UnsignedColumn => [
                 static fn (Dialect $d): string => $column('a')->unsigned()->toSql($d),
                 static fn (Dialect $d): string => Table::alter('t')->addColumn($column('a')->unsigned())->toSql($d),

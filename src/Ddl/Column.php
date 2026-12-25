@@ -43,6 +43,7 @@ class Column implements ExpressionInterface
      * @param null|string              $charset                  the character set of a text, or null for the table's
      * @param null|string              $collation                the collation of a text, or null for the default
      * @param bool                     $onUpdateCurrentTimestamp whether an UPDATE that changes the row sets the column to the time it runs
+     * @param list<string>             $values                   the values an `Enum` or a `Set` takes, in their order
      */
     public function __construct(
         /** The column name. */
@@ -80,7 +81,13 @@ class Column implements ExpressionInterface
         /** The collation of a text column, or null for the one it has by default. */
         public private(set) ?string $collation = null,
         /** Whether an UPDATE that changes the row sets the column to the time it runs, `ON UPDATE CURRENT_TIMESTAMP`. */
-        public private(set) bool $onUpdateCurrentTimestamp = false
+        public private(set) bool $onUpdateCurrentTimestamp = false,
+        /**
+         * The values an `Enum` or a `Set` takes, in their order, or none for any other type.
+         *
+         * @var list<string>
+         */
+        public private(set) array $values = []
     ) {}
 
     /** Create a column definition with the given name and data type. */
@@ -184,6 +191,22 @@ class Column implements ExpressionInterface
     public function onUpdateCurrentTimestamp(bool $onUpdateCurrentTimestamp = true): static
     {
         $this->onUpdateCurrentTimestamp = $onUpdateCurrentTimestamp;
+
+        return $this;
+    }
+
+    /**
+     * Set the values an `Enum` or a `Set` takes, in the order the column sorts them by.
+     *
+     * Each of the two needs at least one, and none twice; what renders a column refuses values on
+     * another type. A value of a `Set` holds no comma, which parts one from the next in what the column
+     * holds. MariaDB drops the spaces a value ends with, so its dialect refuses such a value.
+     *
+     * @param list<string> $values
+     */
+    public function values(array $values): static
+    {
+        $this->values = $values;
 
         return $this;
     }

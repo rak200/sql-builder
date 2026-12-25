@@ -76,6 +76,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer as DefaultMergeRenderer
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer as DefaultSelectRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer as DefaultSetRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRenderer;
+use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
 /**
  * MariaDB / MySQL dialect.
@@ -100,6 +101,8 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   `concurrently()` writes `LOCK=NONE` (see {@see IndexRenderer}).
  * - **Column types**: `Jsonb` is `JSON` and `TimestampTz` is `TIMESTAMP` (see
  *   {@see columnType()}), and `Uuid` is `BINARY(16)` (see {@see ColumnRenderer}).
+ * - **An `ENUM` or a `SET`** is refused a value that ends with a space, which
+ *   MariaDB would drop (see {@see columnValues()}).
  * - **Generated columns** render without `NULL`, which MariaDB takes beside
  *   none, and are refused `NOT NULL` and a primary key (see
  *   {@see ColumnRenderer}).
@@ -254,6 +257,24 @@ class MariaDbDialect extends DefaultDialect
     public function unboundedLimit(): string
     {
         return '18446744073709551615';
+    }
+
+    /**
+     * The values of an `Enum` or a `Set`, refusing one that ends with a space, which MariaDB drops
+     * without a warning on every version from 10.4 to 13.1.
+     *
+     * @throws UnsupportedFeatureException for a value MariaDB would not keep as it is written
+     * @throws InvalidArgumentException    for no value, a value given twice, or a length
+     */
+    protected function columnValues(Column $column): string
+    {
+        foreach ($column->values as $value) {
+            if (str_ends_with($value, ' ')) {
+                throw new UnsupportedFeatureException("MariaDB drops the spaces a value of {$column->type->value} ends with; drop them from '{$value}' in {$column->name}.");
+            }
+        }
+
+        return parent::columnValues($column);
     }
 
     protected function insertRenderer(): DefaultInsertRenderer

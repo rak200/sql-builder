@@ -148,6 +148,12 @@ collation alone is a change of the type, which is how PostgreSQL makes it. Each 
 that has none, on every dialect, because MariaDB takes some there without a word: it drops a collation
 from a number, and makes a `BLOB` a `TEXT` by it.
 
+**An `Enum` and a `Set` are refused where the engine has neither, and not emulated.** A `VARCHAR` with a
+`CHECK` would hold the same values, but the column would sort as text, and a changed list would drop one
+constraint and add another by a name the caller never gave. PostgreSQL's enumerated type is a statement
+of its own that outlives the table. So the refusal names the `VarChar` and the `Check`, which the caller
+can write for every engine.
+
 **On PostgreSQL a changed column leaves out what stays the same only where writing it costs
 something.** `modifyColumn()` redefines a column whole, so that it ends as its new definition says
 whatever it was, and `from`, which the caller gives, can be out of date. So the nullability and the

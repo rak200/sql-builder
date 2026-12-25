@@ -138,7 +138,9 @@ and `COLLATE`, are part of it, through the protected `columnAttributes()`, which
 that has none, and which PostgreSQL and SQLite override to refuse the first two. Each `columnType()` checks the size through the
 protected `columnSize()`, even where its name for the type takes none, as SQLite's `TEXT` and
 MariaDB's `BINARY(16)` do: it refuses a scale on any type but `Decimal`, and a `Decimal`'s precision
-of 0.
+of 0. For an `Enum` and a `Set` it gives the values instead, through the protected `columnValues()`,
+which MariaDB overrides to refuse one that ends with a space; PostgreSQL's and SQLite's `columnType()`
+refuse both types.
 
 A dialect or a renderer that takes a name apart does it with `Name`, which leaves an
 [escaped dot](names.md) in its part. `Name::parts()` gives the parts as they are written, and

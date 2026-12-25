@@ -71,6 +71,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   (see {@see IndexRenderer}).
  * - **A generated column** is refused as a primary key where it is virtual, and its expression
  *   changes through `SET EXPRESSION` (see {@see ColumnRenderer} and {@see TableRenderer}).
+ * - **An `Enum` and a `Set`** are refused: PostgreSQL makes an enumerated type with a `CREATE TYPE` of
+ *   its own, which the builder has no form of, and has no set (see {@see columnType()}).
  * - **A column** takes a collation, in a schema where it names one, and neither `UNSIGNED`, a character
  *   set nor `ON UPDATE CURRENT_TIMESTAMP` (see {@see columnAttributes()} and {@see ColumnRenderer}).
  * - **A rename** is the one operation of its ALTER TABLE, and a table's new name takes no schema (see
@@ -116,7 +118,7 @@ class PostgresDialect extends DefaultDialect
             Feature::DeleteOrderByLimit, Feature::UpdateFromOrderBy, Feature::DeleteUsingOrderByLimit, Feature::IndexInTable,
             Feature::RenameWithOtherChanges, Feature::CommentInTable, Feature::ViewIfNotExists, Feature::LockWithGrouping,
             Feature::LockInSetOperation, Feature::AlterLockAlgorithm, Feature::DefinitionPrivileges, Feature::UserHost,
-            Feature::UnsignedColumn, Feature::ColumnCharset, Feature::OnUpdateCurrentTimestamp => false,
+            Feature::EnumColumn, Feature::UnsignedColumn, Feature::ColumnCharset, Feature::OnUpdateCurrentTimestamp => false,
             default => parent::supportedSince($feature),
         };
     }
@@ -170,7 +172,7 @@ class PostgresDialect extends DefaultDialect
      * (`CHAR`, `VARCHAR`, `DECIMAL`, `TIME`, `TIMESTAMP` and `TIMESTAMPTZ`), and is refused on any
      * other type, as PostgreSQL 17 rejects `INT(11)` and `TEXT(10)`.
      *
-     * @throws UnsupportedFeatureException when a size is set on a type that takes none here, or where {@see columnAttributes()} refuses an attribute
+     * @throws UnsupportedFeatureException for an `Enum` or a `Set`, when a size is set on a type that takes none here, or where {@see columnAttributes()} refuses an attribute
      * @throws InvalidArgumentException    where {@see columnSize()} refuses the size, or {@see columnAttributes()} an attribute
      */
     public function columnType(Column $column): string
@@ -183,6 +185,7 @@ class PostgresDialect extends DefaultDialect
             DataType::TinyText, DataType::MediumText, DataType::LongText => 'TEXT',
             DataType::TinyBlob, DataType::Blob, DataType::MediumBlob, DataType::LongBlob => 'BYTEA',
             DataType::DateTime => 'TIMESTAMP',
+            DataType::Enum, DataType::Set => throw new UnsupportedFeatureException("PostgreSQL has no {$column->type->value} in a column's definition; make {$column->name} a VARCHAR, and give the table a Check of its values."),
             default => $column->type->value,
         };
 

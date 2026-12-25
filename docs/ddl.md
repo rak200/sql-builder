@@ -70,6 +70,7 @@ Each builder in the table is a [`Statement`](statements.md), the type for code t
 
 ```
 Char, VarChar, TinyText, Text, MediumText, LongText
+Enum, Set
 TinyInt, SmallInt, MediumInt, Int, BigInt
 Decimal, Float, Double
 Boolean
@@ -179,6 +180,42 @@ Column::create('id', DataType::BigInt)->sequence($seq);
 Column::create('code', DataType::Char)->length(2)->primaryKey();    // `code` CHAR(2) NOT NULL PRIMARY KEY
 ```
 
+### `ENUM` and `SET` — `values()`
+
+`values()` gives the values that a column of the type `Enum` takes one of, and one of the type `Set` any number of. MariaDB has both, and the default dialect renders them as MariaDB does:
+
+```php
+Column::create('status', DataType::Enum)->values(['new', 'paid', 'void'])->nullable(false)->default('new');
+// `status` ENUM('new', 'paid', 'void') NOT NULL DEFAULT 'new'
+Column::create('rights', DataType::Set)->values(['read', 'write'])->toSql(new MariaDbDialect());
+// `rights` SET('read', 'write') NULL
+```
+
+**The column sorts by the order of the list**, not as text, so [`Schema::diff()`](schema-diff.md) takes a list in another order for a change. MariaDB refuses a value that is not in the list in its default strict mode. **Restate the whole list in `modifyColumn()`**, to add a value as for any other change:
+
+```php
+$status = static fn (string ...$values): Column => Column::create('status', DataType::Enum)->values(array_values($values));
+
+Table::alter('orders')->modifyColumn($status('new', 'paid', 'void', 'sent'), from: $status('new', 'paid', 'void'));
+// ALTER TABLE `orders` MODIFY COLUMN `status` ENUM('new', 'paid', 'void', 'sent') NULL
+```
+
+Rendering refuses either type with no values, a value given twice, a length beside them, and values on any other type. Three things are MariaDB's own:
+
+- **It drops the spaces a value ends with**, without a word, so its dialect refuses such a value.
+- **A value of a `Set` holds no comma**, which parts one from the next in what the column holds, and MariaDB rejects one that does.
+- **It shows a character beyond U+FFFF, such as an emoji, as `?`** in `SHOW CREATE TABLE` and `information_schema`, though the column takes it and gives it back. On 10.4 to 10.11, two values that differ in such a character alone can be one to it, and it rejects them.
+
+**PostgreSQL and SQLite have neither in a column's definition**, and their dialects refuse both. PostgreSQL makes an enumerated type with a `CREATE TYPE` of its own, which the builder has no form of. A `VarChar` with a [`Check`](#constraints) holds a column to a list on all three:
+
+```php
+Table::create('orders')
+    ->column(Column::create('status', DataType::VarChar)->length(10)->nullable(false))
+    ->constraint(Check::create('ck_orders_status')->condition(Expr::in('status', ['new', 'paid', 'void'])))
+    ->toSql(new PostgresDialect());
+// CREATE TABLE "orders" ("status" VARCHAR(10) NOT NULL, CONSTRAINT "ck_orders_status" CHECK (("status" IN ('new', 'paid', 'void'))))
+```
+
 ### Attributes — `unsigned()`, `charset()`, `collation()`, `onUpdateCurrentTimestamp()`
 
 MariaDB keeps four more attributes in a column's definition, and the default dialect renders them as MariaDB does:
@@ -200,7 +237,7 @@ Table::alter('coupons')->modifyColumn(Column::create('code', DataType::VarChar)-
 ```
 
 - **`unsigned()` goes on a number**: an integer type, `Decimal`, `Float` or `Double`. PostgreSQL and SQLite have no unsigned number, and their dialects refuse it; SQLite would take the word and store a negative value all the same. A `Check` keeps negative values out on either.
-- **`charset()` and `collation()` go on a text**: `Char`, `VarChar`, `Text` and its other sizes. A collation alone brings its character set on MariaDB. PostgreSQL and SQLite have one character set for the whole database, and their dialects refuse `charset()`.
+- **`charset()` and `collation()` go on a text**: `Char`, `VarChar`, `Text` and its other sizes, `Enum` and `Set`. A collation alone brings its character set on MariaDB. PostgreSQL and SQLite have one character set for the whole database, and their dialects refuse `charset()`.
 - **`onUpdateCurrentTimestamp()` goes on a `DateTime`, a `Timestamp` or a `TimestampTz`**, and on no generated column. An `UPDATE` that changes the row then sets the column, unless it gives the column a value. PostgreSQL and SQLite do this with a trigger, and their dialects refuse it.
 
 Each is refused on any other type, on every dialect. MariaDB takes some of them there and does something else: it drops a collation from an `INT` or a `DATETIME` without a word, and makes a `BLOB` that has one a `TEXT`.
