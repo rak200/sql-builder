@@ -60,6 +60,7 @@ use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\EnumType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
@@ -111,6 +112,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\WindowExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\WindowRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\CheckRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\EnumTypeRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\PrimaryKeyRenderer;
@@ -401,6 +403,7 @@ final class DefaultDialectTest extends TestCase
             'column' => [static fn (DefaultDialect $d): string => $d->renderColumn(Column::create('id', DataType::Int)), '`id` INT NULL'],
             'view' => [static fn (DefaultDialect $d): string => $d->renderView(View::create('v')->query($select)), 'CREATE VIEW `v` AS SELECT `id` FROM `users`'],
             'sequence' => [static fn (DefaultDialect $d): string => $d->renderSequence(Sequence::create('s')), 'CREATE SEQUENCE `s`'],
+            'enumerated type' => [static fn (DefaultDialect $d): string => $d->renderEnumType(EnumType::create('e')->values(['a'])), "CREATE TYPE `e` AS ENUM ('a')"],
             'index' => [static fn (DefaultDialect $d): string => $d->renderIndex(Index::create('idx')->table('users')->columns(['id'])), 'CREATE INDEX `idx` ON `users` (`id`)'],
             'schema' => [static fn (DefaultDialect $d): string => $d->renderSchema(Schema::create('app')), 'CREATE SCHEMA `app`'],
             'primary key' => [static fn (DefaultDialect $d): string => $d->renderPrimaryKey(PrimaryKey::create()->columns(['id'])), 'PRIMARY KEY (`id`)'],
@@ -588,6 +591,7 @@ final class DefaultDialectTest extends TestCase
             'columnRenderer' => ['columnRenderer', ColumnRenderer::class],
             'viewRenderer' => ['viewRenderer', ViewRenderer::class],
             'sequenceRenderer' => ['sequenceRenderer', SequenceRenderer::class],
+            'enumTypeRenderer' => ['enumTypeRenderer', EnumTypeRenderer::class],
             'privilegeRenderer' => ['privilegeRenderer', PrivilegeRenderer::class],
             'indexRenderer' => ['indexRenderer', IndexRenderer::class],
             'schemaRenderer' => ['schemaRenderer', SchemaRenderer::class],

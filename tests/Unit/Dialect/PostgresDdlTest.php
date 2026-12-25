@@ -211,6 +211,10 @@ final class PostgresDdlTest extends TestCase
                 static fn (): Column => Column::create('r', DataType::Double),
                 'ALTER COLUMN "r" TYPE DOUBLE PRECISION, ALTER COLUMN "r" DROP NOT NULL, ALTER COLUMN "r" DROP DEFAULT',
             ],
+            'an enumerated type, which the column may be of already' => [
+                static fn (): Column => Column::create('s', DataType::Enum)->enumType('app.e'),
+                'ALTER COLUMN "s" TYPE "app"."e" USING CAST("s" AS "app"."e"), ALTER COLUMN "s" DROP NOT NULL, ALTER COLUMN "s" DROP DEFAULT',
+            ],
             'not null, with a default' => [
                 static fn (): Column => Column::create('n', DataType::BigInt)->nullable(false)->default(Expression::val(7)),
                 'ALTER COLUMN "n" TYPE BIGINT, ALTER COLUMN "n" SET NOT NULL, ALTER COLUMN "n" SET DEFAULT 7',
@@ -252,6 +256,17 @@ final class PostgresDdlTest extends TestCase
                 'ALTER COLUMN "c" SET NOT NULL, ALTER COLUMN "c" DROP DEFAULT',
             ],
             'the definition it had' => [static fn (): Column => $name(), static fn (): Column => $name(), $rest],
+            'an enumerated type, whose values go through TEXT, and the old default first' => [
+                static fn (): Column => $of(DataType::Enum)->enumType('e')->default('a'),
+                static fn (): Column => $name()->default('a'),
+                'ALTER COLUMN "c" DROP DEFAULT, ALTER COLUMN "c" TYPE "e" USING CAST(CAST("c" AS TEXT) AS "e"), ALTER COLUMN "c" DROP NOT NULL, ALTER COLUMN "c" SET DEFAULT \'a\'',
+            ],
+            'the enumerated type it had, with other values' => [
+                static fn (): Column => $of(DataType::Enum)->values(['a', 'b'])->enumType('e'),
+                static fn (): Column => $of(DataType::Enum)->values(['a'])->enumType('e'),
+                $rest,
+            ],
+            'an enumerated type back to text' => [static fn (): Column => $name(), static fn (): Column => $of(DataType::Enum)->enumType('e'), 'ALTER COLUMN "c" TYPE VARCHAR(20), ' . $rest],
             'another length' => [static fn (): Column => $name(40), static fn (): Column => $name(), 'ALTER COLUMN "c" TYPE VARCHAR(40), ' . $rest],
             'another type PostgreSQL gives the same name' => [static fn (): Column => $of(DataType::SmallInt), static fn (): Column => $of(DataType::TinyInt), $rest],
             'an identity' => [
@@ -365,6 +380,10 @@ final class PostgresDdlTest extends TestCase
             'a stored one changed' => [
                 static fn (): string => Table::alter('t')->modifyColumn($column()->generatedAs(Expression::add('a', 2), stored: true))->toSql(new PostgresDialect()),
                 $change,
+            ],
+            'one of an enumerated type changed, which takes no USING' => [
+                static fn (): string => Table::alter('t')->modifyColumn(Column::create('s', DataType::Enum)->enumType('e')->generatedAs(Expression::ref('a'), stored: true))->toSql(new PostgresDialect()),
+                'ALTER TABLE "t" ALTER COLUMN "s" TYPE "e", ALTER COLUMN "s" DROP NOT NULL, ALTER COLUMN "s" SET EXPRESSION AS ("a")',
             ],
             'a virtual one changed' => [
                 static fn (): string => Table::alter('t')->modifyColumn($column()->generatedAs(Expression::add('a', 2)))->toSql(new PostgresDialect()),

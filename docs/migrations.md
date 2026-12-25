@@ -44,6 +44,8 @@ use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 | `Index::create()` | `Index::drop()` on the same table, `concurrently()` if the create has it |
 | `View::create()` | `View::drop()` |
 | `Sequence::create()` | `Sequence::drop()` |
+| `EnumType::create()` | `EnumType::drop()` |
+| `EnumType::alter()` with `renameValue()` or `renameTo()` | the rename back |
 | `Schema::create()` | `Schema::drop()` |
 | `Schema::alter()` with `renameTo()` | the rename back |
 | `Grant::create()` | the `Revoke` of the same privileges, and of the grant option where it gave it |
@@ -171,8 +173,9 @@ Table::alter('users')
 **`reverse()` refuses, with an `IrreversibleException`, a statement that does not hold what undoing
 it takes**:
 
-- a `DROP` of a table, an index, a view, a sequence or a schema, which holds no definition of what
-  it drops, and `TRUNCATE TABLE`, which holds none of the rows it removes;
+- a `DROP` of a table, an index, a view, a sequence, an enumerated type or a schema, which holds no
+  definition of what it drops, and `TRUNCATE TABLE`, which holds none of the rows it removes;
+- `addValue()` in an `ALTER TYPE`, as no statement takes a value out of an enumerated type;
 - `CREATE OR REPLACE VIEW`, which may replace a view it holds no definition of;
 - `ALTER SEQUENCE`, which holds what it changes as it will be, not as it was, and so do
   `modifyColumn()`, `comment()` and `charset()` in an `ALTER TABLE`, unless given what they change as `from`;
@@ -251,7 +254,9 @@ builds or drops an index concurrently runs outside one there.
 **A constraint added `notValid()` is validated in a migration of its own**, where each migration runs
 in one transaction. PostgreSQL keeps a transaction's locks until it ends, so one that adds the
 constraint and validates it holds the table's writes back while it reads every row, which
-[`notValid()`](ddl.md#adding-to-a-table-in-use--notvalid) is there to avoid.
+[`notValid()`](ddl.md#adding-to-a-table-in-use--notvalid) is there to avoid. A row that holds a value
+just added to an [enumerated type](ddl.md#changing-a-type) goes in a migration of its own as well, as
+PostgreSQL lets no statement use the value in the transaction that adds it.
 
 [↑ Back to top](#)
 

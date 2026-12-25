@@ -21,6 +21,7 @@ use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\Enum\Privilege;
+use Rak200\SqlBuilder\Ddl\EnumType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Grant;
 use Rak200\SqlBuilder\Ddl\Index;
@@ -299,6 +300,11 @@ final class FeatureTest extends TestCase
             Feature::DropSequenceCascade => [
                 static fn (Dialect $d): string => Sequence::drop('seq')->cascade()->toSql($d),
                 static fn (Dialect $d): string => Sequence::drop('seq')->restrict()->toSql($d),
+            ],
+            Feature::EnumTypes => [
+                static fn (Dialect $d): string => EnumType::create('e')->values(['a'])->toSql($d),
+                static fn (Dialect $d): string => EnumType::alter('e')->addValue('b')->toSql($d),
+                static fn (Dialect $d): string => EnumType::drop('e')->toSql($d),
             ],
             Feature::Privileges => [
                 static fn (Dialect $d): string => Grant::create(Privilege::Select)->on('t')->to('u')->toSql($d),

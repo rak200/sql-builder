@@ -15,6 +15,7 @@ use Rak200\SqlBuilder\Common\Statement;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\Privilege;
+use Rak200\SqlBuilder\Ddl\EnumType;
 use Rak200\SqlBuilder\Ddl\Grant;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Reversible;
@@ -73,7 +74,7 @@ final class StatementTest extends TestCase
     public static function types(): iterable
     {
         $dml = [Select::class, Set::class, Insert::class, Update::class, Delete::class, Merge::class];
-        $ddl = [Table::class, Index::class, View::class, Sequence::class, Schema::class, Grant::class, Revoke::class];
+        $ddl = [Table::class, Index::class, View::class, Sequence::class, EnumType::class, Schema::class, Grant::class, Revoke::class];
 
         yield 'a statement' => [Statement::class, [...$dml, ...$ddl]];
 
@@ -129,6 +130,8 @@ final class StatementTest extends TestCase
         yield 'View' => [View::create('v')->query($select), 'CREATE VIEW "v" AS SELECT "id" FROM "users"'];
 
         yield 'Sequence' => [Sequence::create('s'), 'CREATE SEQUENCE "s"'];
+
+        yield 'EnumType' => [EnumType::create('e')->values(['a']), 'CREATE TYPE "e" AS ENUM (\'a\')'];
 
         yield 'Schema' => [Schema::create('rep'), 'CREATE SCHEMA "rep"'];
 

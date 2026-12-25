@@ -255,6 +255,9 @@ enum Feature
     /** `CASCADE` or `RESTRICT` on `DROP SEQUENCE`, from `Sequence::cascade()` or `restrict()`. */
     case DropSequenceCascade;
 
+    /** `CREATE`, `ALTER` and `DROP TYPE` of an enumerated type, which `EnumType` builds. */
+    case EnumTypes;
+
     /** `GRANT` and `REVOKE`, which `Grant` and `Revoke` build. */
     case Privileges;
 

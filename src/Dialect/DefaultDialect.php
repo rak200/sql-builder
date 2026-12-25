@@ -48,6 +48,7 @@ use Rak200\SqlBuilder\Common\Reference\Table as TableReference;
 use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\EnumType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Grant;
 use Rak200\SqlBuilder\Ddl\Index;
@@ -98,6 +99,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\WindowExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\WindowRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\CheckRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\EnumTypeRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\PrimaryKeyRenderer;
@@ -196,6 +198,7 @@ class DefaultDialect extends Dialect
     protected ?ColumnRenderer $columnRenderer = null;
     protected ?ViewRenderer $viewRenderer = null;
     protected ?SequenceRenderer $sequenceRenderer = null;
+    protected ?EnumTypeRenderer $enumTypeRenderer = null;
     protected ?IndexRenderer $indexRenderer = null;
     protected ?SchemaRenderer $schemaRenderer = null;
 
@@ -326,6 +329,12 @@ class DefaultDialect extends Dialect
     public function renderSequence(Sequence $component): string
     {
         return $this->sequenceRenderer()->render($component);
+    }
+
+    /** Render a CREATE, ALTER or DROP TYPE statement through {@see enumTypeRenderer()}, which a dialect overrides to change it. */
+    public function renderEnumType(EnumType $component): string
+    {
+        return $this->enumTypeRenderer()->render($component);
     }
 
     /** Render a CREATE or DROP INDEX statement through {@see indexRenderer()}, which a dialect overrides to change it. */
@@ -705,6 +714,11 @@ class DefaultDialect extends Dialect
         return $this->sequenceRenderer ??= new SequenceRenderer($this);
     }
 
+    protected function enumTypeRenderer(): EnumTypeRenderer
+    {
+        return $this->enumTypeRenderer ??= new EnumTypeRenderer($this);
+    }
+
     protected function indexRenderer(): IndexRenderer
     {
         return $this->indexRenderer ??= new IndexRenderer($this);
@@ -1005,6 +1019,7 @@ class DefaultDialect extends Dialect
         $this->columnRenderer = null;
         $this->viewRenderer = null;
         $this->sequenceRenderer = null;
+        $this->enumTypeRenderer = null;
         $this->indexRenderer = null;
         $this->schemaRenderer = null;
         $this->privilegeRenderer = null;

@@ -20,6 +20,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ConcatExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DateAddExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\EnumTypeRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ExcludedExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\FunctionExpressionRenderer;
@@ -322,6 +323,7 @@ final class MariaDbDialectTest extends TestCase
             'windowRenderer' => ['windowRenderer', WindowRenderer::class],
             'viewRenderer' => ['viewRenderer', ViewRenderer::class],
             'sequenceRenderer' => ['sequenceRenderer', SequenceRenderer::class],
+            'enumTypeRenderer' => ['enumTypeRenderer', EnumTypeRenderer::class],
             'privilegeRenderer' => ['privilegeRenderer', PrivilegeRenderer::class],
             'foreignKeyRenderer' => ['foreignKeyRenderer', ForeignKeyRenderer::class],
             'concatExpressionRenderer' => ['concatExpressionRenderer', ConcatExpressionRenderer::class],

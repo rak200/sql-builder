@@ -15,6 +15,7 @@ use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\EnumType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
@@ -97,6 +98,8 @@ what the diff compares:
 - **A column of the primary key compares as `NOT NULL`**, which every engine makes it whether the
   definition says so or not. It also compares without its `primaryKey()` mark. A change to such a
   column renders without the mark, which would otherwise add the key a second time.
+- **An `Enum` compares by its values, and by the type it names.** A type's own statements are not in a
+  diff, which is of one table ([On each engine](#on-each-engine)).
 - **An index compares by what it is, not by how its statement runs.** `table()`, `ifNotExists()`
   and `concurrently()` make no difference.
 - **So does a constraint**, and `notValid()` makes no difference. A constraint the diff adds keeps
@@ -283,6 +286,23 @@ Schema::diff(
 )->toStatements(new PostgresDialect());
 // ['ALTER TABLE "users" ALTER COLUMN "plan" SET NOT NULL, ALTER COLUMN "plan" SET DEFAULT \'free\'',
 //   'COMMENT ON COLUMN "users"."visits" IS \'In all\'']
+```
+
+**PostgreSQL keeps the values of an `Enum` in its [type](ddl.md#enumerated-type)**, which no change of a
+table reaches. So a diff of the values alone changes them on MariaDB, and leaves them there. The
+type's own statement goes in the migration beside the diff, where the engine has one:
+
+```php
+$orders = static fn (string ...$values): Table => Table::create('orders')
+    ->column(Column::create('status', DataType::Enum)->values(array_values($values))->enumType('order_status'));
+$sent = Schema::diff($orders('new', 'paid'), $orders('new', 'paid', 'sent'));
+
+$sent->toSql(new MariaDbDialect());
+// ALTER TABLE `orders` MODIFY COLUMN `status` ENUM('new', 'paid', 'sent') NULL
+$sent->toSql(new PostgresDialect());
+// ALTER TABLE "orders" ALTER COLUMN "status" DROP NOT NULL, ALTER COLUMN "status" DROP DEFAULT
+EnumType::alter('order_status')->addValue('sent')->toSql(new PostgresDialect());
+// ALTER TYPE "order_status" ADD VALUE 'sent'
 ```
 
 **SQLite** runs a diff that adds, drops and renames, one operation per statement. Its dialect

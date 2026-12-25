@@ -59,8 +59,9 @@ enum DataType: string
     case LongText = 'LONGTEXT';
 
     /**
-     * One value of a list, which `Column::values()` gives: `ENUM('new', 'paid')`. MariaDB alone has it,
-     * and sorts it by the order of the list.
+     * One value of a list, sorted by the order of the list. MariaDB keeps the values in the column, from
+     * `Column::values()`: `ENUM('new', 'paid')`. PostgreSQL keeps them in a type apart from the table,
+     * which `Column::enumType()` names.
      */
     case Enum = 'ENUM';
 

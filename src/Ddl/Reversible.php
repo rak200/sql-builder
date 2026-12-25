@@ -8,7 +8,7 @@ use Rak200\SqlBuilder\Common\Statement;
 
 /**
  * A DDL {@see Statement} that can say which statement undoes it: a {@see Table}, an {@see Index}, a
- * {@see View}, a {@see Sequence}, a {@see Schema}, a {@see Grant} or a {@see Revoke}.
+ * {@see View}, a {@see Sequence}, an {@see EnumType}, a {@see Schema}, a {@see Grant} or a {@see Revoke}.
  *
  * A list of them is undone by each one's reverse, the last first, so that what was created last, and
  * may depend on what came before it, goes first.

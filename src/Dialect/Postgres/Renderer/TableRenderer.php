@@ -37,7 +37,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * Refuses the lock and the algorithm of an ALTER TABLE: PostgreSQL has no clause for either.
  *
  * Translates `modifyColumn()`, whose MODIFY COLUMN PostgreSQL has no form of, into ALTER COLUMN, and a
- * generated column's into `SET EXPRESSION`. The type and the expression are left out where the
+ * generated column's into `SET EXPRESSION`. A column that becomes of an enumerated type gets a `USING`,
+ * as PostgreSQL casts nothing to one by itself. The type and the expression are left out where the
  * definition the column had says they stay the same, as PostgreSQL takes either for a change. Refuses
  * there what no ALTER COLUMN does, by that definition: a column made an identity or a primary key, or
  * changed between written, stored and virtual.
@@ -216,12 +217,12 @@ class TableRenderer extends BaseTableRenderer
      * becomes the three ALTER COLUMN changes that redefine the same properties: the type, NOT NULL
      * set or dropped, and the default set or dropped, as MODIFY COLUMN drops a default it does not
      * restate. A type PostgreSQL cannot cast to automatically needs a `USING` clause, which this
-     * does not render. Making the column an identity or a primary key is refused, as each is an
-     * operation of its own there. A column that is an identity, and was one by the definition the
-     * change holds of it as it was, stays one: its change sets NOT NULL, as an identity is whatever
-     * the column declares, and leaves out the default, which PostgreSQL refuses to set or drop on
-     * an identity. One that was an identity and is not is refused, as ending one is an operation of
-     * its own too.
+     * renders for an enumerated type alone ({@see typeChange()}). Making the column an identity or a
+     * primary key is refused, as each is an operation of its own there. A column that is an identity,
+     * and was one by the definition the change holds of it as it was, stays one: its change sets NOT
+     * NULL, as an identity is whatever the column declares, and leaves out the default, which
+     * PostgreSQL refuses to set or drop on an identity. One that was an identity and is not is
+     * refused, as ending one is an operation of its own too.
      *
      * The type holds the column's collation, `TYPE VARCHAR(20) COLLATE "C"`, so a change of either writes
      * both, and one that names no collation puts back the type's own.
@@ -243,7 +244,7 @@ class TableRenderer extends BaseTableRenderer
      * PostgreSQL keeps it, as it keeps a comment apart from the definition: {@see Table::toStatements()}
      * gives the column's a `COMMENT ON` after the ALTER TABLE, and here it is refused.
      *
-     * @return array{type?: string, nullability: string, expression?: string, default?: string} each change, by what it changes
+     * @return array{'old default'?: string, type?: string, nullability: string, expression?: string, default?: string} each change, by what it changes
      *
      * @throws UnsupportedFeatureException for an identity made or ended, a primary key, a column changed between written, stored and virtual, an `ON UPDATE`, or a comment
      * @throws InvalidArgumentException    for a generated column with a default
@@ -273,7 +274,7 @@ class TableRenderer extends BaseTableRenderer
 
         $type = $this->dialect->columnType($column);
         $changes = [
-            ...self::stays($from, fn (Column $was): bool => $this->dialect->columnType($was) === $type) ? [] : ['type' => "TYPE {$type}"],
+            ...self::stays($from, fn (Column $was): bool => $this->dialect->columnType($was) === $type) ? [] : $this->typeChange($column, $type, $from),
             'nullability' => $column->nullable && !$identity ? 'DROP NOT NULL' : 'SET NOT NULL',
             ...match (true) {
                 $column->generatedAs !== null => $this->expressionChange($column, $column->generatedAs, $from),
@@ -286,6 +287,35 @@ class TableRenderer extends BaseTableRenderer
         $alter = 'ALTER COLUMN ' . $this->dialect->quoteIdentifier($column->name);
 
         return array_map(static fn (string $change): string => "{$alter} {$change}", $changes);
+    }
+
+    /**
+     * The change to a type, `TYPE name`, and what else PostgreSQL needs for an enumerated one. It casts
+     * no value to one by itself, so a `USING` does. It does not cast the column's default either, so
+     * that is dropped here, and the change of the default sets the new one.
+     *
+     * The values go through `TEXT`, as neither a `CHAR` nor another enumerated type casts to one
+     * without it. Where no `$from` says what the column was, it may be of the type already, and going
+     * through `TEXT` would write the whole table again. The cast there is a direct one, which takes a
+     * `VARCHAR` or a `TEXT`, and leaves a column of the type as it is.
+     *
+     * A generated column gets the type alone, as PostgreSQL refuses a `USING` and a default on one.
+     *
+     * @return array{'old default'?: string, type: string} each change, by what it changes
+     */
+    private function typeChange(Column $column, string $type, ?Column $from): array
+    {
+        if ($column->enumType === null || $column->generatedAs !== null) {
+            return ['type' => "TYPE {$type}"];
+        }
+
+        $value = $this->dialect->quoteIdentifier($column->name);
+        $value = $from === null ? $value : "CAST({$value} AS TEXT)";
+
+        return [
+            ...$column->default === null ? [] : ['old default' => 'DROP DEFAULT'],
+            'type' => "TYPE {$type} USING CAST({$value} AS {$type})",
+        ];
     }
 
     /**

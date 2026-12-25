@@ -9,6 +9,7 @@ use Rak200\SqlBuilder\Common\Enum\CheckOption;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Common\Statement;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
@@ -16,6 +17,7 @@ use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\Enum\Privilege;
+use Rak200\SqlBuilder\Ddl\EnumType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Grant;
 use Rak200\SqlBuilder\Ddl\Index;
@@ -26,6 +28,7 @@ use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Ddl\View;
+use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\SchemaNames;
@@ -42,6 +45,7 @@ Each DDL builder has factory methods for the statement variant it can emit:
 | `View` | `create()`, `drop()` | |
 | `Index` | `create()`, `drop()` | The name is one identifier, dots included; the schema goes on `->table()`, which DROP on MariaDB requires |
 | `Sequence` | `create()`, `alter()`, `drop()` | `alter()` enables `restart()` |
+| `EnumType` | `create()`, `alter()`, `drop()` | `alter()` makes one change; refused on MariaDB, which keeps the values in each column, and on SQLite |
 | `Schema` | `create()`, `alter()`, `drop()` | Refused on MariaDB, where a schema is a prefix of a table's name, or a database — see [Dialects](dialects.md#schema-simulation-mariadb) |
 | `Grant`, `Revoke` | `create()` | Takes the privileges; refused on SQLite, which has no users |
 
@@ -58,6 +62,7 @@ Each builder in the table is a [`Statement`](statements.md), the type for code t
 - [Constraints](#constraints)
 - [VIEW](#view)
 - [SEQUENCE](#sequence)
+- [Enumerated TYPE](#enumerated-type)
 - [INDEX](#index)
 - [SCHEMA](#schema)
 - [GRANT and REVOKE](#grant-and-revoke)
@@ -228,7 +233,7 @@ Rendering refuses either type with no values, a value given twice, a length besi
 - **A value of a `Set` holds no comma**, which parts one from the next in what the column holds, and MariaDB rejects one that does.
 - **It shows a character beyond U+FFFF, such as an emoji, as `?`** in `SHOW CREATE TABLE` and `information_schema`, though the column takes it and gives it back.
 
-**PostgreSQL and SQLite have neither in a column's definition**, and their dialects refuse both. PostgreSQL makes an enumerated type with a `CREATE TYPE` of its own, which the builder has no form of. A `VarChar` with a [`Check`](#constraints) holds a column to a list on all three:
+**PostgreSQL and SQLite have neither in a column's definition.** On PostgreSQL an `Enum` is of a [type apart from the table](#enumerated-type), which `enumType()` names, so its dialect refuses one that names none, and refuses a `Set`. SQLite's refuses both. A `VarChar` with a [`Check`](#constraints) holds a column to a list on all three, and sorts as text:
 
 ```php
 Table::create('orders')
@@ -264,7 +269,7 @@ Table::alter('coupons')->modifyColumn(Column::create('code', DataType::VarChar)-
 
 Each is refused on any other type, on every dialect. MariaDB takes some of them there and does something else: it drops a collation from an `INT` or a `DATETIME` without a word, and makes a `BLOB` that has one a `TEXT`.
 
-**A collation is the one that every engine has, under names of its own.** PostgreSQL keeps one in a schema, so a dot in the name parts the two, and one that is part of the name is [escaped](names.md). PostgreSQL changes a collation with the type, so `modifyColumn()` writes both there, and given `from` it leaves both out where neither changes:
+**A collation is the one that every engine has, under names of its own.** PostgreSQL keeps one in a schema, so a dot in the name parts the two, and one that is part of the name is [escaped](names.md). PostgreSQL changes a collation with the type, so `modifyColumn()` writes both there, and given `from` it leaves both out where neither changes. It has none for an `Enum`, which sorts by its list, and its dialect refuses one there:
 
 ```php
 $code = static fn (string $collation): Column => Column::create('code', DataType::VarChar)->length(20)->collation($collation);
@@ -527,7 +532,7 @@ Table::alter('users')
 
 PostgreSQL takes a type for a change even where the column has it already. It refuses the statement where a view, a generated column, a trigger or a row security policy uses the column. Where none does, it puts the column's collation back to the type's own unless the definition names one, drops its statistics until the next `ANALYZE`, and builds its partial indexes again, and those on an expression. Two types are the same where the dialect writes them the same, as it does `TinyInt` and `SmallInt`. `NOT NULL` and the default are written whatever `from` says, so that the column ends as its new definition has it, and PostgreSQL reads no row for one that stays as it was.
 
-A change PostgreSQL cannot cast automatically, such as `TEXT` to `INT`, needs a `USING` clause, which the builder does not render. Making a column an identity or a primary key through `modifyColumn()` is refused there, as each is an operation of its own. So are ending an identity and changing a column [between written, stored and virtual](#generated-columns--generatedas), where `from` says what the column was. A column that is an identity, and was one by its `from`, stays one: the change leaves out the default, which PostgreSQL refuses to set or drop on an identity.
+A change PostgreSQL cannot cast automatically, such as `TEXT` to `INT`, needs a `USING` clause, which the builder renders for an [enumerated type](#a-column-that-becomes-of-a-type) alone. Making a column an identity or a primary key through `modifyColumn()` is refused there, as each is an operation of its own. So are ending an identity and changing a column [between written, stored and virtual](#generated-columns--generatedas), where `from` says what the column was. A column that is an identity, and was one by its `from`, stays one: the change leaves out the default, which PostgreSQL refuses to set or drop on an identity.
 
 ```php
 Table::alter('users')
@@ -823,6 +828,100 @@ The last two change with the dialect: MariaDB takes `NOCACHE` and `NOCYCLE`, and
 `nextVal()` returns a `NextValue` expression, suitable as a DEFAULT (`Column::sequence($seq)`) or in any other expression, which each dialect spells its own way: `` NEXT VALUE FOR `order_id_seq` `` on the default dialect and MariaDB, `nextval('"order_id_seq"')` on PostgreSQL, which has no `NEXT VALUE FOR`. The name is quoted when the expression renders, never bound.
 
 SQLite has no sequences, and its dialect refuses every sequence statement and `nextVal()`. An `autoIncrement()` primary key is SQLite's form.
+
+[↑ Back to top](#)
+
+## Enumerated TYPE
+
+PostgreSQL keeps a list of values as a type, with a name of its own and apart from any table. `EnumType` creates it, and `Column::enumType()` makes a column of it:
+
+```php
+$postgres = new PostgresDialect();
+$values = ['new', 'paid', 'cancelled'];
+$column = Column::create('status', DataType::Enum)->values($values)->enumType('order_status')->nullable(false)->default('new');
+
+EnumType::create('order_status')->values($values)->toSql($postgres);
+// CREATE TYPE "order_status" AS ENUM ('new', 'paid', 'cancelled')
+Table::create('orders')->column($column)->toSql($postgres);
+// CREATE TABLE "orders" ("status" "order_status" NOT NULL DEFAULT 'new')
+```
+
+**One definition of the column serves both engines**, and sorts by the order of the list on both. PostgreSQL's dialect writes the name of the type, which holds the values, and so does the default one. MariaDB's writes the [values](#enum-and-set--values), which each column holds there, and leaves the name out:
+
+```php
+Table::create('orders')->column($column)->toSql(new MariaDbDialect());
+// CREATE TABLE `orders` (`status` ENUM('new', 'paid', 'cancelled') NOT NULL DEFAULT 'new')
+```
+
+**The type is created before a table that uses it**, and only where the engine has one, which `Dialect::supports()` tells. The dialects of MariaDB and SQLite refuse every statement of `EnumType`:
+
+```php
+$create = static fn (Dialect $dialect): array => [
+    ...$dialect->supports(Feature::EnumTypes) ? EnumType::create('order_status')->values($values)->toStatements($dialect) : [],
+    ...Table::create('orders')->column($column)->toStatements($dialect),
+];
+
+count($create($postgres));            // 2
+count($create(new MariaDbDialect())); // 1
+```
+
+The name of a type is read as a table's is: `app.order_status` is in the schema `app`, and a dot that is part of the name is [escaped](names.md).
+
+### Changing a type
+
+```php
+EnumType::alter('order_status')->addValue('sent', after: 'paid')->toSql($postgres);
+// ALTER TYPE "order_status" ADD VALUE 'sent' AFTER 'paid'
+EnumType::alter('order_status')->renameValue('cancelled', 'void')->toSql($postgres);
+// ALTER TYPE "order_status" RENAME VALUE 'cancelled' TO 'void'
+EnumType::alter('order_status')->renameTo('status')->toSql($postgres);
+// ALTER TYPE "order_status" RENAME TO "status"
+EnumType::drop('status')->ifExists()->toSql($postgres);
+// DROP TYPE IF EXISTS "status"
+```
+
+`addValue()` puts the value last, or beside one the type has, with `before` or `after`. `ifNotExists: true` leaves a type that has the value as it is. A value renamed is renamed in every row that holds it, and the columns of a type that is renamed follow it. PostgreSQL makes one change in an `ALTER TYPE`, so a second one on the same builder is refused. Three things are PostgreSQL's own:
+
+- **No statement can use a value in the transaction that adds it**, unless the type was created there too. So the row that holds a new value is written after that transaction.
+- **No statement takes a value out of a type, or moves one.** A second type does, which each column changes to:
+
+  ```php
+  $of = static fn (string $type): Column => Column::create('status', DataType::Enum)->enumType($type)->nullable(false);
+  $statements = [
+      EnumType::alter('order_status')->renameTo('order_status_old'),
+      EnumType::create('order_status')->values(['paid', 'new']),
+      Table::alter('orders')->modifyColumn($of('order_status'), from: $of('order_status_old')),
+      EnumType::drop('order_status_old'),
+  ];
+
+  array_map(static fn (Statement $statement): string => $statement->toStatements($postgres)[0], $statements);
+  // ['ALTER TYPE "order_status" RENAME TO "order_status_old"', 'CREATE TYPE "order_status" AS ENUM (\'paid\', \'new\')',
+  //   'ALTER TABLE "orders" ALTER COLUMN "status" TYPE "order_status" USING CAST(CAST("status" AS TEXT) AS "order_status"), ALTER COLUMN "status" SET NOT NULL, ALTER COLUMN "status" DROP DEFAULT',
+  //   'DROP TYPE "order_status_old"']
+  ```
+
+  The change fails while a row holds a value the new type lacks. It fails too where a `CHECK`, or an index with a condition, compares the column with a value, which is of the old type there. Drop either first, and add it again after.
+- **It drops no type that a column is of.** `cascade()` drops every such column with the type, and what each one holds.
+
+### A column that becomes of a type
+
+PostgreSQL casts no value to an enumerated type by itself, so `modifyColumn()` writes the `USING` that does. It does not cast the default either, so the old one is dropped first, and the change sets the new one:
+
+```php
+Table::alter('orders')
+    ->modifyColumn(
+        Column::create('status', DataType::Enum)->enumType('order_status')->nullable(false)->default('new'),
+        from: Column::create('status', DataType::VarChar)->length(10)->default('new')
+    )
+    ->toSql($postgres);
+// ALTER TABLE "orders" ALTER COLUMN "status" DROP DEFAULT,
+//   ALTER COLUMN "status" TYPE "order_status" USING CAST(CAST("status" AS TEXT) AS "order_status"),
+//   ALTER COLUMN "status" SET NOT NULL, ALTER COLUMN "status" SET DEFAULT 'new'
+```
+
+Without `from` the cast leaves out the `TEXT` between the two, so that a column which is of the type already is not written again. It then takes a `VARCHAR` or a `TEXT`, and neither a `CHAR` nor another enumerated type.
+
+**The column holds no text on PostgreSQL**, so `like()`, `contains()` and the functions of a text take it as `Expr::cast('status', CastType::Text)`, which runs on MariaDB too.
 
 [↑ Back to top](#)
 

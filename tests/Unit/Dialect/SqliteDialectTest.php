@@ -25,6 +25,7 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\CastExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\DateAddExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\DeleteRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\EnumTypeRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\GroupingExpressionRenderer;
@@ -408,6 +409,7 @@ final class SqliteDialectTest extends TestCase
             'columnRenderer' => ['columnRenderer', ColumnRenderer::class],
             'viewRenderer' => ['viewRenderer', ViewRenderer::class],
             'sequenceRenderer' => ['sequenceRenderer', SequenceRenderer::class],
+            'enumTypeRenderer' => ['enumTypeRenderer', EnumTypeRenderer::class],
             'privilegeRenderer' => ['privilegeRenderer', PrivilegeRenderer::class],
             'indexRenderer' => ['indexRenderer', IndexRenderer::class],
             'schemaRenderer' => ['schemaRenderer', SchemaRenderer::class],

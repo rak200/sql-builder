@@ -160,9 +160,20 @@ from a number, and makes a `BLOB` a `TEXT` by it.
 
 **An `Enum` and a `Set` are refused where the engine has neither, and not emulated.** A `VARCHAR` with a
 `CHECK` would hold the same values, but the column would sort as text, and a changed list would drop one
-constraint and add another by a name the caller never gave. PostgreSQL's enumerated type is a statement
-of its own that outlives the table. So the refusal names the `VarChar` and the `Check`, which the caller
-can write for every engine.
+constraint and add another by a name the caller never gave. So the refusal names the `VarChar` and the
+`Check`, which the caller can write for every engine.
+
+**PostgreSQL's enumerated type is a builder beside `Table`, and a column names the type it is of.** The
+type outlives the table, and other tables can use it, so a table that created it would own what is not
+its own, by a name the caller never gave. That is why an `Enum` that names no type is refused there. A
+column holds both the values and the name, and each engine reads one of them, so one definition serves
+both. Nothing compares the values of the column with those of the type, as no builder sees the other. So
+where the list changes, `Schema::diff()` gives MariaDB's change, and the caller gives PostgreSQL's
+`ALTER TYPE`.
+
+**The `USING` of an enumerated type is the only one the builder writes.** PostgreSQL wants one wherever it
+casts nothing by itself, and only the caller knows what most of them should say. This one always says the
+same: the text of what the column held, as a value of the type.
 
 **On PostgreSQL a changed column leaves out what stays the same only where writing it costs
 something.** `modifyColumn()` redefines a column whole, so that it ends as its new definition says
