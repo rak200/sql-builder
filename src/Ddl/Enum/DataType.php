@@ -124,4 +124,16 @@ enum DataType: string
 
     /** A UUID, simulated as `BINARY(16)` where the engine has no native type. */
     case Uuid = 'UUID';
+
+    /**
+     * Whether a column of the type holds text in a character set and a collation, its own or its
+     * table's: the types of a string, `Enum` and `Set`.
+     */
+    public function isText(): bool
+    {
+        return match ($this) {
+            self::Char, self::VarChar, self::TinyText, self::Text, self::MediumText, self::LongText, self::Enum, self::Set => true,
+            default => false,
+        };
+    }
 }

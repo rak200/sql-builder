@@ -42,6 +42,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
  *     | array{type: 'RENAME TO', name: string}
  *     | array{type: 'RENAME COLUMN', old: string, new: string}
  *     | array{type: 'COMMENT', comment: string, from?: string}
+ *     | array{type: 'CHARSET', charset: string, collation: null|string, from: null|string, fromCollation: null|string}
  * )
  */
 class Table implements Reversible
@@ -72,6 +73,12 @@ class Table implements Reversible
 
     /** The lock the ALTER TABLE holds while it runs, from {@see lock()}, or null to leave it to the engine. */
     public private(set) ?AlterLock $lock = null;
+
+    /** The table's default character set (CREATE mode), from {@see charset()}, or null for its database's. */
+    public private(set) ?string $charset = null;
+
+    /** The table's default collation (CREATE mode), from {@see charset()}, or null for the one its character set has. */
+    public private(set) ?string $collation = null;
 
     /** How the engine makes the changes of the ALTER TABLE, from {@see algorithm()}, or null to leave it to the engine. */
     public private(set) ?AlterAlgorithm $algorithm = null;
@@ -458,6 +465,38 @@ class Table implements Reversible
     }
 
     /**
+     * Set the character set and the collation that a text column of the table takes where it names none,
+     * the character set's own collation where none is given. In `CREATE` mode they are the table's; in
+     * `ALTER` mode it queues a change to them, which holds them as they were where `$from`, and
+     * `$fromCollation` beside it, say so. The other statements ignore it.
+     *
+     * The change is for the columns to come, and for those the same ALTER TABLE adds or redefines
+     * without a character set of their own, whatever the order of the two. Any other column keeps what it
+     * had. {@see Schema::diff()} redefines each column that takes the table's.
+     *
+     * MariaDB alone has them on a table. PostgreSQL and SQLite have one character set for the whole
+     * database, and their dialects refuse this.
+     *
+     * @param string      $charset       the character set, such as `utf8mb4`
+     * @param null|string $collation     the collation, such as `utf8mb4_bin`, or null for the character set's own
+     * @param null|string $from          the character set the table had, for {@see reverse()}
+     * @param null|string $fromCollation the collation the table had, or null for that character set's own
+     */
+    public function charset(string $charset, ?string $collation = null, ?string $from = null, ?string $fromCollation = null): static
+    {
+        if ($this->mode === self::MODE_ALTER) {
+            $this->alterOperations[] = ['type' => 'CHARSET', 'charset' => $charset, 'collation' => $collation, 'from' => $from, 'fromCollation' => $fromCollation];
+
+            return $this;
+        }
+
+        $this->charset = $charset;
+        $this->collation = $collation;
+
+        return $this;
+    }
+
+    /**
      * Describe the table with a comment. In `CREATE` mode it is the table's comment; in `ALTER` mode it
      * queues a change to it, and an empty comment, `''`, removes the one the table has. The other
      * statements ignore it.
@@ -572,13 +611,13 @@ class Table implements Reversible
      *   back goes last among the table's columns, wherever it was before;
      * - a renamed column or table is renamed back. The table is renamed to the name it had, with its
      *   schema where the rename gave the new name one, and without where it did not.
-     * - a modified column, or the table's comment, is changed back, where the change holds what it was;
+     * - a modified column, or the table's comment or character set, is changed back, where the change holds what it was;
      * - a constraint validated is validated again, which does nothing to a valid one: PostgreSQL has no
      *   statement that takes a validation back, and a constraint stays as strict without one.
      *
      * @throws IrreversibleException for DROP TABLE and TRUNCATE TABLE, which hold neither the
      *                               table's definition nor its rows; for an ALTER TABLE that
-     *                               modifies a column or changes the comment without what it was,
+     *                               modifies a column or changes the comment or the character set without what it was,
      *                               which it then holds only as they will be; for a drop given only
      *                               a name; and for a constraint added with no name to drop it by
      */
@@ -661,6 +700,7 @@ class Table implements Reversible
      *     | array{type: 'RENAME TO', name: string}
      *     | array{type: 'MODIFY COLUMN', column: Column, from: Column}
      *     | array{type: 'COMMENT', comment: string, from: string}
+     *     | array{type: 'CHARSET', charset: string, collation: null|string, from: string, fromCollation: null|string}
      * )
      *
      * @throws IrreversibleException where the operation does not hold what undoing it takes
@@ -691,6 +731,9 @@ class Table implements Reversible
             'COMMENT' => isset($operation['from'])
                 ? ['type' => 'COMMENT', 'comment' => $operation['from'], 'from' => $operation['comment']]
                 : throw new IrreversibleException("comment() holds the comment of {$name} as it will be, not as it was, so it cannot be reversed; give it the comment it was, as from."),
+            'CHARSET' => $operation['from'] !== null
+                ? ['type' => 'CHARSET', 'charset' => $operation['from'], 'collation' => $operation['fromCollation'], 'from' => $operation['charset'], 'fromCollation' => $operation['collation']]
+                : throw new IrreversibleException("charset() holds the character set of {$name} as it will be, not as it was, so it cannot be reversed; give it the one it was, as from."),
         };
     }
 

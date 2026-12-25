@@ -92,6 +92,7 @@ had what. Where that matters, what undoes it is written by hand.
 | `renameTo()` | `renameTo()` the name the table had |
 | `modifyColumn($column, from: $was)` | `modifyColumn($was, from: $column)` |
 | `comment($comment, from: $was)` | `comment($was, from: $comment)` |
+| `charset($charset, from: $was)` | `charset($was, from: $charset)`, each with its collation |
 
 ```php
 $alter = Table::alter('users')
@@ -126,9 +127,9 @@ $widen->reverse()->algorithm(AlterAlgorithm::Copy);
 // ALTER TABLE `posts` MODIFY COLUMN `title` VARCHAR(50) NULL, ALGORITHM=COPY
 ```
 
-**A change is undone only where it holds what it changes.** `modifyColumn()` and `comment()`
+**A change is undone only where it holds what it changes.** `modifyColumn()`, `comment()` and `charset()`
 take what they change as it will be, which is all running them needs. Given `from`, the column under
-the same name or the comment as they were, they also hold what changing them back needs.
+the same name, the comment or the character set as they were, they also hold what changing them back needs.
 [`Schema::diff()`](schema-diff.md) gives every change it makes its `from`:
 
 ```php
@@ -174,7 +175,7 @@ it takes**:
   it drops, and `TRUNCATE TABLE`, which holds none of the rows it removes;
 - `CREATE OR REPLACE VIEW`, which may replace a view it holds no definition of;
 - `ALTER SEQUENCE`, which holds what it changes as it will be, not as it was, and so do
-  `modifyColumn()` and `comment()` in an `ALTER TABLE`, unless given what they change as `from`;
+  `modifyColumn()`, `comment()` and `charset()` in an `ALTER TABLE`, unless given what they change as `from`;
 - a drop given a name rather than a definition, and an index given to `dropIndex()` from
   `Index::drop()`;
 - a constraint added with no name, or as an expression, which no `DROP CONSTRAINT` can name;

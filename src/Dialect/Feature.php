@@ -196,6 +196,9 @@ enum Feature
     /** A character set of a column's own, from `Column::charset()`. */
     case ColumnCharset;
 
+    /** A character set and a collation that a table's columns take where they name none, from `Table::charset()`. */
+    case TableCharset;
+
     /** `ON UPDATE CURRENT_TIMESTAMP` on a column, from `Column::onUpdateCurrentTimestamp()`. */
     case OnUpdateCurrentTimestamp;
 

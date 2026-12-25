@@ -92,8 +92,8 @@ class Schema implements Reversible
      * definitions alone, with no database to read.
      *
      * It drops the indexes, the constraints and the columns that go, adds those that come, and
-     * changes a column, or the table's comment, that both define but differently; an index or a
-     * constraint that changes is dropped and added again. What goes is dropped first, under the names
+     * changes a column, or the table's comment or character set, that both define but differently; an
+     * index or a constraint that changes is dropped and added again. What goes is dropped first, under the names
      * the table has, and what comes is added last, under the names it gets, which renaming the table
      * and the columns `$renamedColumns` names gives it in between. Each operation holds what undoing
      * it takes, so {@see Table::reverse()} turns the ALTER TABLE back. Where the two define the same
@@ -109,6 +109,9 @@ class Schema implements Reversible
      * NULL, which every engine makes it, and without its `primaryKey()` mark, as the key stays. A
      * column keeps its place, and one added goes last.
      *
+     * Where the table's character set or collation differs, each text column that names neither is
+     * changed too, even where both definitions write it alike, as it takes the table's in each.
+     *
      * @param Table                     $before         the table as it is, from {@see Table::create()}
      * @param Table                     $after          the table as it will be, from {@see Table::create()}
      * @param array<int|string, string> $renamedColumns each column renamed, by its name in `$before`, to its name in
@@ -117,6 +120,7 @@ class Schema implements Reversible
      * @throws InvalidArgumentException for a definition that is not from `Table::create()`, a table that
      *                                  moves to another schema, a rename of a column either table
      *                                  lacks or to a name `$before` has or another rename takes, a
+     *                                  character set that `$after` leaves out and `$before` has, a
      *                                  constraint with no name that goes, which nothing could drop,
      *                                  and a column that gains or loses its `primaryKey()` mark,
      *                                  which names no key to drop
@@ -177,10 +181,19 @@ class Schema implements Reversible
             $alter->renameColumn((string) $from, $to);
         }
 
+        $recharset = [$before->charset, $before->collation] !== [$after->charset, $after->collation];
+        if ($recharset) {
+            if ($after->charset === null) {
+                throw new InvalidArgumentException("diff() would take the character set {$before->charset} off {$after->name}, and no definition says which one its database gives it; name it with charset() in both.");
+            }
+
+            $alter->charset($after->charset, $after->collation, $before->charset, $before->collation);
+        }
+
         [$oldKey, $newKey] = [self::keyColumns($before), self::keyColumns($after)];
         foreach ($new as $column) {
             $was = $kept[$column->name] ?? null;
-            $change = $was === null ? null : self::change($was, $column, in_array($was->name, $oldKey, true), in_array($column->name, $newKey, true));
+            $change = $was === null ? null : self::change($was, $column, in_array($was->name, $oldKey, true), in_array($column->name, $newKey, true), $recharset && self::takesTheTables($column));
             if ($change !== null) {
                 $alter->modifyColumn($change[1], $change[0]);
             }
@@ -443,18 +456,21 @@ class Schema implements Reversible
      * A comment one of them has and the other lacks is an empty one on the other, which removes it
      * where the engine keeps a comment apart from the definition, as PostgreSQL does.
      *
+     * @param bool $recharset whether the column takes its table's character set, which changes, so that the two
+     *                        differ even where they are written alike
+     *
      * @return null|array{Column, Column}
      *
      * @throws InvalidArgumentException for a column that gains or loses its `primaryKey()` mark
      */
-    private static function change(Column $was, Column $column, bool $wasKeyed, bool $keyed): ?array
+    private static function change(Column $was, Column $column, bool $wasKeyed, bool $keyed, bool $recharset): ?array
     {
         if ($was->primaryKey !== $column->primaryKey) {
             throw new InvalidArgumentException("diff() would change the primary key of {$column->name} through its primaryKey() mark, which names no key to drop; give the table a PrimaryKey with a name.");
         }
 
         [$from, $to] = [self::settled($was, $column->name, $wasKeyed), self::settled($column, $column->name, $keyed)];
-        if (self::columnSql($from) === self::columnSql($to)) {
+        if (!$recharset && self::columnSql($from) === self::columnSql($to)) {
             return null;
         }
 
@@ -475,6 +491,12 @@ class Schema implements Reversible
         $settled = (clone $column)->name($name)->primaryKey(false);
 
         return $keyed ? $settled->nullable(false) : $settled;
+    }
+
+    /** Whether the column is a text that takes the character set and the collation of its table. */
+    private static function takesTheTables(Column $column): bool
+    {
+        return $column->type->isText() && $column->charset === null && $column->collation === null;
     }
 
     /** The column's definition, as the default dialect renders it, an empty comment as none. */

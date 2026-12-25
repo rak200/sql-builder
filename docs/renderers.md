@@ -307,6 +307,10 @@ MariaDB's override both to refuse a comment it would not keep as written; Postgr
 override both to refuse one, PostgreSQL's because `renderStatements()` gives it a `COMMENT ON`
 instead.
 
+**A table's character set renders through `TableRenderer::renderCharset()`**, which writes MariaDB's
+`CHARACTER SET name COLLATE name` before the comment, and which PostgreSQL's and SQLite's override to
+refuse. MariaDB's `inOrder()` puts a change of it before every other operation.
+
 `SqliteDialect` also overrides `quoteValue()` and `columnType()`. Five default renderers keep each
 step it changes in a protected method of its own: `SelectRenderer::renderLock()`, which MariaDB's
 and PostgreSQL's override too, beside `renderLockStrength()` and `renderDistinct()`, which MariaDB's

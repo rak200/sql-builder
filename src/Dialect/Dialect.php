@@ -800,8 +800,7 @@ abstract class Dialect
             throw new InvalidArgumentException("UNSIGNED goes on a number alone, and {$column->name} is {$column->type->value}.");
         }
 
-        $texts = [DataType::Char, DataType::VarChar, DataType::TinyText, DataType::Text, DataType::MediumText, DataType::LongText, DataType::Enum, DataType::Set];
-        if (($column->charset !== null || $column->collation !== null) && !in_array($column->type, $texts, true)) {
+        if (($column->charset !== null || $column->collation !== null) && !$column->type->isText()) {
             throw new InvalidArgumentException("A character set and a collation go on a text column alone, and {$column->name} is {$column->type->value}.");
         }
 

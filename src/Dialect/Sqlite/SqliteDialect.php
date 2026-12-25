@@ -136,7 +136,7 @@ class SqliteDialect extends DefaultDialect
             Feature::ConcurrentIndex, Feature::ModifyGeneratedColumn, Feature::Comments, Feature::CommentInTable, Feature::NotValidConstraint,
             Feature::AlterLockAlgorithm, Feature::Privileges, Feature::AllTablesPrivileges, Feature::FutureTablesPrivileges,
             Feature::SchemaPrivileges, Feature::TruncatePrivilege, Feature::DefinitionPrivileges, Feature::AllPrivilegesOnColumns,
-            Feature::UserHost, Feature::EnumColumn, Feature::UnsignedColumn, Feature::ColumnCharset, Feature::OnUpdateCurrentTimestamp => false,
+            Feature::UserHost, Feature::EnumColumn, Feature::UnsignedColumn, Feature::ColumnCharset, Feature::TableCharset, Feature::OnUpdateCurrentTimestamp => false,
             default => parent::supportedSince($feature),
         };
     }
