@@ -20,6 +20,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JoinRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SetRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\WindowRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
@@ -27,9 +28,9 @@ use Rak200\SqlBuilder\Dml\Set;
 /**
  * The SELECT features MariaDB has no form of, or spells its own way.
  *
- * The MariaDB dialect refuses LATERAL and FULL joins, CUBE and GROUPING SETS, renders a ROLLUP that
- * is the whole GROUP BY as `WITH ROLLUP`, and emulates NULL placement. What each renders here was
- * executed against MariaDB 11.8 and 13.1 when the behaviour was written (#36). It also reads a set
+ * The MariaDB dialect refuses LATERAL and FULL joins, CUBE, GROUPING SETS and a GROUPS frame, renders a
+ * ROLLUP that is the whole GROUP BY as `WITH ROLLUP`, and emulates NULL placement. What each renders here
+ * was executed against MariaDB 11.8 and 13.1 when the behaviour was written (#36). It also reads a set
  * operand with a WITH of its own from a derived table, as executed against 10.5, 11.8 and 13.1 (#127).
  *
  * @internal
@@ -39,6 +40,7 @@ use Rak200\SqlBuilder\Dml\Set;
 #[CoversClass(GroupingExpressionRenderer::class)]
 #[CoversClass(OrderRenderer::class)]
 #[CoversClass(SetRenderer::class)]
+#[CoversClass(WindowRenderer::class)]
 #[CoversClass(MariaDbDialect::class)]
 final class MariaDbSelectFeaturesTest extends TestCase
 {
@@ -186,6 +188,33 @@ final class MariaDbSelectFeaturesTest extends TestCase
                 'MariaDB does not support GROUPING SETS.',
             ],
         ];
+    }
+
+    /** A frame that groups() sets is refused, naming the form MariaDB runs (#204). */
+    public function testAGroupsFrameIsRefused(): void
+    {
+        $query = Select::create()
+            ->select(Expression::over(Expression::sum('n'), Window::create()->orderBy('n')->groups('BETWEEN 1 PRECEDING AND CURRENT ROW')))
+            ->from('t')
+        ;
+
+        $this->expectException(UnsupportedFeatureException::class);
+        $this->expectExceptionMessage(
+            'MariaDB does not support GROUPS frames; number the groups with DENSE_RANK() over the same '
+            . 'PARTITION BY and ORDER BY in a derived table, and use range() over that number.'
+        );
+
+        $query->toSql(new MariaDbDialect('13.1'));
+    }
+
+    /** The other frames render, and so does one given whole, whatever it says. */
+    public function testAnyOtherFrameRenders(): void
+    {
+        $framed = static fn (Window $window): string => $window->orderBy('n')->toSql(new MariaDbDialect());
+
+        $this->assertSame('(ORDER BY `n` ASC ROWS UNBOUNDED PRECEDING)', $framed(Window::create()->rows('UNBOUNDED PRECEDING')));
+        $this->assertSame('(ORDER BY `n` ASC RANGE UNBOUNDED PRECEDING)', $framed(Window::create()->range('UNBOUNDED PRECEDING')));
+        $this->assertSame('(ORDER BY `n` ASC GROUPS UNBOUNDED PRECEDING)', $framed(Window::create()->frame('GROUPS UNBOUNDED PRECEDING')));
     }
 
     public function testAnOrderWithoutNullPlacementIsUnchanged(): void

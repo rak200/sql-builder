@@ -113,6 +113,9 @@ enum Feature
     /** `GROUPING SETS` in a GROUP BY, from `Expr::groupingSets()`. */
     case GroupingSets;
 
+    /** A `GROUPS` frame in a window, from `Window::groups()`. */
+    case GroupsFrame;
+
     /**
      * A lock on the rows a SELECT reads, from `Select::forUpdate()` or `Select::forShare()`, and
      * `NOWAIT` on it, which every engine with row locks has.
@@ -195,7 +198,7 @@ enum Feature
     /** A rename beside another operation of the same `Table::alter()`. */
     case RenameWithOtherChanges;
 
-    /** A foreign key dropped by its definition and added again by its name in the same `Table::alter()`, as `Schema::diff()` changes one. */
+    /** A foreign key given to `dropConstraint()` and added again by its name in the same `Table::alter()`, as `Schema::diff()` changes one. */
     case RedefineForeignKey;
 
     /**

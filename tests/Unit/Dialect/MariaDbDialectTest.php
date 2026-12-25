@@ -47,6 +47,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ViewRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\WindowRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Delete;
 use Rak200\SqlBuilder\Dml\Insert;
@@ -318,6 +319,7 @@ final class MariaDbDialectTest extends TestCase
             'joinRenderer' => ['joinRenderer', JoinRenderer::class],
             'orderRenderer' => ['orderRenderer', OrderRenderer::class],
             'groupingExpressionRenderer' => ['groupingExpressionRenderer', GroupingExpressionRenderer::class],
+            'windowRenderer' => ['windowRenderer', WindowRenderer::class],
             'viewRenderer' => ['viewRenderer', ViewRenderer::class],
             'sequenceRenderer' => ['sequenceRenderer', SequenceRenderer::class],
             'privilegeRenderer' => ['privilegeRenderer', PrivilegeRenderer::class],
@@ -372,6 +374,7 @@ final class MariaDbDialectTest extends TestCase
     {
         $this->assertSame('INSERT INTO `t` (`a`) VALUES (1) RETURNING `a`', Insert::create()->into('t')->columns('a')->values(1)->returning('a')->toSql(new MariaDbDialect()));
         $this->assertSame('UPDATE `t` SET `a` = 1 RETURNING `a`', Update::create()->table('t')->set('a', 1)->returning('a')->toSql(new MariaDbDialect('13.0')));
+        $this->assertSame('UPDATE `t` SET `a` = 1 RETURNING `a`', Update::create()->table('t')->set('a', 1)->returning('a')->toSql(new MariaDbDialect('13')));
         $this->assertSame('DELETE FROM `t` RETURNING `a`', Delete::create()->from('t')->returning('a')->toSql(new MariaDbDialect()));
     }
 

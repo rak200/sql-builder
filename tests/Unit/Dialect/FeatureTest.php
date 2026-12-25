@@ -13,6 +13,7 @@ use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expression\Grouping;
 use Rak200\SqlBuilder\Common\Order;
+use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
@@ -167,6 +168,7 @@ final class FeatureTest extends TestCase
             Feature::Rollup => [static fn (Dialect $d): string => $grouped(Expr::rollup('a'))->toSql($d)],
             Feature::Cube => [static fn (Dialect $d): string => $grouped(Expr::cube('a'))->toSql($d)],
             Feature::GroupingSets => [static fn (Dialect $d): string => $grouped(Expr::groupingSets(['a'], []))->toSql($d)],
+            Feature::GroupsFrame => [static fn (Dialect $d): string => Select::create()->from('t')->select(Expr::over(Expr::sum('a'), Window::create()->orderBy('a')->groups('UNBOUNDED PRECEDING')))->toSql($d)],
             Feature::RowLocking => [
                 static fn (Dialect $d): string => $query()->forUpdate()->toSql($d),
                 static fn (Dialect $d): string => $query()->forShare()->toSql($d),
@@ -235,9 +237,7 @@ final class FeatureTest extends TestCase
                 static fn (Dialect $d): string => implode('; ', Table::alter('t')->renameColumn('a', 'b')->addColumn($column('c'))->toStatements($d)),
             ],
             Feature::RenameWithOtherChanges => [static fn (Dialect $d): string => Table::alter('t')->renameColumn('a', 'b')->addColumn($column('c'))->toSql($d)],
-            Feature::RedefineForeignKey => [
-                static fn (Dialect $d): string => Table::alter('t')->dropConstraint($key())->constraint($key()->onDelete(ForeignKeyAction::CASCADE))->toSql($d),
-            ],
+            Feature::RedefineForeignKey => [static fn (Dialect $d): string => Table::alter('t')->dropConstraint($key())->constraint($key()->onDelete(ForeignKeyAction::CASCADE))->toSql($d)],
             Feature::NotValidConstraint => [
                 static fn (Dialect $d): string => Table::alter('t')->constraint($key()->notValid())->toSql($d),
                 static fn (Dialect $d): string => Table::alter('t')->constraint(Check::create('t_ck')->condition('a > 0')->notValid())->toSql($d),

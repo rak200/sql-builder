@@ -57,7 +57,7 @@ A dialect renders for one version of its engine, from MariaDB 12.3 and PostgreSQ
 |---------|-------------------|-----------|
 | `DefaultDialect` | backticks (`` ` ``) | Permissive baseline; accepts every feature the builders expose |
 | `PostgresDialect` | double quotes (`"`) | PostgreSQL 18 and later; rejects `ON DUPLICATE KEY UPDATE`, a targetless `ON CONFLICT DO UPDATE`, `CREATE VIEW IF NOT EXISTS`, a rename beside another `ALTER TABLE` operation, a constraint's validation beside an operation that is not one, a schema in a table's new name, a column changed between written, stored and virtual, `LOCK` and `ALGORITHM` on an `ALTER TABLE`, `ORDER BY` / `LIMIT` on UPDATE and DELETE, a lock beside `GROUP BY`, `HAVING`, `DISTINCT` or `DISTINCT ON` or on a set operand, `CASCADE` on a concurrent DROP INDEX, a primary key on a virtual generated column, an `ENUM` and a `SET`, an unsigned number and `ON UPDATE CURRENT_TIMESTAMP` on a column, and a character set on a table or a column; renders DDL with PostgreSQL's type names, identity columns and `ALTER COLUMN`, a generated column's change as `SET EXPRESSION`, a changed column without the type or the expression it keeps, and through `toStatements()` an index after its table, a rename in an `ALTER TABLE` of its own, the validations of constraints in another, and a comment in a `COMMENT ON` of its own; casts the first part of `Expr::concat()` and the value of `stringAgg()` to `TEXT`, and gives `extract()` the whole second; reads JSON through a cast to `jsonb`; writes a date and time with its UTC offset, inline and bound |
-| `MariaDbDialect` | backticks (`` ` ``) | MariaDB 12.3 and later, with `RETURNING` on UPDATE from 13.0; writes `Update::from()` and `Delete::using()` as its multi-table UPDATE and DELETE, refusing `RETURNING` beside both and `ORDER BY` beside the first; rejects `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`, `DISTINCT ON`, a lock that names its tables (`OF`), temporary views, `SET DEFAULT` on a foreign key, a constraint added `NOT VALID` or validated, a table's rename under `LOCK=NONE`, `LOCK=SHARED` or `ALGORITHM=COPY`, a constraint dropped by its name under the last, `NOT NULL` or a primary key on a generated column, a comment past 1024 characters on a column or 2048 on a table or with a character beyond U+FFFF, a value of an `ENUM` or a `SET` that ends with a space, and an index on an expression, with `NULLS FIRST` / `NULLS LAST`, a `WHERE`, an `INCLUDE` or a method other than a B-tree; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, a share lock as `LOCK IN SHARE MODE`, a concurrent index as `LOCK=NONE`, and a generated column without `NULL`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`, `doNothing()` included, `Expr::excluded()` → `VALUES()` and `defaultValues()` → `() VALUES ()`; rejects a constraint as the conflict target; rewrites null-safe operators to `<=>`; writes `Expr::concat()` as `CONCAT()`, `random()` as `RAND()`, `dateAdd()` as `DATE_ADD()` and `stringAgg()` as `GROUP_CONCAT()`, names `cast()`'s types as MariaDB's `CAST` takes them, and moves an aggregate's `filter()` into its argument as a `CASE`, refusing it on a function that might not skip NULL; reads JSON with `JSON_EXTRACT()` and searches it with `JSON_CONTAINS()`; declares `Jsonb` as `JSON` and `TimestampTz` as `TIMESTAMP`; reads a set operand with a `WITH` of its own from a derived table; simulates schemas via name-prefix flattening, or writes each as a database with `SchemaNames::Database` |
+| `MariaDbDialect` | backticks (`` ` ``) | MariaDB 12.3 and later, with `RETURNING` on UPDATE from 13.0; writes `Update::from()` and `Delete::using()` as its multi-table UPDATE and DELETE, refusing `RETURNING` beside both and `ORDER BY` beside the first; rejects `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`, a window's `GROUPS` frame, `DISTINCT ON`, a lock that names its tables (`OF`), temporary views, `SET DEFAULT` on a foreign key, a constraint added `NOT VALID` or validated, a table's rename under `LOCK=NONE`, `LOCK=SHARED` or `ALGORITHM=COPY`, a constraint dropped by its name under the last, `NOT NULL` or a primary key on a generated column, a comment past 1024 characters on a column or 2048 on a table or with a character beyond U+FFFF, a value of an `ENUM` or a `SET` that ends with a space, and an index on an expression, with `NULLS FIRST` / `NULLS LAST`, a `WHERE`, an `INCLUDE` or a method other than a B-tree; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, a share lock as `LOCK IN SHARE MODE`, a concurrent index as `LOCK=NONE`, and a generated column without `NULL`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`, `doNothing()` included, `Expr::excluded()` → `VALUES()` and `defaultValues()` → `() VALUES ()`; rejects a constraint as the conflict target; rewrites null-safe operators to `<=>`; writes `Expr::concat()` as `CONCAT()`, `random()` as `RAND()`, `dateAdd()` as `DATE_ADD()` and `stringAgg()` as `GROUP_CONCAT()`, names `cast()`'s types as MariaDB's `CAST` takes them, and moves an aggregate's `filter()` into its argument as a `CASE`, refusing it on a function that might not skip NULL; reads JSON with `JSON_EXTRACT()` and searches it with `JSON_CONTAINS()`; declares `Jsonb` as `JSON` and `TimestampTz` as `TIMESTAMP`; reads a set operand with a `WITH` of its own from a derived table; simulates schemas via name-prefix flattening, or writes each as a database with `SchemaNames::Database` |
 | `SqliteDialect` | backticks (`` ` ``) | SQLite 3.39+, and 3.44+ for an ordered `Expr::stringAgg()`; doubles only the single quote and writes a boolean as `1` / `0`; writes `cast()` to a date or a time, `extract()`, `dateAdd()`, `random()` and `stringAgg()` with SQLite's own functions; reads JSON with `->` and searches it with `json_each()`, refusing a key that holds a double quote; renders set operands bare, one that is a set of its own from a derived table, null-safe operators as `IS` / `IS NOT`, and DDL in SQLite's forms: `INTEGER PRIMARY KEY AUTOINCREMENT`, `NOT NULL` on each column a `PrimaryKey` constraint names, a non-literal `DEFAULT` in parentheses, TRUNCATE as `DELETE FROM`; writes `DELETE ... USING` as `WHERE EXISTS` over its tables; rejects `ON DUPLICATE KEY UPDATE`, a constraint as the conflict target, an upsert after `DEFAULT VALUES`, `ORDER BY` / `LIMIT` on UPDATE and DELETE, `MERGE`, `LATERAL`, `ROLLUP`, `CUBE`, `GROUPING SETS`, `ANY` / `SOME` / `ALL`, `DISTINCT ON`, row locks, `EXCEPT ALL` / `INTERSECT ALL`, sequences, schema DDL, an index with `NULLS FIRST` / `NULLS LAST`, an `INCLUDE`, a method other than a B-tree or `concurrently()`, a primary key on a generated column, an `ENUM` and a `SET`, an unsigned number and `ON UPDATE CURRENT_TIMESTAMP` on a column, a character set on a table or a column, a comment on a table or a column, an index inside `CREATE TABLE`, `LOCK` and `ALGORITHM` on an `ALTER TABLE`, and every `ALTER TABLE` but one added, dropped or renamed column or a renamed table, which `toStatements()` gives an index after its table and each operation a statement of its own |
 
 Every dialect quotes each part of a qualified name on its own and doubles its quote character inside
@@ -112,10 +112,11 @@ new MariaDbDialect('latest');                          // InvalidArgumentExcepti
 
 **A dialect with no version renders for the oldest it takes**, so that what it renders runs on every
 server of the engine that the library supports. `versionAtLeast()` compares the version a dialect
-renders for:
+renders for, and takes a number that a version leaves out as zero:
 
 ```php
 new MariaDbDialect('13.1')->versionAtLeast('13.0'); // true
+new MariaDbDialect('13')->versionAtLeast('13.0');   // true
 new MariaDbDialect()->versionAtLeast('13.0');       // false
 new MariaDbDialect()->versionAtLeast('12.3');       // true
 ```
@@ -227,6 +228,7 @@ those the oldest MariaDB and PostgreSQL run: `InsertReturning`, `DeleteReturning
 | `ROLLUP` — `Feature::Rollup` | ✅ | ✅ | ✅ *(as `WITH ROLLUP`)* | ❌ |
 | `CUBE` — `Feature::Cube` | ✅ | ✅ | ❌ | ❌ |
 | `GROUPING SETS` — `Feature::GroupingSets` | ✅ | ✅ | ❌ | ❌ |
+| A `GROUPS` frame, `Window::groups()` — `Feature::GroupsFrame` | ✅ | ✅ | ❌ | ✅ |
 | A row lock, `FOR UPDATE` or `FOR SHARE`, waiting or `NOWAIT` — `Feature::RowLocking` | ✅ | ✅ | ✅ *(`FOR SHARE` as `LOCK IN SHARE MODE`)* | ❌ |
 | `SKIP LOCKED` on a lock — `Feature::LockSkipLocked` | ✅ | ✅ | ✅ | ❌ |
 | A lock on the tables named, `OF` — `Feature::LockOf` | ✅ | ✅ | ❌ | ❌ |
@@ -312,6 +314,11 @@ wrong. `toStatements()` gives the second an `ALTER TABLE` of its own, and `toSql
 - **A foreign key dropped by its name alone and added again by it.** `DROP CONSTRAINT` and an added
   key of the same name fail together with error 1826. Beside `DROP FOREIGN KEY`, which the constraint
   itself renders where `dropConstraint()` is given it, MariaDB takes both.
+- **A `CHECK` added by the name of a foreign key given to `dropConstraint()`.** MariaDB refuses the two
+  with the same error. After a drop that gives the name alone the `CHECK` is not split: a `CHECK` changed
+  by its name runs in one statement, which leaves the table the one it had where a row breaks the new
+  one. Where the name was a foreign key's, MariaDB refuses that statement, so give `dropConstraint()` the
+  key itself.
 - **A change to a column, or its drop, beside its rename.** MariaDB reports the column unknown, by
   either name and in either order.
 - **A table's rename beside any other operation.** MariaDB runs it, but where the statement copies the
@@ -340,6 +347,10 @@ with the same rows. PostgreSQL rejects `DISTINCT` beside it, in either order, an
 which its dialect refuses, and an ORDER BY that does not start with its expressions, which it
 reports itself, as it matches a qualified column with an unqualified one and a position with the
 column at it.
+
+**A `GROUPS` frame was measured on MariaDB 12.3 and 13.1, PostgreSQL 18 and 19 and SQLite 3.40 and
+3.46.** MariaDB rejects it as a syntax error, and runs the `DENSE_RANK()` form its refusal names, which
+gives the sums PostgreSQL gives both ([Expressions](expressions.md#window-functions-over)).
 
 **The portable functions were measured on MariaDB 12.3 and 13.1, PostgreSQL 18 and 19 and SQLite 3.40,
 3.46 and 3.54**, and the test suite runs each of them on every engine. MariaDB reads `||` as a

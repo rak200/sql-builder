@@ -95,9 +95,34 @@ final class DialectTest extends TestCase
 
         yield 'the threshold' => ['13.0', true];
 
+        yield 'the threshold, without its last number' => ['13', true];
+
         yield 'a release of it' => ['13.0.2', true];
 
         yield 'a later one' => ['13.1', true];
+    }
+
+    /** A number that either version leaves out counts as zero, where version_compare() puts 13 below 13.0 (#206). */
+    #[DataProvider('versionsOfAnotherLength')]
+    public function testANumberAVersionLeavesOutCountsAsZero(string $own, string $asked, bool $atLeast): void
+    {
+        $this->assertSame($atLeast, new DefaultDialect($own)->versionAtLeast($asked));
+    }
+
+    /** @return iterable<string, array{string, string, bool}> */
+    public static function versionsOfAnotherLength(): iterable
+    {
+        yield "the dialect's leaves one out" => ['13', '13.0', true];
+
+        yield "the dialect's leaves two out" => ['13', '13.0.0', true];
+
+        yield 'the one asked for leaves one out' => ['13.0', '13', true];
+
+        yield 'a number left out is below any but zero' => ['13', '13.0.1', false];
+
+        yield 'a zero before the last number stays' => ['10', '10.0.5', false];
+
+        yield 'a number that ends in zero is not one' => ['11.1', '11.10', false];
     }
 
     public function testAFeatureForNoVersionOrForEveryOneIgnoresTheVersion(): void

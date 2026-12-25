@@ -136,7 +136,7 @@ $running = Expr::over(
 $query = Select::create()->select('user_id', $running)->from('payments');
 ```
 
-`Window` exposes `partitionBy()`, `orderBy()`, plus `rows()` / `range()` / `groups()` shorthands or a raw `frame()` setter for any standards-compliant frame clause.
+`Window` exposes `partitionBy()`, `orderBy()`, plus `rows()` / `range()` / `groups()` shorthands or a raw `frame()` setter for any standards-compliant frame clause. MariaDB has no `GROUPS` frame, and its dialects refuse `groups()`.
 
 ### `CASE WHEN`
 

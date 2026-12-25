@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 
+use Rak200\SqlBuilder\Ddl\Check;
+use Rak200\SqlBuilder\Ddl\Constraint;
 use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
 use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
@@ -36,9 +38,14 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *
  * An operation MariaDB refuses beside one before it in the same ALTER TABLE starts the next one, which
  * {@see Table::toStatements()} gives it, and `toSql()` refuses: a change to a column, or its drop,
- * beside its rename, which MariaDB refuses by either name and in either order; and a foreign key added
- * by the name of a constraint that `DROP CONSTRAINT` drops, as MariaDB takes the two together only
- * where `DROP FOREIGN KEY` drops it.
+ * beside its rename, which MariaDB refuses by either name and in either order; a `CHECK` added by the
+ * name of a foreign key the statement drops, which MariaDB holds until the statement ends (MDEV-30416);
+ * and a foreign key added by the name of a constraint that `DROP CONSTRAINT` drops, as MariaDB takes the
+ * two together only where `DROP FOREIGN KEY` drops it.
+ *
+ * A name alone does not say what `dropConstraint()` drops, so the dialect takes it for one of the kind
+ * added. A `CHECK` after it stays, as MariaDB changes one in a single ALTER TABLE, which leaves the table
+ * the `CHECK` it had where a row breaks the new one.
  *
  * A rename of the table beside any other operation is refused there too, though MariaDB runs it. Where
  * one ALTER TABLE renames the table and copies it, MariaDB drops the table's foreign keys, and leaves
@@ -108,8 +115,8 @@ class TableRenderer extends BaseTableRenderer
 
     /**
      * Whether the operation starts the next ALTER TABLE, given those queued before it in this one: a
-     * change to a column, or its drop, beside its rename; a foreign key added by the name of a constraint
-     * dropped by its name alone; and any operation beside a rename of the table.
+     * change to a column, or its drop, beside its rename; a constraint added by the name of a foreign key
+     * dropped, where MariaDB still holds it; and any operation beside a rename of the table.
      *
      * @param list<AlterOperation> $queued
      * @param AlterOperation       $operation
@@ -228,13 +235,40 @@ class TableRenderer extends BaseTableRenderer
                 return "MariaDB takes no change to column {$column} beside its rename in one ALTER TABLE.";
             }
 
-            $key = self::namedAgain($before, $operation);
-            if ($key !== null) {
-                return "MariaDB takes no foreign key added by the name of one that DROP CONSTRAINT drops in the same ALTER TABLE; give dropConstraint() the constraint {$key} itself, not its name.";
+            $held = self::heldName($before, $operation);
+            if ($held !== null) {
+                return $held;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Why the constraint the second operation adds cannot take its name yet, or null where it can: the
+     * first drops the foreign key that has it, by its definition, or by the name alone where the one
+     * added is a foreign key.
+     *
+     * @param AlterOperation $drop
+     * @param AlterOperation $add
+     */
+    private static function heldName(array $drop, array $add): ?string
+    {
+        if ($drop['type'] !== 'DROP CONSTRAINT' || $add['type'] !== 'ADD CONSTRAINT') {
+            return null;
+        }
+
+        $dropped = $drop['constraint'] ?? null;
+        $added = $add['constraint'];
+        if (!$added instanceof Constraint || $added->name !== $drop['name']) {
+            return null;
+        }
+
+        return match (true) {
+            $added instanceof Check && $dropped instanceof ForeignKey => "MariaDB takes no CHECK {$added->name} beside the drop of the foreign key by that name in one ALTER TABLE.",
+            $added instanceof ForeignKey && $dropped === null => "MariaDB takes no foreign key added by the name of one that DROP CONSTRAINT drops in the same ALTER TABLE; give dropConstraint() the foreign key {$added->name} itself, not its name.",
+            default => null,
+        };
     }
 
     /**
@@ -258,20 +292,5 @@ class TableRenderer extends BaseTableRenderer
         };
 
         return in_array($column, [$rename['old'], $rename['new']], true) ? $column : null;
-    }
-
-    /**
-     * The name of the foreign key the second operation adds, where the first drops a constraint by that
-     * name alone; null where it does not, or holds the definition of the constraint it drops.
-     *
-     * @param AlterOperation $drop
-     * @param AlterOperation $add
-     */
-    private static function namedAgain(array $drop, array $add): ?string
-    {
-        return $drop['type'] === 'DROP CONSTRAINT' && !isset($drop['constraint'])
-            && $add['type'] === 'ADD CONSTRAINT' && $add['constraint'] instanceof ForeignKey && $add['constraint']->name === $drop['name']
-            ? $drop['name']
-            : null;
     }
 }

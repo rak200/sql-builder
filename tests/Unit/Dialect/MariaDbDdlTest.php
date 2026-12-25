@@ -263,10 +263,11 @@ final class MariaDbDdlTest extends TestCase
     /**
      * What MariaDB refuses in one ALTER TABLE beside an operation before it starts the next ALTER
      * TABLE, which the operations after it join: a change to a column, or its drop, beside its rename,
-     * by either name and in either order, and a foreign key added by the name of one dropped by that
-     * name alone. Every other operation joins the one before it, but a rename of the table (#163). That
-     * one comes after them all, wherever it was queued, in an ALTER TABLE of its own, so the others name
-     * the table as it was, a foreign key on the table itself included.
+     * by either name and in either order, and a constraint added by the name of a foreign key dropped: a
+     * CHECK, or another foreign key where the drop gives the name alone (#205). A CHECK after a drop by its
+     * name stays beside it, as one changed that way does. Every other operation joins the one before it, but
+     * a rename of the table (#163). That one comes after them all, wherever it was queued, in an ALTER TABLE
+     * of its own, so the others name the table as it was, a foreign key on the table itself included.
      *
      * @param Closure(): Table $table
      * @param list<string>     $statements
@@ -283,6 +284,7 @@ final class MariaDbDdlTest extends TestCase
         $key = static fn (string $name = 'fk'): ForeignKey => ForeignKey::create($name)->columns(['a'])->references('r', ['id']);
         $big = static fn (string $name): Column => Column::create($name, DataType::BigInt);
         $cascade = 'ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `r` (`id`) ON DELETE CASCADE';
+        $check = static fn (): Check => Check::create('fk')->condition('a > 0');
 
         return [
             'a change to a renamed column, by its new name' => [
@@ -319,6 +321,31 @@ final class MariaDbDdlTest extends TestCase
                 static fn (): Table => Table::alter('t')->dropConstraint('fk')->addColumn($big('b'))->constraint($key()->onDelete(ForeignKeyAction::CASCADE)),
                 new MariaDbDialect(),
                 ['ALTER TABLE `t` DROP CONSTRAINT `fk`, ADD COLUMN `b` BIGINT NULL', "ALTER TABLE `t` {$cascade}"],
+            ],
+            'a foreign key added by the name of a CHECK dropped' => [
+                static fn (): Table => Table::alter('t')->dropConstraint($check())->constraint($key()->onDelete(ForeignKeyAction::CASCADE)),
+                new MariaDbDialect(),
+                ["ALTER TABLE `t` DROP CONSTRAINT `fk`, {$cascade}"],
+            ],
+            'a CHECK added by the name of a foreign key dropped' => [
+                static fn (): Table => Table::alter('t')->dropConstraint($key())->constraint($check())->addColumn($big('b')),
+                new MariaDbDialect('13.1'),
+                ['ALTER TABLE `t` DROP FOREIGN KEY `fk`', 'ALTER TABLE `t` ADD CONSTRAINT `fk` CHECK (a > 0), ADD COLUMN `b` BIGINT NULL'],
+            ],
+            'a CHECK added after a drop by its name' => [
+                static fn (): Table => Table::alter('t')->dropConstraint('ck')->constraint(Check::create('ck')->condition('a > 1')),
+                new MariaDbDialect(),
+                ['ALTER TABLE `t` DROP CONSTRAINT `ck`, ADD CONSTRAINT `ck` CHECK (a > 1)'],
+            ],
+            'a constraint written by hand after the drop of a foreign key' => [
+                static fn (): Table => Table::alter('t')->dropConstraint($key())->constraint(Expr::raw('CONSTRAINT `fk` CHECK (a > 0)')),
+                new MariaDbDialect(),
+                ['ALTER TABLE `t` DROP FOREIGN KEY `fk`, ADD CONSTRAINT `fk` CHECK (a > 0)'],
+            ],
+            'a UNIQUE added by the name of a foreign key dropped, or a CHECK by another' => [
+                static fn (): Table => Table::alter('t')->dropConstraint($key())->constraint(UniqueKey::create('fk')->columns(['a']))->constraint(Check::create('ck')->condition('a > 0')),
+                new MariaDbDialect('13.1'),
+                ['ALTER TABLE `t` DROP FOREIGN KEY `fk`, ADD CONSTRAINT `fk` UNIQUE (`a`), ADD CONSTRAINT `ck` CHECK (a > 0)'],
             ],
             'a foreign key added by another name, after a drop by its definition and one by its name' => [
                 static fn (): Table => Table::alter('t')->dropConstraint($key())->dropConstraint('fk1')->constraint($key('fk2')),
@@ -507,8 +534,13 @@ final class MariaDbDdlTest extends TestCase
                 "MariaDB takes no change to column a beside its rename in one ALTER TABLE.{$apart}",
             ],
             'a foreign key added again after a drop by its name' => [
-                static fn (): string => Table::alter('t')->dropConstraint('fk')->constraint($key())->toSql(new MariaDbDialect()),
-                "MariaDB takes no foreign key added by the name of one that DROP CONSTRAINT drops in the same ALTER TABLE; give dropConstraint() the constraint fk itself, not its name.{$apart}",
+                static fn (): string => Table::alter('t')->dropConstraint('fk')->constraint($key())->toSql(new MariaDbDialect('13.1')),
+                'MariaDB takes no foreign key added by the name of one that DROP CONSTRAINT drops in the same ALTER TABLE; '
+                . "give dropConstraint() the foreign key fk itself, not its name.{$apart}",
+            ],
+            'a CHECK added by the name of a foreign key dropped' => [
+                static fn (): string => Table::alter('t')->dropConstraint($key())->constraint(Check::create('fk')->condition('a > 0'))->toSql(new MariaDbDialect('13.1')),
+                "MariaDB takes no CHECK fk beside the drop of the foreign key by that name in one ALTER TABLE.{$apart}",
             ],
             'a foreign key added NOT VALID' => [
                 static fn (): string => Table::alter('t')->constraint($key()->notValid())->toSql(new MariaDbDialect('13.1')),

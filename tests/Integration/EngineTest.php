@@ -992,6 +992,49 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A GROUPS frame counts in groups of rows that sort alike, on PostgreSQL. MariaDB has none: its dialect
+     * refuses it, the server rejects the same frame given whole, and the form the refusal names, `range()`
+     * over the number `DENSE_RANK()` gives each group, sums the same rows on both (#204). A frame over the
+     * values would not, as 9 is not next to 5.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testAGroupsFrameHasTheSameRowsAsARangeOverItsGroupsNumbered(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec('CREATE TEMPORARY TABLE sqlb_t (kind INT NOT NULL, n INT NOT NULL)');
+        $this->pdo->exec('INSERT INTO sqlb_t (kind, n) VALUES (1, 5), (1, 5), (1, 9), (1, 10), (2, 1), (2, 3)');
+
+        $extent = 'BETWEEN 1 PRECEDING AND CURRENT ROW';
+        $window = static fn (): Window => Window::create()->partitionBy('kind')->orderBy('n');
+        $sums = static fn (Window $over): Select => Select::create()->select(Expr::over(Expr::sum('n'), $over)->as('s'))->orderBy('kind')->orderBy('n');
+        $numbered = Select::create()->select('kind', 'n', Expr::over(Expr::func('DENSE_RANK'), $window())->as('place'))->from('sqlb_t');
+
+        $ranged = $sums(Window::create()->partitionBy('kind')->orderBy('place')->range($extent))->from($numbered, 'g');
+        $this->assertEquals([10, 10, 19, 19, 1, 4], $this->rows($ranged->prepare($this->dialect)));
+        $this->assertEquals([10, 10, 9, 19, 1, 3], $this->rows($sums($window()->range($extent))->from('sqlb_t')->prepare($this->dialect)));
+
+        $grouped = $sums($window()->groups($extent))->from('sqlb_t');
+        if ($engine === 'postgres') {
+            $this->assertEquals([10, 10, 19, 19, 1, 4], $this->rows($grouped->prepare($this->dialect)));
+
+            return;
+        }
+
+        try {
+            $grouped->toSql($this->dialect);
+            $this->fail('The MariaDB dialect rendered a GROUPS frame.');
+        } catch (UnsupportedFeatureException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->expectException(PDOException::class);
+        $this->expectExceptionMessage('1064');
+        $this->execute($sums($window()->frame("GROUPS {$extent}"))->from('sqlb_t')->toSql($this->dialect));
+    }
+
+    /**
      * `EXCEPT ALL` removes one copy of a row for each copy in the operand, and `INTERSECT ALL` keeps as
      * many as the side with fewer holds (#88). A chain still runs left to right: the engines give an
      * `INTERSECT ALL` precedence, as an `INTERSECT`, so it applies to the whole running result only
@@ -3097,6 +3140,91 @@ final class EngineTest extends TestCase
             $this->assertSame([['5', 'ana', 'first', null]], $this->table('SELECT amount, name, note, legacy FROM sqlb_d_t'));
         } finally {
             $engine === 'postgres' ? $this->pdo->rollBack() : $drop();
+        }
+    }
+
+    /**
+     * A CHECK takes the name of a foreign key the table drops, and the key takes it back, by the statements
+     * of a diff, and each leaves the table its own definition creates. MariaDB answers an ALTER TABLE that
+     * drops the key and adds the CHECK with error 1826 (#205). A foreign key and a CHECK change after a
+     * drop that gives the name alone too.
+     *
+     * MariaDB takes no foreign key between temporary tables, so the case creates its tables and drops
+     * them; PostgreSQL runs DDL inside a transaction, and the case rolls it back.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testAConstraintTakesTheNameOfAForeignKeyTheTableDrops(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $key = static fn (): ForeignKey => ForeignKey::create('sqlb_n_name')->columns(['parent_id'])->references('sqlb_n_parent', ['id']);
+        $check = static fn (int $above): Check => Check::create('sqlb_n_name')->condition(Expr::gt('parent_id', $above));
+        $cascade = $key()->onDelete(ForeignKeyAction::CASCADE);
+        $with = static fn (ExpressionInterface $constraint): Table => Table::create('sqlb_n_t')
+            ->column(Column::create('parent_id', DataType::Int))
+            ->index(Index::create('sqlb_n_parent_id')->columns(['parent_id']))
+            ->constraint($constraint)
+        ;
+        $named = static fn (ExpressionInterface $constraint): Table => Table::alter('sqlb_n_t')->dropConstraint('sqlb_n_name')->constraint($constraint);
+        $run = function (Table $table): void {
+            foreach ($table->toStatements($this->dialect) as $sql) {
+                $this->execute($sql);
+            }
+        };
+        $drop = function (): void {
+            foreach (['sqlb_n_t', 'sqlb_n_parent'] as $table) {
+                $this->execute("DROP TABLE IF EXISTS {$table}");
+            }
+        };
+        $engine === 'postgres' ? $this->pdo->beginTransaction() : $drop();
+
+        try {
+            $this->execute('CREATE TABLE sqlb_n_parent (id INT NOT NULL PRIMARY KEY)');
+            foreach ([
+                [$key(), $check(0), Schema::diff($with($key()), $with($check(0)))],
+                [$check(0), $key(), Schema::diff($with($check(0)), $with($key()))],
+                [$check(0), $check(1), $named($check(1))],
+                [$key(), $cascade, $named($cascade)],
+            ] as [$had, $takes, $change]) {
+                $run($with($takes));
+                $will = $this->definition($engine, 'sqlb_n_t');
+                $this->execute('DROP TABLE sqlb_n_t');
+
+                $run($with($had));
+                $run($change);
+                $this->assertSame($will, $this->definition($engine, 'sqlb_n_t'));
+                $this->execute('DROP TABLE sqlb_n_t');
+            }
+        } finally {
+            $engine === 'postgres' ? $this->pdo->rollBack() : $drop();
+        }
+    }
+
+    /**
+     * A CHECK changed by its name, where a row breaks the new condition, leaves the table the one it had,
+     * as the dialects keep the drop and the add in one ALTER TABLE (#205). In two, MariaDB would run the
+     * first and leave the table without a CHECK. PostgreSQL's table is a temporary one, as the refused
+     * row would end a transaction.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testACheckChangedByItsNameStaysWhereARowBreaksTheNewOne(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->execute('CREATE TEMPORARY TABLE sqlb_t (a INT, CONSTRAINT sqlb_ck CHECK (a > 0))');
+        $this->execute('INSERT INTO sqlb_t VALUES (1)');
+        $was = $this->definition($engine, 'sqlb_t');
+        $change = Table::alter('sqlb_t')->dropConstraint('sqlb_ck')->constraint(Check::create('sqlb_ck')->condition('a > 1'));
+
+        try {
+            foreach ($change->toStatements($this->dialect) as $sql) {
+                $this->execute($sql);
+            }
+            $this->fail('The row breaks the new CHECK.');
+        } catch (PDOException) {
+            $this->assertSame($was, $this->definition($engine, 'sqlb_t'));
         }
     }
 
