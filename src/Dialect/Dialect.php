@@ -171,12 +171,15 @@ abstract class Dialect
     /**
      * Whether this dialect renders for the version given or a later one; never, when it has none.
      *
+     * A number that either version leaves out counts as zero, so a dialect for `13` renders for `13.0`.
+     *
      * @param string $version A version as digits and dots, such as `10.6`.
      */
     public function versionAtLeast(string $version): bool
     {
-        // No version compares below every version: version_compare() puts the empty string first.
-        return version_compare($this->version ?? '', $version, '>=');
+        // version_compare() puts 13 below 13.0, so the version asked for loses the zeros it ends in.
+        // No version compares below every version, as version_compare() puts the empty string first.
+        return version_compare($this->version ?? '', preg_replace('/(?:\.0+)+$/', '', $version) ?? $version, '>=');
     }
 
     /**
