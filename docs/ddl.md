@@ -15,9 +15,12 @@ use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
 use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
+use Rak200\SqlBuilder\Ddl\Enum\Privilege;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
+use Rak200\SqlBuilder\Ddl\Grant;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
+use Rak200\SqlBuilder\Ddl\Revoke;
 use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -25,6 +28,7 @@ use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\SchemaNames;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dml\Select;
@@ -39,6 +43,7 @@ Each DDL builder has factory methods for the statement variant it can emit:
 | `Index` | `create()`, `drop()` | The name is one identifier, dots included; the schema goes on `->table()`, which DROP on MariaDB requires |
 | `Sequence` | `create()`, `alter()`, `drop()` | `alter()` enables `restart()` |
 | `Schema` | `create()`, `alter()`, `drop()` | Refused on MariaDB, where a schema is a prefix of a table's name, or a database — see [Dialects](dialects.md#schema-simulation-mariadb) |
+| `Grant`, `Revoke` | `create()` | Takes the privileges; refused on SQLite, which has no users |
 
 Constraint builders (`PrimaryKey`, `UniqueKey`, `ForeignKey`, `Check`) have only `create()`; the constraint name is optional (omit for unnamed) and they're added to a `Table` via `->constraint()` / `->constraints()`.
 
@@ -55,6 +60,7 @@ Each builder in the table is a [`Statement`](statements.md), the type for code t
 - [SEQUENCE](#sequence)
 - [INDEX](#index)
 - [SCHEMA](#schema)
+- [GRANT and REVOKE](#grant-and-revoke)
 
 [↑ Back to top](#)
 
@@ -883,5 +889,75 @@ Schema::alter('old_name')->renameTo('new_name');
 MariaDB has no schema namespace independent of the database, so the `MariaDbDialect` rejects `CREATE/DROP/ALTER SCHEMA` with `UnsupportedFeatureException`. **Table references** through a `schema.table` identifier are silently flattened to `schema_table` on MariaDB, or name a table of the database `schema` with `SchemaNames::Database` — see [Dialects — Schema simulation](dialects.md#schema-simulation-mariadb).
 
 SQLite's schema is a database attached with `ATTACH DATABASE`, so the `SqliteDialect` rejects schema DDL as well, and passes a `schema.table` name through — see [Dialects — Attached databases](dialects.md#attached-databases-sqlite).
+
+[↑ Back to top](#)
+
+## GRANT and REVOKE
+
+```php
+$grant = Grant::create(Privilege::Select)->on('orders')->to('reports');
+// GRANT SELECT ON `orders` TO `reports`
+
+Revoke::create(Privilege::Select, Privilege::Insert)->on('orders')->from('reports');
+// REVOKE SELECT, INSERT ON `orders` FROM `reports`
+
+Grant::create(Privilege::Select, Privilege::Update)->on('orders')->columns(['id', 'total'])->to('reports');
+// GRANT SELECT (`id`, `total`), UPDATE (`id`, `total`) ON `orders` TO `reports`
+```
+
+`to()` and `from()` add a user at each call, a role as well. A user's name is one identifier, so a dot in it needs no escape. On MariaDB an account has a host too, the second argument, and is any host's without one:
+
+```php
+Grant::create(Privilege::Select)->on('orders')->to('ana.silva')->to('app', 'localhost')->toSql(new MariaDbDialect());
+// GRANT SELECT ON `orders` TO `ana.silva`, `app`@`localhost`
+```
+
+`Grant` and `Revoke` are both a `PrivilegeStatement`, which holds what the privileges are on as a `PrivilegeTarget`:
+
+| Method | The privileges are on | MariaDB | PostgreSQL |
+|--------|-----------------------|---------|------------|
+| `on('orders')` | a table or a view, and with `columns()` some of its columns | ✅ | ✅ |
+| `onAllTables('app')` | every table and view of a schema | with `SchemaNames::Database` | the ones there are as it runs |
+| `onFutureTables('app')` | the tables and views created later | ❌, `onAllTables()` covers them | ✅ |
+| `onSchema('app')` | the schema itself: `Usage`, `Create` | ❌, none is needed | ✅ |
+
+Access to a whole schema is one statement on MariaDB and three on PostgreSQL:
+
+```php
+$database = new MariaDbDialect(schemas: SchemaNames::Database);
+$postgres = new PostgresDialect();
+
+Grant::create(Privilege::Select)->onAllTables('my_app')->to('reports')->toSql($database); // GRANT SELECT ON `my\_app`.* TO `reports`
+
+Grant::create(Privilege::Usage)->onSchema('my_app')->to('reports')->toSql($postgres);        // GRANT USAGE ON SCHEMA "my_app" TO "reports"
+Grant::create(Privilege::Select)->onAllTables('my_app')->to('reports')->toSql($postgres);    // GRANT SELECT ON ALL TABLES IN SCHEMA "my_app" TO "reports"
+Grant::create(Privilege::Select)->onFutureTables('my_app')->to('reports')->toSql($postgres); // ALTER DEFAULT PRIVILEGES IN SCHEMA "my_app" GRANT SELECT ON TABLES TO "reports"
+```
+
+**MariaDB reads the database's name as a pattern there**, in which `_` is any character and `%` any text: a grant on `my_app` unescaped opens a database called `myXapp` too. The dialect escapes the name. A `REVOKE` has to name the pattern as it was granted, so one built here does not find a grant written by hand without the escape, and MariaDB answers with error 1141. `on()` refuses a `*`, which would reach every table by an unescaped name.
+
+**PostgreSQL's future tables are the ones one user creates**: the one who runs the statement, or the one named in the second argument, `onFutureTables('my_app', 'deploy')`. A table that another user creates is not covered.
+
+The privileges each engine has:
+
+| `Privilege` | On |
+|-------------|----|
+| `Select`, `Insert`, `Update`, `References` | a table, or its columns |
+| `Delete`, `Trigger` | a table |
+| `All`, given alone | a table or a schema, and on PostgreSQL columns |
+| `Truncate` | a table, on PostgreSQL |
+| `Usage` | a schema, on PostgreSQL |
+| `Create` | a table on MariaDB, and a schema on PostgreSQL |
+| `Alter`, `Drop`, `Index`, `CreateView`, `ShowView` | a table, on MariaDB |
+
+**A `REVOKE` that takes nothing may say so or not.** MariaDB answers with an error where the user has no privilege at all on what it names, and PostgreSQL succeeds. On PostgreSQL that includes a `REVOKE` on a column from a user who has the privilege on the whole table, who reads the column still: revoke it on the table, and grant it on the columns left.
+
+**The user is there already.** The builder creates none. MariaDB refuses one it does not know with error 1133, but with `NO_AUTO_CREATE_USER` taken out of its `sql_mode`, where it is by default, it creates that user with no password. MariaDB commits a transaction when it runs a grant, and PostgreSQL rolls the grant back with one.
+
+A grant [reverses](migrations.md) to the revoke of the same privileges, and a revoke is not reversed:
+
+```php
+$grant->reverse(); // REVOKE SELECT ON `orders` FROM `reports`
+```
 
 [↑ Back to top](#)

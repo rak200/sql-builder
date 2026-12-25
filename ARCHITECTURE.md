@@ -221,6 +221,10 @@ renders: a drop by name, a `DROP TABLE`, or `modifyColumn()` given no `from`, wh
 as it will be and not as it was. Reading the old definition from the catalog would make `reverse()`
 a query, and the library runs none.
 
+**A grant is reversed and a revoke is not**, as the two are wrong in opposite directions. Neither
+holds what the user had before. The revoke that undoes a grant can take a privilege too many, which
+the user then misses; the grant that undid a revoke could give one nobody had, which nobody notices.
+
 **There is no type for a migration.** A list of statements is undone by each one's reverse, the last
 first, which is one line for whoever holds the list. The rest of a migration is about running it: its
 name, its order, its transaction and the record of its having run, and the library runs nothing. A

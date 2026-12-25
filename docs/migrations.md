@@ -46,6 +46,7 @@ use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 | `Sequence::create()` | `Sequence::drop()` |
 | `Schema::create()` | `Schema::drop()` |
 | `Schema::alter()` with `renameTo()` | the rename back |
+| `Grant::create()` | the `Revoke` of the same privileges |
 
 **A guard turns around**: `ifNotExists()` on a create becomes `ifExists()` on its drop, so a
 statement that may have created nothing has a reverse that may drop nothing. A table's drop takes
@@ -65,6 +66,9 @@ Index::create('ix_orders_user')->table('orders')->columns(['user_id'])->concurre
 // PostgreSQL: DROP INDEX CONCURRENTLY "ix_orders_user"
 // MariaDB: ALTER TABLE `orders` DROP INDEX `ix_orders_user`, LOCK=NONE
 ```
+
+**The reverse of a grant takes a privilege the user held before it too**, as a grant does not hold who
+had what. Where that matters, what undoes it is written by hand.
 
 `reverse()` returns a new builder, and leaves the one it reverses as it was.
 
@@ -173,7 +177,9 @@ it takes**:
   `modifyColumn()` and `comment()` in an `ALTER TABLE`, unless given what they change as `from`;
 - a drop given a name rather than a definition, and an index given to `dropIndex()` from
   `Index::drop()`;
-- a constraint added with no name, or as an expression, which no `DROP CONSTRAINT` can name.
+- a constraint added with no name, or as an expression, which no `DROP CONSTRAINT` can name;
+- `REVOKE`, which does not hold which of its privileges the users had, so that undoing it could give
+  access that nobody had.
 
 ```php
 Table::alter('users')->modifyColumn(Column::create('email', DataType::VarChar)->length(320))->reverse();

@@ -34,6 +34,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JsonLengthExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JsonTextExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\PrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\RandomExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SchemaRenderer;
@@ -384,6 +385,7 @@ final class MariaDbDialectTest extends TestCase
             'groupingExpressionRenderer' => ['groupingExpressionRenderer', GroupingExpressionRenderer::class],
             'viewRenderer' => ['viewRenderer', ViewRenderer::class],
             'sequenceRenderer' => ['sequenceRenderer', SequenceRenderer::class],
+            'privilegeRenderer' => ['privilegeRenderer', PrivilegeRenderer::class],
             'foreignKeyRenderer' => ['foreignKeyRenderer', ForeignKeyRenderer::class],
             'concatExpressionRenderer' => ['concatExpressionRenderer', ConcatExpressionRenderer::class],
             'castExpressionRenderer' => ['castExpressionRenderer', CastExpressionRenderer::class],

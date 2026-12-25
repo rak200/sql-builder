@@ -80,6 +80,8 @@ the components under `Rak200\SqlBuilder\`.
 | `renderIndex()` | `Ddl\Index` | `Ddl\IndexRenderer` | `indexRenderer()` |
 | `renderIndexDefinition()` | `Ddl\Index`, inside its `Ddl\Table` | `Ddl\IndexRenderer::renderDefinition()` | `indexRenderer()` |
 | `renderSchema()` | `Ddl\Schema` | `Ddl\SchemaRenderer` | `schemaRenderer()` |
+| `renderGrant()` | `Ddl\Grant` | `Ddl\PrivilegeRenderer::renderGrant()` | `privilegeRenderer()` |
+| `renderRevoke()` | `Ddl\Revoke` | `Ddl\PrivilegeRenderer::renderRevoke()` | `privilegeRenderer()` |
 | `renderPrimaryKey()` | `Ddl\PrimaryKey` | `Ddl\PrimaryKeyRenderer` | `primaryKeyRenderer()` |
 | `renderUniqueKey()` | `Ddl\UniqueKey` | `Ddl\UniqueKeyRenderer` | `uniqueKeyRenderer()` |
 | `renderForeignKey()` | `Ddl\ForeignKey` | `Ddl\ForeignKeyRenderer` | `foreignKeyRenderer()` |
@@ -181,6 +183,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `RandomExpressionRenderer` | writes `RAND()` |
 | `RegexpExpressionRenderer` | puts the pattern behind `(?-i)`, or `(?i)` to ignore case, so that `REGEXP` does not follow the collation |
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is a database |
+| `PrivilegeRenderer` | writes every table of a schema as `database.*`, the name escaped as the pattern it is read as, and refuses it where a schema is a prefix; refuses privileges on a schema itself and on its future tables, `TRUNCATE`, and `ALL PRIVILEGES` on columns |
 | `SelectRenderer` | renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and refuses it beside `ORDER BY`; writes a share lock as `LOCK IN SHARE MODE`, and refuses a lock that names its tables, and `SKIP LOCKED` before 10.6; refuses `DISTINCT ON` |
 | `SequenceRenderer` | writes `NOCACHE` and `NOCYCLE`, and refuses DROP SEQUENCE's `CASCADE` and `RESTRICT` |
 | `SetRenderer` | reads an operand with a `WITH` of its own from a named derived table, as MariaDB parses no `WITH` inside an operand in parentheses; refuses `EXCEPT ALL` and `INTERSECT ALL` before 10.5 |
@@ -217,6 +220,7 @@ overrides `unboundedLimit()`.
 | `RegexpExpressionRenderer` | spells `Expr::regexp()` as `~`, and as `~*` where it ignores case |
 | `SelectRenderer` | refuses a lock on a query with `GROUP BY`, `HAVING`, `DISTINCT` or `DISTINCT ON` |
 | `SequenceRenderer` | writes `noCache()` as `CACHE 1`, as PostgreSQL has no `NO CACHE` |
+| `PrivilegeRenderer` | refuses the privileges to define a table, and a host in a user's name |
 | `SetRenderer` | refuses an operand that locks its rows |
 | `StringAggExpressionRenderer` | casts the value to `TEXT`, the one type PostgreSQL's `STRING_AGG()` takes |
 | `TableRenderer` | refuses a rename beside another operation, and gives it, and each index added or dropped, a statement of its own in `renderStatements()`; refuses the validation of a constraint beside any operation but another, and gives the validations beside each other a statement of their own there; refuses a schema in a table's new name, and `lock()` and `algorithm()`; refuses a comment, and gives each a `COMMENT ON` there; translates `MODIFY COLUMN` into `ALTER COLUMN`, and a generated column's into `SET EXPRESSION` from 17, keeping an identity that the change says was one, leaving out a type or an expression that it says stays the same, and refusing a column that it says was written, stored or virtual and becomes another; gives a change of type and one of a generated column's expression an ALTER TABLE each in `renderStatements()` |
@@ -255,6 +259,7 @@ renderers, which write PostgreSQL's forms on `jsonb`.
 | `RandomExpressionRenderer` | scales `RANDOM()`, a 64-bit integer, to the range from 0 to 1 the other engines give |
 | `RegexpExpressionRenderer` | refuses a `regexp()` that ignores case, which only the application's `regexp()` function can express |
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is an attached database |
+| `PrivilegeRenderer` | refuses GRANT and REVOKE, since there are no users |
 | `SelectRenderer` | refuses every lock, as SQLite has no row locks, and `DISTINCT ON` |
 | `SequenceRenderer` | refuses every sequence statement |
 | `SetRenderer` | renders each operand bare, and one with a `WITH`, `ORDER BY`, `LIMIT` or `OFFSET` as `SELECT * FROM (…)`; leaves the running result without parentheses before an `INTERSECT`, as SQLite already evaluates a chain left to right; refuses `EXCEPT ALL` and `INTERSECT ALL` |

@@ -270,6 +270,14 @@ since MariaDB writes them as its multi-table UPDATE and DELETE and SQLite writes
 | `Sequence::noCache()` — `Feature::Sequences` | ✅ *(`NO CACHE`)* | ✅ *(`CACHE 1`)* | ✅ *(`NOCACHE`)* | ❌ |
 | `Sequence::noCycle()` — `Feature::Sequences` | ✅ *(`NO CYCLE`)* | ✅ *(`NO CYCLE`)* | ✅ *(`NOCYCLE`)* | ❌ |
 | `CASCADE` / `RESTRICT` on `DROP SEQUENCE` — `Feature::DropSequenceCascade` | ✅ | ✅ | ❌ | ❌ |
+| `GRANT` and `REVOKE` — `Feature::Privileges` | ✅ | ✅ | ✅ | ❌ |
+| Privileges on every table of a schema, `onAllTables()` — `Feature::AllTablesPrivileges` | ✅ | ✅ | ❌ *(but with `SchemaNames::Database`)* | ❌ |
+| Privileges on a schema's future tables, `onFutureTables()` — `Feature::FutureTablesPrivileges` | ✅ | ✅ *(as `ALTER DEFAULT PRIVILEGES`)* | ❌ | ❌ |
+| Privileges on a schema itself, `onSchema()` — `Feature::SchemaPrivileges` | ✅ | ✅ | ❌ | ❌ |
+| `Privilege::Truncate` — `Feature::TruncatePrivilege` | ✅ | ✅ | ❌ | ❌ |
+| `Privilege::Create` on a table, `Alter`, `Drop`, `Index`, `CreateView` and `ShowView` — `Feature::DefinitionPrivileges` | ✅ | ❌ | ✅ | ❌ |
+| `Privilege::All` on columns — `Feature::AllPrivilegesOnColumns` | ✅ | ✅ | ❌ | ❌ |
+| A host in a user's name, `to('app', 'localhost')` — `Feature::UserHost` | ✅ | ❌ | ✅ | ❌ |
 
 **Each version is the first release measured to run the feature**, from MariaDB 10.4, 10.5, 10.6,
 10.11, 11.4, 11.5, 11.6, 11.7, 11.8, 12.3, 13.0 and 13.1 and PostgreSQL 14, 15, 16, 17 and 18, except

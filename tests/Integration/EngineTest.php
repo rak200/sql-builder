@@ -33,7 +33,9 @@ use Rak200\SqlBuilder\Ddl\Enum\AlterAlgorithm;
 use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
+use Rak200\SqlBuilder\Ddl\Enum\Privilege;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
+use Rak200\SqlBuilder\Ddl\Grant;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Reversible;
@@ -3066,6 +3068,92 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * What a grant gives and its reverse takes, as PostgreSQL answers for the user (#178), in a
+     * transaction that takes the roles, the schema and the tables back with it.
+     */
+    #[DataProvider('modes')]
+    public function testAGrantGivesAndItsReverseTakes(bool $emulate): void
+    {
+        $this->open('postgres', $emulate);
+        $this->pdo->beginTransaction();
+
+        try {
+            foreach ([
+                'CREATE ROLE "sqlb.reader"', 'CREATE SCHEMA sqlb_app', 'CREATE TABLE sqlb_app.orders (id INT, total INT)',
+                'CREATE VIEW sqlb_app.totals AS SELECT total FROM sqlb_app.orders',
+            ] as $sql) {
+                $this->execute($sql);
+            }
+            $grants = [
+                [Grant::create(Privilege::Select, Privilege::Truncate)->on('sqlb_app.orders'), "has_table_privilege('sqlb.reader', 'sqlb_app.orders', 'TRUNCATE')"],
+                [Grant::create(Privilege::Select)->on('sqlb_app.totals'), "has_table_privilege('sqlb.reader', 'sqlb_app.totals', 'SELECT')"],
+                [Grant::create(Privilege::Select, Privilege::Update)->on('sqlb_app.orders')->columns(['id']), "has_column_privilege('sqlb.reader', 'sqlb_app.orders', 'id', 'UPDATE')"],
+                [Grant::create(Privilege::All)->on('sqlb_app.orders')->columns(['id']), "has_column_privilege('sqlb.reader', 'sqlb_app.orders', 'id', 'INSERT')"],
+                [Grant::create(Privilege::Delete)->onAllTables('sqlb_app'), "has_table_privilege('sqlb.reader', 'sqlb_app.orders', 'DELETE')"],
+                [Grant::create(Privilege::Usage, Privilege::Create)->onSchema('sqlb_app'), "has_schema_privilege('sqlb.reader', 'sqlb_app', 'USAGE')"],
+            ];
+
+            foreach ($grants as [$grant, $held]) {
+                $grant->to('sqlb.reader');
+                $this->assertFalse($this->holds($held), $held);
+                $this->execute($grant->toSql($this->dialect));
+                $this->assertTrue($this->holds($held), $held);
+                $this->execute($grant->reverse()->toSql($this->dialect));
+                $this->assertFalse($this->holds($held), $held);
+            }
+
+            // Each table is created under what the default privileges are as it is.
+            $future = Grant::create(Privilege::Select)->onFutureTables('sqlb_app')->to('sqlb.reader');
+            $this->execute($future->toSql($this->dialect));
+            $this->execute('CREATE TABLE sqlb_app.covered (id INT)');
+            $this->execute($future->reverse()->toSql($this->dialect));
+            $this->execute('CREATE TABLE sqlb_app.uncovered (id INT)');
+            $this->assertTrue($this->holds("has_table_privilege('sqlb.reader', 'sqlb_app.covered', 'SELECT')"));
+            $this->assertFalse($this->holds("has_table_privilege('sqlb.reader', 'sqlb_app.uncovered', 'SELECT')"));
+        } finally {
+            $this->pdo->rollBack();
+        }
+    }
+
+    /**
+     * MariaDB reads each form the dialect writes (#178). The suite's account may grant nothing, so the
+     * server refuses it for that, with error 1044 or 1142, where it refuses a form it cannot read with 1064.
+     */
+    #[DataProvider('modes')]
+    public function testMariaDbReadsEachGrant(bool $emulate): void
+    {
+        $this->open('mariadb', $emulate);
+        $dialect = new MariaDbDialect($this->dialect->version, SchemaNames::Database);
+        $grants = [
+            Grant::create(Privilege::Select, Privilege::CreateView, Privilege::ShowView, Privilege::Index, Privilege::Create, Privilege::Alter, Privilege::Drop)->on('test.sqlb_orders'),
+            Grant::create(Privilege::All)->on('test.sqlb_orders'),
+            Grant::create(Privilege::Select, Privilege::Update, Privilege::References)->on('test.sqlb_orders')->columns(['id', 'total']),
+            Grant::create(Privilege::Select, Privilege::Trigger)->onAllTables('sqlb_app'),
+        ];
+
+        foreach ($grants as $grant) {
+            $grant->to('sqlb.reader')->to('sqlb', 'localhost');
+
+            foreach ([$grant, $grant->reverse()] as $statement) {
+                try {
+                    $this->execute($statement->toSql($dialect));
+                    $this->fail('The account may grant: ' . $statement->toSql($dialect));
+                } catch (PDOException $refusal) {
+                    $this->assertContains($refusal->errorInfo[1] ?? null, [1044, 1142], $statement->toSql($dialect) . ': ' . $refusal->getMessage());
+                }
+            }
+        }
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function modes(): iterable
+    {
+        yield 'native prepares' => [false];
+
+        yield 'emulated prepares' => [true];
+    }
+
+    /**
      * Connect to an engine in one prepare mode, or skip without its DSN, and seed the table the cases read.
      *
      * @param 'mariadb'|'postgres' $engine
@@ -3407,6 +3495,15 @@ final class EngineTest extends TestCase
         if (!$this->dialect->supports(Feature::InsertReturning)) {
             $this->markTestSkipped('The server runs no RETURNING on INSERT.');
         }
+    }
+
+    /** What PostgreSQL answers to a question on a user's privileges, `$question` being a call of one of its functions. */
+    private function holds(string $question): bool
+    {
+        $answer = $this->pdo->query("SELECT {$question}");
+        $this->assertInstanceOf(PDOStatement::class, $answer);
+
+        return $answer->fetchColumn() === true;
     }
 
     /** Run a statement's SQL, which binds nothing, and let go of whatever rows it returns. */

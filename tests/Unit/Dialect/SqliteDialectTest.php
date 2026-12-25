@@ -37,6 +37,7 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JsonLengthExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\JsonTextExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\NextValueExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\PrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\RandomExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\SchemaRenderer;
@@ -407,6 +408,7 @@ final class SqliteDialectTest extends TestCase
             'columnRenderer' => ['columnRenderer', ColumnRenderer::class],
             'viewRenderer' => ['viewRenderer', ViewRenderer::class],
             'sequenceRenderer' => ['sequenceRenderer', SequenceRenderer::class],
+            'privilegeRenderer' => ['privilegeRenderer', PrivilegeRenderer::class],
             'indexRenderer' => ['indexRenderer', IndexRenderer::class],
             'schemaRenderer' => ['schemaRenderer', SchemaRenderer::class],
             'uniqueKeyRenderer' => ['uniqueKeyRenderer', UniqueKeyRenderer::class],

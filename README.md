@@ -39,7 +39,7 @@ composer require rak200/sql-builder
 | Layer | Classes | Purpose |
 |-------|---------|---------|
 | **DML** | `Select`, `Set`, `Insert`, `Update`, `Delete`, `Merge` | Query building (SELECT, set operations, DML, SQL:2003 MERGE) |
-| **DDL** | `Table`, `Column`, `View`, `Sequence`, `Index`, constraints | Schema definition |
+| **DDL** | `Table`, `Column`, `View`, `Sequence`, `Index`, `Grant`, `Revoke`, constraints | Schema definition |
 | **Common** | `Expr` (factory), `Expression\*`, `Reference\*`, `Join`, `Order`, `Window`, `Statement` (the type of a whole statement) | Shared building blocks |
 | **Enums** | `Operator\Binary`, `Operator\Math`, `Sort\Direction`, … | Type-safe SQL keywords |
 

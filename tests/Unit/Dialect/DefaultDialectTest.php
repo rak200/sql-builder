@@ -114,6 +114,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\PrimaryKeyRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\PrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
@@ -587,6 +588,7 @@ final class DefaultDialectTest extends TestCase
             'columnRenderer' => ['columnRenderer', ColumnRenderer::class],
             'viewRenderer' => ['viewRenderer', ViewRenderer::class],
             'sequenceRenderer' => ['sequenceRenderer', SequenceRenderer::class],
+            'privilegeRenderer' => ['privilegeRenderer', PrivilegeRenderer::class],
             'indexRenderer' => ['indexRenderer', IndexRenderer::class],
             'schemaRenderer' => ['schemaRenderer', SchemaRenderer::class],
             'primaryKeyRenderer' => ['primaryKeyRenderer', PrimaryKeyRenderer::class],

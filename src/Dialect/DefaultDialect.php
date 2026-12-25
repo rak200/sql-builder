@@ -49,8 +49,10 @@ use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
+use Rak200\SqlBuilder\Ddl\Grant;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
+use Rak200\SqlBuilder\Ddl\Revoke;
 use Rak200\SqlBuilder\Ddl\Schema;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
@@ -99,6 +101,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\PrimaryKeyRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\PrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer;
@@ -195,6 +198,8 @@ class DefaultDialect extends Dialect
     protected ?SequenceRenderer $sequenceRenderer = null;
     protected ?IndexRenderer $indexRenderer = null;
     protected ?SchemaRenderer $schemaRenderer = null;
+
+    protected ?PrivilegeRenderer $privilegeRenderer = null;
     protected ?PrimaryKeyRenderer $primaryKeyRenderer = null;
     protected ?UniqueKeyRenderer $uniqueKeyRenderer = null;
     protected ?ForeignKeyRenderer $foreignKeyRenderer = null;
@@ -339,6 +344,18 @@ class DefaultDialect extends Dialect
     public function renderSchema(Schema $component): string
     {
         return $this->schemaRenderer()->render($component);
+    }
+
+    /** Render a GRANT through {@see privilegeRenderer()}, which a dialect overrides to change it. */
+    public function renderGrant(Grant $component): string
+    {
+        return $this->privilegeRenderer()->renderGrant($component);
+    }
+
+    /** Render a REVOKE through {@see privilegeRenderer()}, which a dialect overrides to change it. */
+    public function renderRevoke(Revoke $component): string
+    {
+        return $this->privilegeRenderer()->renderRevoke($component);
     }
 
     /** Render a PRIMARY KEY constraint through {@see primaryKeyRenderer()}, which a dialect overrides to change it. */
@@ -688,6 +705,11 @@ class DefaultDialect extends Dialect
         return $this->schemaRenderer ??= new SchemaRenderer($this);
     }
 
+    protected function privilegeRenderer(): PrivilegeRenderer
+    {
+        return $this->privilegeRenderer ??= new PrivilegeRenderer($this);
+    }
+
     protected function primaryKeyRenderer(): PrimaryKeyRenderer
     {
         return $this->primaryKeyRenderer ??= new PrimaryKeyRenderer($this);
@@ -975,6 +997,7 @@ class DefaultDialect extends Dialect
         $this->sequenceRenderer = null;
         $this->indexRenderer = null;
         $this->schemaRenderer = null;
+        $this->privilegeRenderer = null;
         $this->primaryKeyRenderer = null;
         $this->uniqueKeyRenderer = null;
         $this->foreignKeyRenderer = null;

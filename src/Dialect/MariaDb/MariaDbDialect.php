@@ -29,6 +29,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JsonLengthExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JsonTextExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\PrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\RandomExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\RegexpExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SchemaRenderer;
@@ -63,6 +64,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidOutputExpressionRenderer as De
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ForeignKeyRenderer as DefaultForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer as DefaultIndexRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\PrivilegeRenderer as DefaultPrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SchemaRenderer as DefaultSchemaRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer as DefaultSequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as DefaultTableRenderer;
@@ -107,6 +109,9 @@ use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRender
  *   {@see TableRenderer}).
  * - **Sequences** write `NOCACHE` and `NOCYCLE`, and DROP SEQUENCE accepts
  *   neither `CASCADE` nor `RESTRICT` (see {@see SequenceRenderer}).
+ * - **A GRANT or a REVOKE** on every table of a schema is on `database.*`, its name
+ *   escaped as the pattern MariaDB reads there, and is refused where a schema is a
+ *   prefix (see {@see PrivilegeRenderer}).
  * - **TRUNCATE TABLE** rejects PostgreSQL-only `RESTART IDENTITY` /
  *   `CONTINUE IDENTITY` and `CASCADE` / `RESTRICT`.
  * - **What arrived in a version**: `RETURNING` on DELETE renders from 10.0.5,
@@ -193,7 +198,9 @@ class MariaDbDialect extends DefaultDialect
             Feature::Merge, Feature::MergeReturning, Feature::LateralJoin, Feature::FullJoin, Feature::Cube,
             Feature::GroupingSets, Feature::ForeignKeySetDefault, Feature::NullsDistinct, Feature::TemporaryView,
             Feature::Schemas, Feature::DropSequenceCascade, Feature::IndexExpression, Feature::IndexNullsPlacement,
-            Feature::PartialIndex, Feature::IndexInclude, Feature::NonBTreeIndex, Feature::NotValidConstraint => false,
+            Feature::PartialIndex, Feature::IndexInclude, Feature::NonBTreeIndex, Feature::NotValidConstraint,
+            Feature::FutureTablesPrivileges, Feature::SchemaPrivileges, Feature::TruncatePrivilege, Feature::AllPrivilegesOnColumns => false,
+            Feature::AllTablesPrivileges => $this->schemas === SchemaNames::Database,
             default => parent::supportedSince($feature),
         };
     }
@@ -352,6 +359,11 @@ class MariaDbDialect extends DefaultDialect
     protected function sequenceRenderer(): DefaultSequenceRenderer
     {
         return $this->sequenceRenderer ??= new SequenceRenderer($this);
+    }
+
+    protected function privilegeRenderer(): DefaultPrivilegeRenderer
+    {
+        return $this->privilegeRenderer ??= new PrivilegeRenderer($this);
     }
 
     protected function foreignKeyRenderer(): DefaultForeignKeyRenderer
