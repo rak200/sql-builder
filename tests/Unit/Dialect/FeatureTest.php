@@ -239,6 +239,12 @@ final class FeatureTest extends TestCase
                 static fn (Dialect $d): string => Table::alter('t')->dropColumn('a')->algorithm(AlterAlgorithm::Instant)->toSql($d),
                 static fn (Dialect $d): string => implode('; ', Table::alter('t')->index($index()->columns(['a']))->lock(AlterLock::None)->toStatements($d)),
             ],
+            Feature::UnsignedColumn => [
+                static fn (Dialect $d): string => $column('a')->unsigned()->toSql($d),
+                static fn (Dialect $d): string => Table::alter('t')->addColumn($column('a')->unsigned())->toSql($d),
+            ],
+            Feature::ColumnCharset => [static fn (Dialect $d): string => Column::create('a', DataType::Text)->charset('ascii')->toSql($d)],
+            Feature::OnUpdateCurrentTimestamp => [static fn (Dialect $d): string => Column::create('a', DataType::Timestamp)->onUpdateCurrentTimestamp()->toSql($d)],
             Feature::Comments => [
                 static fn (Dialect $d): string => implode('; ', Table::create('t')->column($column('a'))->comment('x')->toStatements($d)),
                 static fn (Dialect $d): string => implode('; ', Table::create('t')->column($column('a')->comment('x'))->toStatements($d)),

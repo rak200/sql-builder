@@ -1933,17 +1933,6 @@ final class EngineTest extends TestCase
     }
 
     /**
-     * PostgreSQL alone, for a case only its dialect renders. DDL binds nothing, so one prepare mode is
-     * enough.
-     *
-     * @return iterable<string, array{'postgres', bool}>
-     */
-    public static function postgres(): iterable
-    {
-        yield 'PostgreSQL' => ['postgres', false];
-    }
-
-    /**
      * What the MariaDB dialect refuses of the same (#171), MariaDB has no form of: both are syntax
      * errors, and a constraint is added only over rows that keep it.
      *
@@ -2294,17 +2283,6 @@ final class EngineTest extends TestCase
         } finally {
             $drop();
         }
-    }
-
-    /**
-     * MariaDB alone, for a case only its dialect renders. DDL binds nothing, so one prepare mode is
-     * enough.
-     *
-     * @return iterable<string, array{'mariadb', bool}>
-     */
-    public static function mariadb(): iterable
-    {
-        yield 'MariaDB' => ['mariadb', false];
     }
 
     /**
@@ -2677,6 +2655,111 @@ final class EngineTest extends TestCase
             $this->execute("CREATE TEMPORARY TABLE sqlb_l (a INT COMMENT '" . str_repeat('é', 1025) . "') COMMENT '" . str_repeat('é', 2049) . "'");
             $this->assertSame(['' => str_repeat('é', 2048), 'a' => str_repeat('é', 1024)], $this->comments($engine, 'sqlb_l'));
         }
+    }
+
+    /**
+     * A column keeps what MariaDB has in its definition when a change restates it (#191): `UNSIGNED`, its
+     * character set and collation, and `ON UPDATE CURRENT_TIMESTAMP`. Each column is made nullable and
+     * nothing else, by a change that leaves one with a value no signed `INT` holds, one that still tells
+     * `a` from `A`, and two that still set themselves. A change that restates none of them loses them, as
+     * the last part shows, and so does a collation on a type that has none, which the builder refuses:
+     * MariaDB drops it from an `INT`.
+     *
+     * The table is no temporary one: up to 11.8, MariaDB stops running the `ON UPDATE` of a temporary table
+     * after any ALTER TABLE on it, and still shows it.
+     */
+    #[DataProvider('mariadb')]
+    public function testAColumnKeepsTheAttributesAChangeRestates(string $engine, bool $emulate): void
+    {
+        $this->open('mariadb', $emulate);
+        $columns = static fn (bool $nullable): array => [
+            Column::create('n', DataType::Int)->unsigned()->nullable($nullable),
+            Column::create('code', DataType::VarChar)->length(20)->charset('ascii')->collation('ascii_bin')->nullable($nullable),
+            Column::create('at', DataType::DateTime)->nullable($nullable)->default('2001-01-01 00:00:00')->onUpdateCurrentTimestamp(),
+            Column::create('ms', DataType::Timestamp)->precision(3)->nullable($nullable)->default('2001-01-01 00:00:00')->onUpdateCurrentTimestamp(),
+        ];
+        $create = Table::create('sqlb_a')->column(Column::create('id', DataType::Int))->columns(...$columns(false));
+        $this->execute('DROP TABLE IF EXISTS sqlb_a');
+        $this->execute($create->toSql($this->dialect));
+
+        try {
+            $this->execute("INSERT INTO sqlb_a (id, n, code) VALUES (1, 4000000000, 'a'), (2, 1, 'A')");
+
+            $alter = Table::alter('sqlb_a');
+            foreach ($columns(true) as $column) {
+                $alter->modifyColumn($column);
+            }
+            $this->execute($alter->toSql($this->dialect));
+
+            $this->assertSame([['1', '4000000000']], $this->table("SELECT id, n FROM sqlb_a WHERE code = 'a'"));
+            $this->assertFalse($this->writes('INSERT INTO sqlb_a (id, n) VALUES (3, -1)'));
+            $this->assertSame([['1']], $this->table("SELECT COUNT(*) FROM sqlb_a WHERE id = 1 AND at < '2002-01-01' AND ms < '2002-01-01'"));
+            $this->execute('UPDATE sqlb_a SET n = 5 WHERE id = 1');
+            $this->assertSame([['1']], $this->table("SELECT COUNT(*) FROM sqlb_a WHERE id = 1 AND at > '2002-01-01' AND ms > '2002-01-01'"));
+            $this->execute('INSERT INTO sqlb_a (id, n, code, at, ms) VALUES (4, NULL, NULL, NULL, NULL)');
+
+            $this->execute(Table::alter('sqlb_a')->modifyColumn(Column::create('code', DataType::VarChar)->length(20)->charset('ascii'))->toSql($this->dialect));
+            $this->assertSame([['2']], $this->table("SELECT COUNT(*) FROM sqlb_a WHERE code = 'a'"));
+
+            $this->execute('CREATE TEMPORARY TABLE sqlb_i (n INT COLLATE ascii_bin)');
+            $this->assertStringNotContainsString('ascii_bin', (string) $this->table('SHOW CREATE TABLE sqlb_i')[0][1]);
+        } finally {
+            $this->execute('DROP TABLE IF EXISTS sqlb_a');
+        }
+    }
+
+    /**
+     * MariaDB alone, for a case only its dialect renders. DDL binds nothing, so one prepare mode is
+     * enough.
+     *
+     * @return iterable<string, array{'mariadb', bool}>
+     */
+    public static function mariadb(): iterable
+    {
+        yield 'MariaDB' => ['mariadb', false];
+    }
+
+    /**
+     * A column's collation on PostgreSQL, which changes with its type, stays where neither changes, and
+     * goes back to the type's own where the new definition names none. A name that holds a dot is found
+     * by its escape, and one with its schema by both.
+     */
+    #[DataProvider('postgres')]
+    public function testACollationChangesWithItsType(string $engine, bool $emulate): void
+    {
+        $this->open('postgres', $emulate);
+        $code = static fn (?string $collation): Column => Column::create('code', DataType::VarChar)->length(20)->collation($collation);
+        $collation = fn (): ?string => $this->table("SELECT c.collname FROM pg_attribute a LEFT JOIN pg_collation c ON c.oid = a.attcollation WHERE a.attrelid = 'sqlb_k'::regclass AND a.attname = 'code'")[0][0];
+        $this->execute(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', Table::create('sqlb_k')->column($code('C'))->toSql($this->dialect)));
+        $this->assertSame('C', $collation());
+
+        $this->execute(Table::alter('sqlb_k')->modifyColumn($code('C')->nullable(false), from: $code('C'))->toSql($this->dialect));
+        $this->assertSame('C', $collation());
+        $this->execute(Table::alter('sqlb_k')->modifyColumn($code('pg_catalog.POSIX'), from: $code('C'))->toSql($this->dialect));
+        $this->assertSame('POSIX', $collation());
+
+        $this->execute('DROP COLLATION IF EXISTS "sqlb.dot"');
+        $this->execute('CREATE COLLATION "sqlb.dot" FROM "C"');
+
+        try {
+            $this->execute(Table::alter('sqlb_k')->modifyColumn($code(Name::escape('sqlb.dot')))->toSql($this->dialect));
+            $this->assertSame('sqlb.dot', $collation());
+            $this->execute(Table::alter('sqlb_k')->modifyColumn($code(null), from: $code(Name::escape('sqlb.dot')))->toSql($this->dialect));
+            $this->assertSame('default', $collation());
+        } finally {
+            $this->execute('DROP COLLATION "sqlb.dot"');
+        }
+    }
+
+    /**
+     * PostgreSQL alone, for a case only its dialect renders. DDL binds nothing, so one prepare mode is
+     * enough.
+     *
+     * @return iterable<string, array{'postgres', bool}>
+     */
+    public static function postgres(): iterable
+    {
+        yield 'PostgreSQL' => ['postgres', false];
     }
 
     /**

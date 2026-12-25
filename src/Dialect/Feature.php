@@ -187,6 +187,15 @@ enum Feature
      */
     case AlterLockAlgorithm;
 
+    /** A number that takes no negative value, from `Column::unsigned()`. */
+    case UnsignedColumn;
+
+    /** A character set of a column's own, from `Column::charset()`. */
+    case ColumnCharset;
+
+    /** `ON UPDATE CURRENT_TIMESTAMP` on a column, from `Column::onUpdateCurrentTimestamp()`. */
+    case OnUpdateCurrentTimestamp;
+
     /** A comment on a table or a column, from `Table::comment()` or `Column::comment()`. */
     case Comments;
 

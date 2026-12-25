@@ -23,6 +23,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * A virtual generated column renders from 18, where PostgreSQL brought it, and is refused before; it
  * is refused as a primary key too, which PostgreSQL makes a stored generated column alone.
  *
+ * `ON UPDATE CURRENT_TIMESTAMP` is refused, which PostgreSQL does with a trigger.
+ *
  * A comment is refused, which PostgreSQL takes only in a `COMMENT ON COLUMN` of its own; {@see
  * Table::toStatements()} gives it one after the statement that defines the column.
  *
@@ -62,6 +64,16 @@ class ColumnRenderer extends BaseColumnRenderer
     protected function renderComment(Column $component, string $comment): never
     {
         throw new UnsupportedFeatureException("PostgreSQL takes a comment only in a COMMENT ON of its own, which Table::toStatements() gives the comment of {$component->name}.");
+    }
+
+    /**
+     * Refuses `ON UPDATE CURRENT_TIMESTAMP`, which PostgreSQL has no form of.
+     *
+     * @throws UnsupportedFeatureException always
+     */
+    protected function renderOnUpdate(Column $component): never
+    {
+        throw new UnsupportedFeatureException("PostgreSQL has no ON UPDATE CURRENT_TIMESTAMP; drop onUpdateCurrentTimestamp() from {$component->name}, and set it in the UPDATE or in a trigger.");
     }
 
     /** An identity column, refusing a DEFAULT beside it. */

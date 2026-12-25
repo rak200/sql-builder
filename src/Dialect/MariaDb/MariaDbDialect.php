@@ -237,17 +237,17 @@ class MariaDbDialect extends DefaultDialect
      * `TIMESTAMP`, the type MariaDB keeps a point in time in, in UTC, and reads in the session's time
      * zone.
      *
-     * @throws InvalidArgumentException where {@see columnSize()} refuses the size
+     * @throws InvalidArgumentException where {@see columnSize()} refuses the size, or {@see columnAttributes()} an attribute
      */
     public function columnType(Column $column): string
     {
-        $name = match ($column->type) {
-            DataType::Jsonb => 'JSON',
-            DataType::TimestampTz => 'TIMESTAMP',
-            default => null,
-        };
+        $type = parent::columnType($column);
 
-        return $name === null ? parent::columnType($column) : $name . $this->columnSize($column);
+        return match ($column->type) {
+            DataType::Jsonb => 'JSON' . $this->columnSize($column),
+            DataType::TimestampTz => 'TIMESTAMP' . $this->columnSize($column),
+            default => $type,
+        };
     }
 
     /** The largest unsigned BIGINT, which MariaDB reads as no limit; it rejects `-1`. */

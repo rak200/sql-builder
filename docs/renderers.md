@@ -133,7 +133,9 @@ them: `quoteIdentifier()`, which quotes each part of a qualified name on its own
 [Dialects](dialects.md#schema-simulation-mariadb). So are two more: `unboundedLimit()`, the LIMIT an
 OFFSET given alone renders after, which is `-1` by default and on SQLite, the largest unsigned
 BIGINT on MariaDB, and none on PostgreSQL; and `columnType()`, the type name and size a column
-renders with, which MariaDB, PostgreSQL and SQLite override. Each checks the size through the
+renders with, which MariaDB, PostgreSQL and SQLite override. Its attributes, `UNSIGNED`, `CHARACTER SET`
+and `COLLATE`, are part of it, through the protected `columnAttributes()`, which refuses each on a type
+that has none, and which PostgreSQL and SQLite override to refuse the first two. Each `columnType()` checks the size through the
 protected `columnSize()`, even where its name for the type takes none, as SQLite's `TEXT` and
 MariaDB's `BINARY(16)` do: it refuses a scale on any type but `Decimal`, and a `Decimal`'s precision
 of 0.
@@ -208,7 +210,7 @@ overrides `unboundedLimit()`.
 | Renderer | What it changes |
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `Binary::Regexp` as `~`, PostgreSQL's regular-expression match |
-| `ColumnRenderer` | renders `autoIncrement()` as an identity column, `NOT NULL` and without a `DEFAULT`; refuses a virtual generated column before 18, and as a primary key; refuses a comment, which takes a `COMMENT ON` of its own |
+| `ColumnRenderer` | renders `autoIncrement()` as an identity column, `NOT NULL` and without a `DEFAULT`; refuses a virtual generated column before 18, and as a primary key; refuses `ON UPDATE CURRENT_TIMESTAMP`, and a comment, which takes a `COMMENT ON` of its own |
 | `ConcatExpressionRenderer` | casts the first part to `TEXT`, as PostgreSQL concatenates no two operands of which neither is text |
 | `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
 | `ExtractExpressionRenderer` | rounds the second down, `FLOOR(EXTRACT(SECOND FROM x))`, to the whole second the other engines give |
@@ -241,7 +243,7 @@ renderers, which write PostgreSQL's forms on `jsonb`.
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `IS NOT DISTINCT FROM` as `IS`, and `IS DISTINCT FROM` as `IS NOT` |
 | `CastExpressionRenderer` | converts to a date or a time with `DATE()`, `DATETIME()` and `TIME()`, and names the other types `INTEGER`, `REAL` and `TEXT` |
-| `ColumnRenderer` | renders `autoIncrement()` as `AUTOINCREMENT`, and refuses it on a column that is not the whole primary key or that has a default; puts a default that is not a literal in parentheses; refuses a primary key on a generated column, and a comment |
+| `ColumnRenderer` | renders `autoIncrement()` as `AUTOINCREMENT`, and refuses it on a column that is not the whole primary key or that has a default; puts a default that is not a literal in parentheses; refuses a primary key on a generated column, `ON UPDATE CURRENT_TIMESTAMP`, and a comment |
 | `DateAddExpressionRenderer` | moves the date with `DATETIME()`, and steps a move by months or years back to the last day of the month it would pass |
 | `DeleteRenderer` | writes `USING` as `WHERE EXISTS (SELECT 1 FROM …)` around the WHERE, through its `renderUsing()` and `renderWhere()`; refuses `ORDER BY` and `LIMIT` |
 | `ExtractExpressionRenderer` | reads the part with `STRFTIME()`, cast to an integer |
@@ -318,8 +320,12 @@ overrides too, `SetRenderer::renderOperand()`,
 **A generated column renders through `ColumnRenderer::renderGenerated()`**, which writes
 `GENERATED ALWAYS AS (expr) STORED` or `VIRTUAL` after the nullability. MariaDB's, PostgreSQL's and
 SQLite's override it to refuse what their engine has no form of, and MariaDB's overrides
-`renderNullability()` too, to write nothing beside one. `render()` refuses a default or an
-auto-increment beside a generated column on every dialect, as every engine rejects both.
+`renderNullability()` too, to write nothing beside one. `render()` refuses a default, an
+auto-increment or an `ON UPDATE` beside a generated column on every dialect, as every engine rejects
+each.
+
+**`ON UPDATE CURRENT_TIMESTAMP` renders through `ColumnRenderer::renderOnUpdate()`**, which refuses it
+on a type that is not a date and time. PostgreSQL's and SQLite's override it to refuse it.
 
 **An index renders each part through one step**, which `IndexRenderer::renderCreate()` and the
 public `renderDefinition()`, the index inside its table, share: `renderKey()`, which reads an

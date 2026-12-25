@@ -19,6 +19,7 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   other, and beside a DEFAULT, which SQLite would parse and never use.
  * - **A DEFAULT** that is not a literal goes inside the parentheses SQLite requires around one.
  * - **A generated column** is refused as a primary key, which SQLite makes no generated column.
+ * - **`ON UPDATE CURRENT_TIMESTAMP`** is refused, which SQLite does with a trigger.
  * - **A comment** is refused, as SQLite keeps none.
  *
  * The types come from {@see SqliteDialect::columnType()}.
@@ -55,6 +56,16 @@ class ColumnRenderer extends BaseColumnRenderer
     protected function renderComment(Column $component, string $comment): never
     {
         throw new UnsupportedFeatureException("SQLite keeps no comment on a column; drop the comment of {$component->name}.");
+    }
+
+    /**
+     * Refuses `ON UPDATE CURRENT_TIMESTAMP`, which SQLite has no form of.
+     *
+     * @throws UnsupportedFeatureException always
+     */
+    protected function renderOnUpdate(Column $component): never
+    {
+        throw new UnsupportedFeatureException("SQLite has no ON UPDATE CURRENT_TIMESTAMP; drop onUpdateCurrentTimestamp() from {$component->name}, and set it in the UPDATE or in a trigger.");
     }
 
     /** A literal as it is, any other expression in parentheses. */

@@ -212,10 +212,12 @@ class TableRenderer extends BaseTableRenderer
      * an identity. One that was an identity and is not is refused, as ending one is an operation of
      * its own too.
      *
+     * The type holds the column's collation, `TYPE VARCHAR(20) COLLATE "C"`, so a change of either writes
+     * both, and one that names no collation puts back the type's own.
+     *
      * The type is left out where the definition the column had writes the same one, which PostgreSQL
      * takes for a change of type all the same. It refuses one where a view, a generated column, a
-     * trigger or a row security policy uses the column. Where none does, it puts the collation back to
-     * the type's own, drops the column's statistics, builds its partial indexes and those on an
+     * trigger or a row security policy uses the column. Where none does, it drops the column's statistics, builds its partial indexes and those on an
      * expression again, and reads the table to set NOT NULL even where a valid CHECK proves it. The
      * other changes are written whatever the column was: PostgreSQL reads no row for one that changes
      * nothing, and the column then ends as its new definition says.
@@ -232,7 +234,7 @@ class TableRenderer extends BaseTableRenderer
      *
      * @return array{type?: string, nullability: string, expression?: string, default?: string} each change, by what it changes
      *
-     * @throws UnsupportedFeatureException for an identity made or ended, a primary key, a column changed between written, stored and virtual, a comment, or a generated column the dialect's version cannot change
+     * @throws UnsupportedFeatureException for an identity made or ended, a primary key, a column changed between written, stored and virtual, an `ON UPDATE`, a comment, or a generated column the dialect's version cannot change
      * @throws InvalidArgumentException    for a generated column with a default
      */
     private function columnChanges(Column $column, ?Column $from): array
@@ -252,6 +254,10 @@ class TableRenderer extends BaseTableRenderer
 
         if ($column->comment !== null) {
             throw new UnsupportedFeatureException("PostgreSQL takes a comment only in a COMMENT ON of its own, which Table::toStatements() gives the comment of {$column->name}.");
+        }
+
+        if ($column->onUpdateCurrentTimestamp) {
+            throw new UnsupportedFeatureException("PostgreSQL has no ON UPDATE CURRENT_TIMESTAMP; drop onUpdateCurrentTimestamp() from {$column->name}, and set it in the UPDATE or in a trigger.");
         }
 
         $type = $this->dialect->columnType($column);
