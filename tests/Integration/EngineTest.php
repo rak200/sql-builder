@@ -3145,6 +3145,91 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A CHECK takes the name of a foreign key the table drops, and the key takes it back, by the statements
+     * of a diff, and each leaves the table its own definition creates. MariaDB answers an ALTER TABLE that
+     * drops the key and adds the CHECK with error 1826 (#205). A foreign key and a CHECK change after a
+     * drop that gives the name alone too.
+     *
+     * MariaDB takes no foreign key between temporary tables, so the case creates its tables and drops
+     * them; PostgreSQL runs DDL inside a transaction, and the case rolls it back.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testAConstraintTakesTheNameOfAForeignKeyTheTableDrops(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $key = static fn (): ForeignKey => ForeignKey::create('sqlb_n_name')->columns(['parent_id'])->references('sqlb_n_parent', ['id']);
+        $check = static fn (int $above): Check => Check::create('sqlb_n_name')->condition(Expr::gt('parent_id', $above));
+        $cascade = $key()->onDelete(ForeignKeyAction::CASCADE);
+        $with = static fn (ExpressionInterface $constraint): Table => Table::create('sqlb_n_t')
+            ->column(Column::create('parent_id', DataType::Int))
+            ->index(Index::create('sqlb_n_parent_id')->columns(['parent_id']))
+            ->constraint($constraint)
+        ;
+        $named = static fn (ExpressionInterface $constraint): Table => Table::alter('sqlb_n_t')->dropConstraint('sqlb_n_name')->constraint($constraint);
+        $run = function (Table $table): void {
+            foreach ($table->toStatements($this->dialect) as $sql) {
+                $this->execute($sql);
+            }
+        };
+        $drop = function (): void {
+            foreach (['sqlb_n_t', 'sqlb_n_parent'] as $table) {
+                $this->execute("DROP TABLE IF EXISTS {$table}");
+            }
+        };
+        $engine === 'postgres' ? $this->pdo->beginTransaction() : $drop();
+
+        try {
+            $this->execute('CREATE TABLE sqlb_n_parent (id INT NOT NULL PRIMARY KEY)');
+            foreach ([
+                [$key(), $check(0), Schema::diff($with($key()), $with($check(0)))],
+                [$check(0), $key(), Schema::diff($with($check(0)), $with($key()))],
+                [$check(0), $check(1), $named($check(1))],
+                [$key(), $cascade, $named($cascade)],
+            ] as [$had, $takes, $change]) {
+                $run($with($takes));
+                $will = $this->definition($engine, 'sqlb_n_t');
+                $this->execute('DROP TABLE sqlb_n_t');
+
+                $run($with($had));
+                $run($change);
+                $this->assertSame($will, $this->definition($engine, 'sqlb_n_t'));
+                $this->execute('DROP TABLE sqlb_n_t');
+            }
+        } finally {
+            $engine === 'postgres' ? $this->pdo->rollBack() : $drop();
+        }
+    }
+
+    /**
+     * A CHECK changed by its name, where a row breaks the new condition, leaves the table the one it had,
+     * as the dialects keep the drop and the add in one ALTER TABLE (#205). In two, MariaDB would run the
+     * first and leave the table without a CHECK. PostgreSQL's table is a temporary one, as the refused
+     * row would end a transaction.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('ddl')]
+    public function testACheckChangedByItsNameStaysWhereARowBreaksTheNewOne(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->execute('CREATE TEMPORARY TABLE sqlb_t (a INT, CONSTRAINT sqlb_ck CHECK (a > 0))');
+        $this->execute('INSERT INTO sqlb_t VALUES (1)');
+        $was = $this->definition($engine, 'sqlb_t');
+        $change = Table::alter('sqlb_t')->dropConstraint('sqlb_ck')->constraint(Check::create('sqlb_ck')->condition('a > 1'));
+
+        try {
+            foreach ($change->toStatements($this->dialect) as $sql) {
+                $this->execute($sql);
+            }
+            $this->fail('The row breaks the new CHECK.');
+        } catch (PDOException) {
+            $this->assertSame($was, $this->definition($engine, 'sqlb_t'));
+        }
+    }
+
+    /**
      * A table renamed beside other changes keeps the foreign keys they do not drop, and a table that
      * references it follows the rename: each key takes a row whose parent is there, and refuses one whose
      * parent is not. MariaDB loses them all where one ALTER TABLE both renames the table and copies it, as

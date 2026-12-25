@@ -227,10 +227,7 @@ final class FeatureTest extends TestCase
                 static fn (Dialect $d): string => implode('; ', Table::alter('t')->renameColumn('a', 'b')->addColumn($column('c'))->toStatements($d)),
             ],
             Feature::RenameWithOtherChanges => [static fn (Dialect $d): string => Table::alter('t')->renameColumn('a', 'b')->addColumn($column('c'))->toSql($d)],
-            Feature::RedefineForeignKey => [
-                static fn (Dialect $d): string => Table::alter('t')->dropConstraint($key())->constraint($key()->onDelete(ForeignKeyAction::CASCADE))->toSql($d),
-                static fn (Dialect $d): string => Table::alter('t')->dropConstraint('t_fk')->constraint($key())->toSql($d),
-            ],
+            Feature::RedefineForeignKey => [static fn (Dialect $d): string => Table::alter('t')->dropConstraint($key())->constraint($key()->onDelete(ForeignKeyAction::CASCADE))->toSql($d)],
             Feature::NotValidConstraint => [
                 static fn (Dialect $d): string => Table::alter('t')->constraint($key()->notValid())->toSql($d),
                 static fn (Dialect $d): string => Table::alter('t')->constraint(Check::create('t_ck')->condition('a > 0')->notValid())->toSql($d),

@@ -304,10 +304,10 @@ unless `renamedColumns` says the column was renamed.
 `from`, so `reverse()` gives the diff back.
 
 **Where an engine refuses two of a diff's operations in one statement, the dialect splits them.**
-MariaDB refuses a change to a column beside its rename, and before 12.1 a foreign key added again
-beside its drop. The diff orders its operations once, for every engine, and `toStatements()` starts
-a new `ALTER TABLE` where MariaDB needs one. That keeps the diff one description of the change,
-which each dialect renders as its engine takes it.
+MariaDB refuses a change to a column beside its rename, and beside a foreign key's drop a `CHECK`
+that takes its name, or before 12.1 the key added again. The diff orders its operations once, for
+every engine, and `toStatements()` starts a new `ALTER TABLE` where MariaDB needs one. That keeps the
+diff one description of the change, which each dialect renders as its engine takes it.
 
 **On MariaDB a table is renamed last, alone, wherever its rename was queued.** MariaDB runs a rename
 beside other operations, but where that `ALTER TABLE` copies the table it drops the table's foreign

@@ -11,6 +11,8 @@ both its ways.
 
 ```php
 use Rak200\SqlBuilder\Common\Enum\ForeignKeyAction;
+use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
@@ -227,6 +229,8 @@ the diff there. `toSql()` renders one statement, so it refuses each case:
   ([MDEV-30416](https://jira.mariadb.org/browse/MDEV-30416), open). 12.1 names foreign keys per
   table rather than per database ([MDEV-28933](https://jira.mariadb.org/browse/MDEV-28933)), and
   takes the drop and the add in one statement.
+- **A `CHECK` added under the name of a foreign key the same statement drops.** MariaDB refuses it on
+  every release measured from 10.4 to 13.1.
 - **The table's rename, beside any other operation.** MariaDB runs it, and can lose the table's
   foreign keys to it without a word, the ones that are the same in both definitions included
   ([MDEV-25885](https://jira.mariadb.org/browse/MDEV-25885), open). So the rename runs last, after
@@ -244,6 +248,13 @@ $diff->toSql(new MariaDbDialect('11.8'));
 
 Schema::diff($mail, $email, renamedColumns: ['mail' => 'email'])->toStatements(new MariaDbDialect('13.1'));
 // ['ALTER TABLE `users` RENAME COLUMN `mail` TO `email`', 'ALTER TABLE `users` MODIFY COLUMN `email` VARCHAR(320) NULL']
+
+$notes = static fn (): Table => Table::create('notes')->column(Column::create('owner_id', DataType::Int));
+$owned = $notes()->constraint(ForeignKey::create('notes_owner')->columns(['owner_id'])->references('users', ['id']));
+$checked = $notes()->constraint(Check::create('notes_owner')->condition(Expr::gt('owner_id', 0)));
+
+Schema::diff($owned, $checked)->toStatements(new MariaDbDialect('13.1'));
+// ['ALTER TABLE `notes` DROP FOREIGN KEY `notes_owner`', 'ALTER TABLE `notes` ADD CONSTRAINT `notes_owner` CHECK ((`owner_id` > 0))']
 
 $legacy = Table::create('old_orders')->column(Column::create('id', DataType::Int)->nullable(false));
 $orders = Table::create('orders')->column(Column::create('id', DataType::BigInt)->nullable(false));
