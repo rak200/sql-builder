@@ -220,6 +220,16 @@ Table::alter('people')
 // ALTER TABLE "people" ALTER COLUMN "full_name" TYPE VARCHAR(120), ALTER COLUMN "full_name" DROP NOT NULL, ALTER COLUMN "full_name" SET EXPRESSION AS ((CAST("last_name" AS TEXT) || ', ' || "first_name"))
 ```
 
+Given `from` with the same expression, the change leaves it out, as it does [a type that stays the same](#alter-table): PostgreSQL would write the whole table again for the expression of a stored column. So the type of a stored column, and its `NOT NULL`, change before 17 too, where PostgreSQL has no `SET EXPRESSION`:
+
+```php
+$fullName = static fn (int $length): Column => Column::create('full_name', DataType::VarChar)->length($length)
+    ->generatedAs(Expr::concat('last_name', Expr::val(', '), 'first_name'), stored: true);
+
+Table::alter('people')->modifyColumn($fullName(240), from: $fullName(120))->toSql(new PostgresDialect('14'));
+// ALTER TABLE "people" ALTER COLUMN "full_name" TYPE VARCHAR(240), ALTER COLUMN "full_name" DROP NOT NULL
+```
+
 Neither engine makes a generated column written again through `modifyColumn()`: MariaDB rejects it, and PostgreSQL does it with `DROP EXPRESSION`, which the builder has no form of.
 
 ### Comments — `comment()`
@@ -268,7 +278,14 @@ $users->toStatements(new PostgresDialect());
 //   'ALTER TABLE "users" RENAME TO "accounts"', 'COMMENT ON TABLE "accounts" IS \'\'']
 ```
 
-**`modifyColumn()` treats a comment as each engine does.** MariaDB's `MODIFY COLUMN` redefines the column whole and drops a comment it does not restate. PostgreSQL keeps a comment apart from the definition, so a column redefined without one keeps its own there. Restate the comment to keep it on both engines, or give `comment('')` to remove it on both.
+**`modifyColumn()` treats a comment as each engine does.** MariaDB's `MODIFY COLUMN` redefines the column whole and drops a comment it does not restate. PostgreSQL keeps a comment apart from the definition, so a column redefined without one keeps its own there. Restate the comment to keep it on both engines, or give `comment('')` to remove it on both. Where `from`, the definition the column had, differs in its comment alone, PostgreSQL gets the `COMMENT ON` and no `ALTER TABLE`, which would let nothing read the table until its transaction ends:
+
+```php
+$plan = static fn (string $comment): Column => Column::create('plan', DataType::VarChar)->length(10)->comment($comment);
+
+Table::alter('users')->modifyColumn($plan('free, team or paid'), from: $plan('free or paid'))->toStatements(new PostgresDialect());
+// ['COMMENT ON COLUMN "users"."plan" IS \'free, team or paid\'']
+```
 
 ### On PostgreSQL
 
@@ -367,6 +384,20 @@ PostgreSQL has no `MODIFY COLUMN`, so on its dialects `modifyColumn()` becomes t
 Table::alter('users')->modifyColumn(Column::create('email', DataType::VarChar)->length(320)->nullable(false))->toSql(new PostgresDialect());
 // ALTER TABLE "users" ALTER COLUMN "email" TYPE VARCHAR(320), ALTER COLUMN "email" SET NOT NULL, ALTER COLUMN "email" DROP DEFAULT
 ```
+
+**Given `from`, the change leaves out a type that stays the same.** So give it on PostgreSQL even to a change that nothing will reverse, as [`Schema::diff()`](schema-diff.md) gives it to each of its own:
+
+```php
+Table::alter('users')
+    ->modifyColumn(
+        Column::create('email', DataType::VarChar)->length(320)->default('none'),
+        from: Column::create('email', DataType::VarChar)->length(320)->nullable(false)
+    )
+    ->toSql(new PostgresDialect());
+// ALTER TABLE "users" ALTER COLUMN "email" DROP NOT NULL, ALTER COLUMN "email" SET DEFAULT 'none'
+```
+
+PostgreSQL takes a type for a change even where the column has it already. It refuses the statement where a view, a generated column, a trigger or a row security policy uses the column. Where none does, it puts the column's collation back to the type's own, drops its statistics until the next `ANALYZE`, and builds its partial indexes again, and those on an expression. Two types are the same where the dialect writes them the same, as it does `TinyInt` and `SmallInt`. `NOT NULL` and the default are written whatever `from` says, so that the column ends as its new definition has it, and PostgreSQL reads no row for one that stays as it was.
 
 A change PostgreSQL cannot cast automatically, such as `TEXT` to `INT`, needs a `USING` clause, which the builder does not render. Making a column an identity or a primary key through `modifyColumn()` is refused there, as each is an operation of its own, and so is ending an identity, where `from` says the column was one. A column that is an identity, and was one by its `from`, stays one: the change leaves out the default, which PostgreSQL refuses to set or drop on an identity.
 
@@ -574,7 +605,26 @@ Table::alter('orders')
 // ALTER TABLE `orders` ADD CONSTRAINT `ck_orders_total` CHECK (total > 0)
 ```
 
-**On PostgreSQL, `modifyColumn()` reads every row to make a column `NOT NULL`, even where a valid `CHECK` of `IS NOT NULL` already holds.** A `SET NOT NULL` by itself then reads none, but `modifyColumn()` writes the column's type beside it, for which PostgreSQL checks the `CHECK` over the whole table again. Keep the `CHECK`, which refuses the same rows, or run the `ALTER COLUMN ... SET NOT NULL` alone, in [a statement of your own](statements.md#a-statement-of-your-own).
+**On PostgreSQL, a valid `CHECK` lets a column become `NOT NULL` with no row read.** `SET NOT NULL` reads the whole table under a lock that lets nothing else read it, unless a valid `CHECK` says already that the column `IS NOT NULL`. Add one in the two steps above, then give `modifyColumn()` the definition the column had, so that the change [leaves its type out](#alter-table):
+
+```php
+$email = static fn (): Column => Column::create('email', DataType::VarChar)->length(320);
+$check = Check::create('ck_users_email')->condition(Expr::isNotNull('email'))->notValid();
+
+Table::alter('users')->constraint($check)->toSql(new PostgresDialect());
+// ALTER TABLE "users" ADD CONSTRAINT "ck_users_email" CHECK (("email" IS NOT NULL)) NOT VALID
+
+Table::alter('users')->validateConstraint('ck_users_email')->toSql(new PostgresDialect());
+// ALTER TABLE "users" VALIDATE CONSTRAINT "ck_users_email"
+
+Table::alter('users')->modifyColumn($email()->nullable(false), from: $email())->toSql(new PostgresDialect());
+// ALTER TABLE "users" ALTER COLUMN "email" SET NOT NULL, ALTER COLUMN "email" DROP DEFAULT
+
+Table::alter('users')->dropConstraint($check)->toSql(new PostgresDialect());
+// ALTER TABLE "users" DROP CONSTRAINT "ck_users_email"
+```
+
+Without `from`, the change writes the type too, and PostgreSQL reads every row to check the `CHECK` over it again. It also reads them where the `ALTER TABLE` that sets `NOT NULL` drops the `CHECK`, so drop it in a later one.
 
 [↑ Back to top](#)
 

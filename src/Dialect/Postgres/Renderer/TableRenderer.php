@@ -36,7 +36,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * Refuses the lock and the algorithm of an ALTER TABLE: PostgreSQL has no clause for either.
  *
  * Translates `modifyColumn()`, whose MODIFY COLUMN PostgreSQL has no form of, into ALTER COLUMN, and
- * a generated column's into `SET EXPRESSION` from 17, where PostgreSQL brought it.
+ * a generated column's into `SET EXPRESSION` from 17, where PostgreSQL brought it. The type and the
+ * expression are left out where the definition the column had says they stay the same, as PostgreSQL
+ * takes either for a change.
  *
  * Refuses a comment inside either statement: PostgreSQL keeps a comment only through a `COMMENT ON` of
  * its own, `COMMENT ON TABLE` and `COMMENT ON COLUMN`, which {@see Table::toStatements()} gives it.
@@ -168,10 +170,19 @@ class TableRenderer extends BaseTableRenderer
      * an identity. One that was an identity and is not is refused, as ending one is an operation of
      * its own too.
      *
+     * The type is left out where the definition the column had writes the same one, which PostgreSQL
+     * takes for a change of type all the same. It refuses one where a view, a generated column, a
+     * trigger or a row security policy uses the column. Where none does, it puts the collation back to
+     * the type's own, drops the column's statistics, builds its partial indexes and those on an
+     * expression again, and reads the table to set NOT NULL even where a valid CHECK proves it. The
+     * other changes are written whatever the column was: PostgreSQL reads no row for one that changes
+     * nothing, and the column then ends as its new definition says.
+     *
      * A generated column has no default, and PostgreSQL rejects `DROP DEFAULT` on one, so its third
      * change is `SET EXPRESSION AS (expr)`, which PostgreSQL has from 17. It changes the expression
      * of a column that is generated already, and keeps it stored or virtual, as it was: PostgreSQL has
-     * no form that changes either, nor one that generates a written column.
+     * no form that changes either, nor one that generates a written column. It is left out as the type
+     * is, as PostgreSQL writes a table with a stored column again even for the same expression.
      *
      * A comment is not among the properties redefined. MODIFY COLUMN drops one it does not restate, and
      * PostgreSQL keeps it, as it keeps a comment apart from the definition: {@see Table::toStatements()}
@@ -195,35 +206,43 @@ class TableRenderer extends BaseTableRenderer
             throw new UnsupportedFeatureException("PostgreSQL takes a comment only in a COMMENT ON of its own, which Table::toStatements() gives the comment of {$column->name}.");
         }
 
-        $alter = 'ALTER COLUMN ' . $this->dialect->quoteIdentifier($column->name);
-
+        $type = $this->dialect->columnType($column);
         $changes = [
-            $alter . ' TYPE ' . $this->dialect->columnType($column),
-            $alter . ($column->nullable && !$identity ? ' DROP NOT NULL' : ' SET NOT NULL'),
+            ...self::stays($from, fn (Column $was): bool => $this->dialect->columnType($was) === $type) ? [] : ["TYPE {$type}"],
+            $column->nullable && !$identity ? 'DROP NOT NULL' : 'SET NOT NULL',
+            ...match (true) {
+                $column->generatedAs !== null => $this->expressionChange($column, $column->generatedAs, $from),
+                $identity => [],
+                $column->default === null => ['DROP DEFAULT'],
+                default => ['SET DEFAULT ' . $this->dialect->renderExpression($column->default)],
+            },
         ];
 
-        return implode(', ', match (true) {
-            $column->generatedAs !== null => [...$changes, $alter . $this->renderExpressionChange($column, $column->generatedAs)],
-            $identity => $changes,
-            $column->default === null => [...$changes, $alter . ' DROP DEFAULT'],
-            default => [...$changes, $alter . ' SET DEFAULT ' . $this->dialect->renderExpression($column->default)],
-        });
+        $alter = 'ALTER COLUMN ' . $this->dialect->quoteIdentifier($column->name);
+
+        return implode(', ', array_map(static fn (string $change): string => "{$alter} {$change}", $changes));
     }
 
     /**
-     * ` SET EXPRESSION AS (expr)`, refused before 17, for a virtual column before 18, and beside a
-     * default.
+     * `SET EXPRESSION AS (expr)`, or nothing for a column that was generated from the same expression,
+     * and stored or virtual as it is. The change is refused before 17, and so are a virtual column
+     * before 18 and a default beside the expression, whether it changes or not.
+     *
+     * @return list<string>
      *
      * @throws UnsupportedFeatureException where the dialect's version has no such change, or no virtual column
      * @throws InvalidArgumentException    for a generated column with a default
      */
-    private function renderExpressionChange(Column $column, ExpressionInterface $expression): string
+    private function expressionChange(Column $column, ExpressionInterface $expression, ?Column $from): array
     {
         if ($column->default !== null) {
             throw new InvalidArgumentException("A generated column takes no default; drop the default of {$column->name} or its generatedAs().");
         }
 
-        if (!$this->dialect->supports(Feature::ModifyGeneratedColumn)) {
+        $sql = $this->dialect->renderExpression($expression);
+        $stays = self::stays($from, fn (Column $was): bool => $was->generatedAs !== null && $was->stored === $column->stored && $this->dialect->renderExpression($was->generatedAs) === $sql);
+
+        if (!$stays && !$this->dialect->supports(Feature::ModifyGeneratedColumn)) {
             throw UnsupportedFeatureException::forVersion($this->dialect, Feature::ModifyGeneratedColumn, 'PostgreSQL', "a change to a generated column's expression");
         }
 
@@ -231,6 +250,6 @@ class TableRenderer extends BaseTableRenderer
             throw UnsupportedFeatureException::forVersion($this->dialect, Feature::VirtualGeneratedColumn, 'PostgreSQL', 'a virtual generated column');
         }
 
-        return ' SET EXPRESSION AS (' . $this->dialect->renderExpression($expression) . ')';
+        return $stays ? [] : ["SET EXPRESSION AS ({$sql})"];
     }
 }

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\Renderer\Ddl;
 
+use Closure;
 use InvalidArgumentException;
+use LogicException;
 use Rak200\Collections\Vector;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Name;
@@ -190,6 +192,25 @@ class TableRenderer implements ComponentRenderer
     protected function checkClauses(Table $table): void {}
 
     /**
+     * Whether something of a column stays the same through a change of it, as `$same` finds in the
+     * definition the column had.
+     *
+     * A definition the change does not give says nothing of that, and neither does one the dialect
+     * refuses to write, such as an `INT(11)` on PostgreSQL. The answer is then no, so that the change is
+     * written whole and never refused for what the column was.
+     *
+     * @param Closure(Column): bool $same
+     */
+    protected static function stays(?Column $from, Closure $same): bool
+    {
+        try {
+            return $from !== null && $same($from);
+        } catch (LogicException|UnsupportedFeatureException) {
+            return false;
+        }
+    }
+
+    /**
      * The operations of an ALTER TABLE in the order its statements run them, which is the order they
      * were queued in.
      *
@@ -353,7 +374,8 @@ class TableRenderer implements ComponentRenderer
      * A comment follows the ALTER TABLE that holds the operation it came with, and that ALTER TABLE goes
      * on taking the operations after it, so that no comment splits one in two. The comment names the
      * table and the column as the operation does, which holds as long as a rename stands alone, as it
-     * does on PostgreSQL.
+     * does on PostgreSQL. A column that changes in its comment alone gets the comment's statement and no
+     * ALTER TABLE, which would close the table to its readers for nothing.
      *
      * @return list<string>
      */
@@ -372,13 +394,12 @@ class TableRenderer implements ComponentRenderer
             $comments = [];
             if ($this->commentsApart()) {
                 $comments = $this->commentsOf($name, $operation);
-                if ($operation['type'] === 'COMMENT') {
+                $operation = self::withoutComment($operation);
+                if ($operation['type'] === 'COMMENT' || ($comments !== [] && $this->keepsDefinition($operation))) {
                     array_push($pieces, ...$comments);
 
                     continue;
                 }
-
-                $operation = self::withoutComment($operation);
             }
 
             if ($operation['type'] === 'ADD INDEX' && $this->indexesApart()) {
@@ -473,6 +494,20 @@ class TableRenderer implements ComponentRenderer
             'MODIFY COLUMN' => [...$operation, 'column' => self::uncommented($operation['column'])],
             default => $operation,
         };
+    }
+
+    /**
+     * Whether an operation whose comment is taken off gives a column the definition it had, as the
+     * dialect writes the two.
+     *
+     * @param AlterOperation $operation
+     */
+    private function keepsDefinition(array $operation): bool
+    {
+        return $operation['type'] === 'MODIFY COLUMN' && self::stays(
+            $operation['from'] ?? null,
+            fn (Column $was): bool => $this->dialect->renderColumn(self::uncommented($was)) === $this->dialect->renderColumn($operation['column'])
+        );
     }
 
     /** A copy of the column without its comment. */

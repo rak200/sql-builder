@@ -230,10 +230,24 @@ Schema::diff($legacy, $orders)->toStatements(new MariaDbDialect('13.1'));
 ```
 
 **PostgreSQL** splits a diff as it splits any `ALTER TABLE` ([DDL](ddl.md#alter-table)): a rename
-alone, and an index or a comment apart. It changes a column through `ALTER COLUMN`. An identity
-column that a diff changes, and that was an identity before, stays one, and the change leaves out
-its default, which PostgreSQL refuses to set or drop on an identity. A diff that makes a column an
-identity, or ends one, is refused, as either is an operation of its own there.
+alone, and an index or a comment apart. It changes a column through `ALTER COLUMN`, and leaves out
+a type that both definitions give, as PostgreSQL refuses to write one again where a view uses the
+column. A column that differs in its comment alone gets the comment's statement, and no
+`ALTER TABLE`. An identity column that a diff changes, and that was an identity before, stays one,
+and the change leaves out its default, which PostgreSQL refuses to set or drop on an identity. A
+diff that makes a column an identity, or ends one, is refused, as either is an operation of its own
+there.
+
+```php
+$plan = static fn (): Column => Column::create('plan', DataType::VarChar)->length(10);
+
+Schema::diff(
+    Table::create('users')->columns($plan(), Column::create('visits', DataType::Int)->comment('Since 2020')),
+    Table::create('users')->columns($plan()->nullable(false)->default('free'), Column::create('visits', DataType::Int)->comment('In all'))
+)->toStatements(new PostgresDialect('17'));
+// ['ALTER TABLE "users" ALTER COLUMN "plan" SET NOT NULL, ALTER COLUMN "plan" SET DEFAULT \'free\'',
+//   'COMMENT ON COLUMN "users"."visits" IS \'In all\'']
+```
 
 **SQLite** runs a diff that adds, drops and renames, one operation per statement. Its dialect
 refuses a diff that changes a column or a constraint, as SQLite changes neither without building a

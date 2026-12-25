@@ -273,6 +273,10 @@ class Table implements Reversible
      * change the column back, so {@see reverse()} can undo it; without it, it cannot.
      * {@see Schema::diff()} gives every change it makes the definition it had.
      *
+     * The PostgreSQL dialects read that definition too, and leave the column's type, and a generated
+     * column's expression, out of a change that keeps them. PostgreSQL would take either for a change,
+     * and refuse the type where a view uses the column, or write the table again for the expression.
+     *
      * @param Column      $column the column as it will be
      * @param null|Column $from   the column as it was, under the same name
      *
@@ -594,10 +598,11 @@ class Table implements Reversible
      * INDEX` of its own, and give an ALTER TABLE operation a statement of its own where the engine
      * takes it in no other: a rename on PostgreSQL, every operation on SQLite. PostgreSQL gives each
      * comment a `COMMENT ON` of its own, after the statement that defines what it describes, and the
-     * validations beside each other an ALTER TABLE of their own, which lets the table be written. MariaDB's
-     * starts a new ALTER TABLE at an operation MariaDB refuses beside one before it, and renames the
-     * table last, in one of its own, as MariaDB can lose the table's foreign keys otherwise. An
-     * operation after a table's rename names the table as renamed, in the schema it was in.
+     * validations beside each other an ALTER TABLE of their own, which lets the table be written. A
+     * column that changes there in its comment alone, by the definition it had, gets no ALTER TABLE.
+     * MariaDB's starts a new ALTER TABLE at an operation MariaDB refuses beside one before it, and
+     * renames the table last, in one of its own, as MariaDB can lose the table's foreign keys
+     * otherwise. An operation after a table's rename names the table as renamed, in the schema it was in.
      *
      * @return list<string>
      */

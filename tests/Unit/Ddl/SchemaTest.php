@@ -667,6 +667,31 @@ final class SchemaTest extends TestCase
         ], $renamed->reverse()->toStatements(new MariaDbDialect('13.1')));
     }
 
+    /**
+     * On PostgreSQL a column of a diff leaves out the type both definitions give it, and one that differs
+     * in its comment alone gets no ALTER TABLE, whichever way the diff goes (#182).
+     */
+    public function testADiffOnPostgresWritesNoTypeThatStaysTheSame(): void
+    {
+        $email = static fn (): Column => Column::create('email', DataType::VarChar)->length(255);
+        $plan = static fn (): Column => Column::create('plan', DataType::VarChar)->length(10);
+        $diff = Schema::diff(
+            Table::create('users')->columns($email()->nullable(false), $plan()->comment('free or paid'), Column::create('visits', DataType::Int)),
+            Table::create('users')->columns($email()->default('none'), $plan(), Column::create('visits', DataType::BigInt))
+        );
+
+        $this->assertSame([
+            'ALTER TABLE "users" ALTER COLUMN "email" DROP NOT NULL, ALTER COLUMN "email" SET DEFAULT \'none\', '
+            . 'ALTER COLUMN "visits" TYPE BIGINT, ALTER COLUMN "visits" DROP NOT NULL, ALTER COLUMN "visits" DROP DEFAULT',
+            'COMMENT ON COLUMN "users"."plan" IS \'\'',
+        ], $diff->toStatements(new PostgresDialect()));
+        $this->assertSame([
+            'ALTER TABLE "users" ALTER COLUMN "visits" TYPE INT, ALTER COLUMN "visits" DROP NOT NULL, ALTER COLUMN "visits" DROP DEFAULT, '
+            . 'ALTER COLUMN "email" SET NOT NULL, ALTER COLUMN "email" DROP DEFAULT',
+            'COMMENT ON COLUMN "users"."plan" IS \'free or paid\'',
+        ], $diff->reverse()->toStatements(new PostgresDialect()));
+    }
+
     /** On MariaDB a diff renames a table within its schema, under its prefix, where its reverse finds it (#162). */
     public function testADiffInASchemaKeepsTheTableUnderItsPrefixOnMariaDb(): void
     {
