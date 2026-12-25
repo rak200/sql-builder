@@ -103,6 +103,9 @@ enum Feature
     /** `GROUPING SETS` in a GROUP BY, from `Expr::groupingSets()`. */
     case GroupingSets;
 
+    /** A `GROUPS` frame in a window, from `Window::groups()`. */
+    case GroupsFrame;
+
     /**
      * A lock on the rows a SELECT reads, from `Select::forUpdate()` or `Select::forShare()`, and
      * `NOWAIT` on it, which every engine with row locks has.

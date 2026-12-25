@@ -100,6 +100,19 @@ final class WindowTest extends TestCase
         $this->assertStringEndsWith('ROWS UNBOUNDED PRECEDING)', (string) $win);
     }
 
+    /**
+     * A window says that its frame is a GROUPS one only where groups() set it, last: a frame set after it
+     * takes its place, and one given whole is not read (#204).
+     */
+    public function testAWindowKnowsAFrameThatGroupsSet(): void
+    {
+        $this->assertFalse(Window::create()->groups);
+        $this->assertTrue(Window::create()->rows('UNBOUNDED PRECEDING')->groups('UNBOUNDED PRECEDING')->groups);
+        $this->assertFalse(Window::create()->groups('UNBOUNDED PRECEDING')->rows('UNBOUNDED PRECEDING')->groups);
+        $this->assertFalse(Window::create()->groups('UNBOUNDED PRECEDING')->range('UNBOUNDED PRECEDING')->groups);
+        $this->assertFalse(Window::create()->groups('UNBOUNDED PRECEDING')->frame('GROUPS UNBOUNDED PRECEDING')->groups);
+    }
+
     public function testWindowExpressionAlias(): void
     {
         $expr = Expression::over(

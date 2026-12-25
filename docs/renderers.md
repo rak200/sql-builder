@@ -199,6 +199,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `UuidInputExpressionRenderer` | converts the text UUID to bytes with `UNHEX(REPLACE(…, '-', ''))` |
 | `UuidOutputExpressionRenderer` | decodes the bytes with `HEX()` and restores the hyphens, keeping the alias, or the column's own name, after the call |
 | `ViewRenderer` | refuses `CREATE TEMPORARY VIEW` |
+| `WindowRenderer` | refuses a `GROUPS` frame, naming the `DENSE_RANK()` form that frames the same rows |
 
 Where a version brings a feature, the renderer asks the dialect, which answers for the version it is
 given, so one renderer serves every version. `DeleteRenderer105`, `InsertRenderer105` and

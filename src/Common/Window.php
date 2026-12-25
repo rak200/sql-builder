@@ -54,6 +54,9 @@ final class Window
      */
     public private(set) ?string $frame = null;
 
+    /** Whether {@see groups()} set the frame, which a dialect may have no form of. */
+    public private(set) bool $groups = false;
+
     /** Create an empty window specification. */
     public static function create(): self
     {
@@ -92,15 +95,13 @@ final class Window
     }
 
     /**
-     * Set the frame clause verbatim (advanced).
+     * Set the frame clause verbatim (advanced), which every dialect writes as it is.
      *
      * @param literal-string $frame the frame clause, which the analyser holds to text written in the code
      */
     public function frame(string $frame): static
     {
-        $this->frame = $frame;
-
-        return $this;
+        return $this->framed($frame);
     }
 
     /**
@@ -110,9 +111,7 @@ final class Window
      */
     public function rows(string $spec): static
     {
-        $this->frame = 'ROWS ' . $spec;
-
-        return $this;
+        return $this->framed('ROWS ' . $spec);
     }
 
     /**
@@ -122,27 +121,34 @@ final class Window
      */
     public function range(string $spec): static
     {
-        $this->frame = 'RANGE ' . $spec;
-
-        return $this;
+        return $this->framed('RANGE ' . $spec);
     }
 
     /**
-     * `GROUPS <spec>` shorthand (PostgreSQL 11+, etc.).
+     * `GROUPS <spec>` shorthand, a frame that counts in groups of rows that sort alike.
+     *
+     * MariaDB has no such frame, so its dialects refuse it (`Feature::GroupsFrame`).
      *
      * @param literal-string $spec the frame's extent, which the analyser holds to text written in the code
      */
     public function groups(string $spec): static
     {
-        $this->frame = 'GROUPS ' . $spec;
-
-        return $this;
+        return $this->framed('GROUPS ' . $spec, groups: true);
     }
 
     /** Render this window with a specific dialect. */
     public function toSql(Dialect $dialect): string
     {
         return $dialect->renderWindow($this);
+    }
+
+    /** Set the frame, in place of the one the window had. */
+    private function framed(string $frame, bool $groups = false): static
+    {
+        $this->frame = $frame;
+        $this->groups = $groups;
+
+        return $this;
     }
 
     /** Render this window specification in the default dialect. */

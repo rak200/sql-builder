@@ -48,6 +48,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ViewRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\WindowRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Delete;
 use Rak200\SqlBuilder\Dml\Insert;
@@ -383,6 +384,7 @@ final class MariaDbDialectTest extends TestCase
             'joinRenderer' => ['joinRenderer', JoinRenderer::class],
             'orderRenderer' => ['orderRenderer', OrderRenderer::class],
             'groupingExpressionRenderer' => ['groupingExpressionRenderer', GroupingExpressionRenderer::class],
+            'windowRenderer' => ['windowRenderer', WindowRenderer::class],
             'viewRenderer' => ['viewRenderer', ViewRenderer::class],
             'sequenceRenderer' => ['sequenceRenderer', SequenceRenderer::class],
             'privilegeRenderer' => ['privilegeRenderer', PrivilegeRenderer::class],

@@ -557,6 +557,20 @@ final class PdoSmokeTest extends TestCase
         $this->query('SELECT DISTINCT ON (`customer_id`) `id` FROM `sqlb_orders`');
     }
 
+    /** SQLite counts a GROUPS frame in groups of rows that sort alike, and a RANGE one in their values (#204). */
+    public function testSqliteCountsAFrameInGroups(): void
+    {
+        $this->pdo->exec('CREATE TABLE `sqlb_t` (`n` INTEGER NOT NULL)');
+        $this->pdo->exec('INSERT INTO `sqlb_t` VALUES (5), (5), (9), (10)');
+        $extent = 'BETWEEN 1 PRECEDING AND CURRENT ROW';
+        $sums = fn (Window $window): array => $this->query(
+            Select::create()->select(Expr::over(Expr::sum('n'), $window->orderBy('n')))->from('sqlb_t')->orderBy('n')->toSql($this->dialect)
+        )->fetchAll(PDO::FETCH_COLUMN);
+
+        $this->assertSame([10, 10, 19, 19], $sums(Window::create()->groups($extent)));
+        $this->assertSame([10, 10, 9, 19], $sums(Window::create()->range($extent)));
+    }
+
     /**
      * SQLite has no `EXCEPT ALL` or `INTERSECT ALL`, and rejects both as a syntax error (#88). Numbering
      * the copies of each row in both operands gives the plain operator their answers, as the refusal
