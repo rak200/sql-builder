@@ -10,7 +10,6 @@ use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
-use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\BinaryExpressionRenderer as PostgresBinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer;
@@ -32,7 +31,6 @@ final class RegexpOperatorTest extends TestCase
     public function testPostgresSpellsRegexpAsTilde(): void
     {
         $this->assertSame('SELECT "id" FROM "t" WHERE ("sku" ~ \'^A\')', self::matching()->toSql(new PostgresDialect()));
-        $this->assertSame('SELECT "id" FROM "t" WHERE ("sku" ~ \'^A\')', self::matching()->toSql(new Postgres15Dialect()));
     }
 
     public function testTheTildeBindsItsPatternUnderPrepare(): void

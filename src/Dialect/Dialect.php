@@ -84,8 +84,7 @@ use Stringable;
  *
  * A dialect renders for one version of its engine, {@see $version}, and refuses
  * what that version lacks; {@see supports()} answers ahead of rendering. One
- * with no version renders for none in particular, and refuses everything its
- * engine gained in a version this library records.
+ * given no version renders for the oldest it takes, {@see self::MINIMUM_VERSION}.
  *
  * Dialects are stateless after construction and may be shared safely. The
  * default singleton is exposed via {@see Dialect::default()}; runtime
@@ -96,6 +95,12 @@ use Stringable;
  */
 abstract class Dialect
 {
+    /**
+     * The oldest version of its engine the dialect renders for, as digits and dots, or null where it names
+     * none. The dialect refuses an older one, and renders for this one where it is given no version.
+     */
+    public const ?string MINIMUM_VERSION = null;
+
     /**
      * Active parameter binder during a `prepare()` render, or null in
      * inline-rendering mode.
@@ -109,8 +114,8 @@ abstract class Dialect
     public private(set) ?Binder $binder = null;
 
     /**
-     * The version of its engine this dialect renders for, as digits and dots (`11.8.9`), or null
-     * when it renders for none in particular.
+     * The version of its engine this dialect renders for, as digits and dots (`12.3.4`), or null where
+     * it was given none, and renders for {@see self::MINIMUM_VERSION}.
      */
     public private(set) ?string $version = null;
 
@@ -122,12 +127,12 @@ abstract class Dialect
     /**
      * Take the version of the engine the dialect renders for.
      *
-     * @param ?string $version The engine's version, such as `11.8` or `17.2`. Its leading digits and
+     * @param ?string $version The engine's version, such as `12.3` or `18.7`. Its leading digits and
      *                         dots are kept and the rest is dropped, so a server's own report of its
-     *                         version, `11.8.9-MariaDB-ubu2404`, is taken as it is. Null renders for
-     *                         no version in particular.
+     *                         version, `12.3.4-MariaDB-ubu2404`, is taken as it is. Null renders for
+     *                         the oldest version, {@see self::MINIMUM_VERSION}.
      *
-     * @throws InvalidArgumentException when the version does not start with a digit
+     * @throws InvalidArgumentException when the version does not start with a digit, or is before {@see self::MINIMUM_VERSION}
      */
     public function __construct(?string $version = null)
     {
@@ -136,17 +141,21 @@ abstract class Dialect
         }
 
         if (preg_match('/^\d+(?:\.\d+)*/', $version, $match) !== 1) {
-            throw new InvalidArgumentException("A dialect's version starts with its digits, such as 11.8; got '{$version}'.");
+            throw new InvalidArgumentException("A dialect's version starts with its digits, such as 12.3; got '{$version}'.");
         }
 
         $this->version = $match[0];
+
+        if (static::MINIMUM_VERSION !== null && !$this->versionAtLeast(static::MINIMUM_VERSION)) {
+            throw new InvalidArgumentException(static::class . ' renders for version ' . static::MINIMUM_VERSION . " and later, and {$this->version} is before it.");
+        }
     }
 
     /**
      * Whether this dialect renders a feature, for the version it renders for.
      *
-     * A feature its engine gained in a later version, or in any recorded version when the dialect has
-     * none, is not supported, and rendering it throws {@see UnsupportedFeatureException}.
+     * A feature its engine gained in a later version than the dialect's, or than the oldest one where the
+     * dialect has none, is not supported, and rendering it throws {@see UnsupportedFeatureException}.
      */
     public function supports(Feature $feature): bool
     {
@@ -169,14 +178,17 @@ abstract class Dialect
     }
 
     /**
-     * Whether this dialect renders for the version given or a later one; never, when it has none.
+     * Whether this dialect renders for the version given or a later one.
      *
-     * @param string $version A version as digits and dots, such as `10.6`.
+     * One given no version renders for {@see self::MINIMUM_VERSION}, and where that is null too, for no
+     * version at all.
+     *
+     * @param string $version A version as digits and dots, such as `13.0`.
      */
     public function versionAtLeast(string $version): bool
     {
         // No version compares below every version: version_compare() puts the empty string first.
-        return version_compare($this->version ?? '', $version, '>=');
+        return version_compare($this->version ?? static::MINIMUM_VERSION ?? '', $version, '>=');
     }
 
     /**
@@ -692,13 +704,14 @@ abstract class Dialect
      * Resolve a dialect from a PDO-style DSN.
      *
      * Unknown schemes fall back to {@see DefaultDialect}. A `version`
-     * query-string parameter becomes the dialect's version, on the preset
-     * that names it from that version on (`mariadb://h/db?version=11.8` is a
-     * {@see MariaDb\MariaDb105Dialect} for 11.8).
+     * query-string parameter becomes the dialect's version, as in
+     * `mariadb://h/db?version=13.0`.
      *
      * @param string $dsn the DSN string
      *
      * @return self the matching dialect
+     *
+     * @throws InvalidArgumentException for a version before the oldest one the dialect renders for
      */
     public static function fromDsn(string $dsn): self
     {
@@ -710,19 +723,22 @@ abstract class Dialect
      *
      * The driver picks the engine and the server reports its version. PDO's `mysql` driver serves
      * MariaDB and MySQL alike, and MariaDB names itself in its version; a MySQL server gets the
-     * MariaDB dialect with no version, as a MySQL version is no measure of MariaDB's features. Any
-     * other driver gets {@see DefaultDialect}.
+     * MariaDB dialect with no version, as a MySQL version is no measure of MariaDB's features, so it
+     * renders for the oldest MariaDB the dialect takes. Any other driver gets {@see DefaultDialect}.
      *
      * @return self the dialect for the server, at its version
+     *
+     * @throws InvalidArgumentException for a server before the oldest version its dialect renders for
      */
     public static function fromPdo(PDO $pdo): self
     {
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
 
         // MariaDB names itself after its version, past the `5.5.5-` an older server puts first for
-        // MySQL's clients, and the dialect keeps the version's digits and drops the name.
+        // MySQL's clients, and before the release an enterprise build adds (`11.8.5-2-MariaDB`). The
+        // dialect keeps the version's digits and drops the rest.
         return match ($driver) {
-            'mysql' => preg_match('/\d+(?:\.\d+)*-MariaDB/', self::serverVersion($pdo), $match) === 1
+            'mysql' => preg_match('/\d+(?:\.\d+)*(?:-\d+)?-MariaDB/', self::serverVersion($pdo), $match) === 1
                 ? DsnParser::resolve('mariadb', $match[0])
                 : new MariaDbDialect(),
             'pgsql', 'sqlite' => DsnParser::resolve($driver, self::serverVersion($pdo)),

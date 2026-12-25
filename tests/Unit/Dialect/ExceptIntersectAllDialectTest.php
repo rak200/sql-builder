@@ -7,8 +7,6 @@ namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Rak200\SqlBuilder\Dialect\Dialect;
-use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SetRenderer as MariaDbSetRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
@@ -21,7 +19,7 @@ use Rak200\SqlBuilder\Dml\Set;
 
 /**
  * `EXCEPT ALL` and `INTERSECT ALL` on each dialect, as each engine was measured to run them (#88):
- * PostgreSQL in full, MariaDB from 10.5, and SQLite in none of 3.40, 3.46 and 3.54.
+ * PostgreSQL and MariaDB in full, and SQLite in none of 3.40, 3.46 and 3.54.
  *
  * @internal
  */
@@ -38,51 +36,15 @@ final class ExceptIntersectAllDialectTest extends TestCase
         $this->assertSame('(SELECT "v" FROM "x") INTERSECT ALL (SELECT "v" FROM "y")', Set::create(self::from('x'))->intersect(self::from('y'), all: true)->toSql(new PostgresDialect()));
     }
 
-    #[DataProvider('mariaDbFrom105')]
-    public function testMariaDbRendersBothFrom105(Dialect $dialect): void
+    public function testMariaDbRendersBoth(): void
     {
+        $dialect = new MariaDbDialect();
+
         $this->assertSame('(SELECT `v` FROM `x`) EXCEPT ALL (SELECT `v` FROM `y`)', Set::create(self::from('x'))->except(self::from('y'), all: true)->toSql($dialect));
         $this->assertSame('((SELECT `v` FROM `x`) UNION ALL (SELECT `v` FROM `y`)) INTERSECT ALL (SELECT `v` FROM `z`)', Set::create(self::from('x'))->union(self::from('y'), all: true)->intersect(self::from('z'), all: true)->toSql($dialect));
     }
 
-    /** @return iterable<string, array{Dialect}> */
-    public static function mariaDbFrom105(): iterable
-    {
-        yield '10.5' => [new MariaDbDialect('10.5')];
-
-        yield 'the 10.5 preset' => [new MariaDb105Dialect()];
-
-        yield '13.1' => [new MariaDbDialect('13.1')];
-    }
-
-    /** @param callable(): Set $set */
-    #[DataProvider('mariaDbBefore105')]
-    public function testMariaDbRefusesBothBefore105(callable $set, Dialect $dialect, string $message): void
-    {
-        $this->expectException(UnsupportedFeatureException::class);
-        $this->expectExceptionMessage($message);
-
-        $set()->toSql($dialect);
-    }
-
-    /** @return iterable<string, array{callable(): Set, Dialect, string}> */
-    public static function mariaDbBefore105(): iterable
-    {
-        $except = static fn (): Set => Set::create(self::from('x'))->except(self::from('y'), all: true);
-        $intersect = static fn (): Set => Set::create(self::from('x'))->intersect(self::from('y'), all: true);
-        $nested = static fn (): Set => Set::create(self::from('x'))->union(Set::create(self::from('y'))->intersect(self::from('z'), all: true));
-
-        yield 'EXCEPT ALL on 10.4' => [$except, new MariaDbDialect('10.4'), 'MariaDB supports EXCEPT ALL from 10.5, and this dialect renders for 10.4.'];
-
-        yield 'INTERSECT ALL on 10.4' => [$intersect, new MariaDbDialect('10.4.34'), 'MariaDB supports INTERSECT ALL from 10.5, and this dialect renders for 10.4.34.'];
-
-        yield 'INTERSECT ALL in a nested set' => [$nested, new MariaDbDialect('10.4'), 'MariaDB supports INTERSECT ALL from 10.5, and this dialect renders for 10.4.'];
-
-        yield 'EXCEPT ALL with no version' => [$except, new MariaDbDialect(), "MariaDB supports EXCEPT ALL from 10.5, and this dialect has no version; give it the server's, or build it with Dialect::fromPdo()."];
-    }
-
-    /** The operators without `ALL` render on every version, and with none. */
-    public function testMariaDbRendersTheOtherOperatorsWithNoVersion(): void
+    public function testMariaDbRendersTheOtherOperators(): void
     {
         $set = Set::create(self::from('x'))->union(self::from('y'), all: true)->except(self::from('z'))->intersect(self::from('w'));
 

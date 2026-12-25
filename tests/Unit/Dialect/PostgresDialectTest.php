@@ -16,7 +16,6 @@ use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
-use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ColumnRenderer;
@@ -26,7 +25,6 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\LikeExpressionRenderer;
-use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\NextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\PrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\RegexpExpressionRenderer;
@@ -35,7 +33,6 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SetRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\StringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\TableRenderer;
-use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ViewRenderer;
@@ -50,7 +47,6 @@ use Stringable;
  * @internal
  */
 #[CoversClass(PostgresDialect::class)]
-#[CoversClass(Postgres15Dialect::class)]
 #[CoversClass(InsertRenderer::class)]
 #[CoversClass(TableRenderer::class)]
 final class PostgresDialectTest extends TestCase
@@ -172,11 +168,11 @@ final class PostgresDialectTest extends TestCase
         $table->toSql(new PostgresDialect());
     }
 
-    public function testAlterTableRefusesAnIndexOnEveryVersion(): void
+    public function testAlterTableRefusesAnIndex(): void
     {
         $this->expectException(UnsupportedFeatureException::class);
 
-        Table::alter('orders')->index(Index::create('idx_user')->columns(['user_id']))->toSql(new Postgres15Dialect());
+        Table::alter('orders')->index(Index::create('idx_user')->columns(['user_id']))->toSql(new PostgresDialect());
     }
 
     public function testCreateTableWithoutAnIndexStillRenders(): void
@@ -231,9 +227,7 @@ final class PostgresDialectTest extends TestCase
             'likeExpressionRenderer' => ['likeExpressionRenderer', LikeExpressionRenderer::class],
             'regexpExpressionRenderer' => ['regexpExpressionRenderer', RegexpExpressionRenderer::class],
             'insertRenderer' => ['insertRenderer', InsertRenderer::class],
-            'uniqueKeyRenderer' => ['uniqueKeyRenderer', UniqueKeyRenderer::class],
             'tableRenderer' => ['tableRenderer', TableRenderer::class],
-            'mergeRenderer' => ['mergeRenderer', MergeRenderer::class],
             'nextValueExpressionRenderer' => ['nextValueExpressionRenderer', NextValueExpressionRenderer::class],
             'columnRenderer' => ['columnRenderer', ColumnRenderer::class],
             'uuidInputExpressionRenderer' => ['uuidInputExpressionRenderer', UuidInputExpressionRenderer::class],
@@ -251,18 +245,21 @@ final class PostgresDialectTest extends TestCase
         ];
     }
 
-    public function testThePresetRendersFor15OrForTheLaterVersionItIsGiven(): void
+    /** A dialect given no version renders for the oldest one it takes. */
+    public function testTheDialectRendersFrom18(): void
     {
-        $this->assertSame('15', new Postgres15Dialect()->version);
-        $this->assertSame('16.4', new Postgres15Dialect('16.4 (Debian 16.4-1.pgdg120+2)')->version);
+        $this->assertSame('18', PostgresDialect::MINIMUM_VERSION);
+        $this->assertTrue(new PostgresDialect()->versionAtLeast('18'));
+        $this->assertFalse(new PostgresDialect()->versionAtLeast('18.1'));
+        $this->assertSame('18.4', new PostgresDialect('18.4 (Debian 18.4-1.pgdg13+1)')->version);
     }
 
-    public function testThePresetRefusesAnEarlierVersion(): void
+    public function testAnOlderVersionIsRefused(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Postgres15Dialect renders for PostgreSQL 15 and later, and 14.25 is before it; give PostgresDialect the version instead.');
+        $this->expectExceptionMessage(PostgresDialect::class . ' renders for version 18 and later, and 17.11 is before it.');
 
-        new Postgres15Dialect('14.25');
+        new PostgresDialect('17.11');
     }
 
     public function testQuoteValueRendersScalars(): void

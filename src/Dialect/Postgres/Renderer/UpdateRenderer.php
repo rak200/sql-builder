@@ -12,7 +12,7 @@ use Rak200\SqlBuilder\Dml\Update;
  * PostgreSQL UPDATE renderer.
  *
  * Refuses `ORDER BY` and `LIMIT`, which are MySQL extensions: PostgreSQL's UPDATE has neither
- * clause, and 17 rejects `LIMIT` there as a syntax error. Rows are narrowed with `WHERE`
+ * clause, and rejects either there as a syntax error. Rows are narrowed with `WHERE`
  * instead, for instance on the keys a subquery selects with its own `ORDER BY` and `LIMIT`.
  *
  * @author rak200 <rak.ricardo@windowslive.com>

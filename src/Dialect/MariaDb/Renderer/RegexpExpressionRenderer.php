@@ -11,8 +11,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer as BaseRe
  *
  * Puts the pattern behind `(?-i)`, or behind `(?i)` where the match ignores case. MariaDB's `REGEXP`
  * otherwise follows the collation, which ignores case by default, so the same pattern would match
- * differently on two columns; a flag at the start of the pattern overrides the collation, on 10.5,
- * 11.8 and 13.1 alike.
+ * differently on two columns; a flag at the start of the pattern overrides the collation.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */

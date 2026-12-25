@@ -13,7 +13,7 @@ use Rak200\SqlBuilder\Dml\Insert;
  *
  * Rejects `ON DUPLICATE KEY UPDATE` because PostgreSQL uses
  * `INSERT ... ON CONFLICT (...) DO UPDATE` instead, and rejects `DO UPDATE` without a conflict
- * target, which PostgreSQL 17 refuses (*ON CONFLICT DO UPDATE requires inference specification or
+ * target, which PostgreSQL refuses (*ON CONFLICT DO UPDATE requires inference specification or
  * constraint name*). A targetless `DO NOTHING` stays: it covers any conflict.
  *
  * @author rak200 <rak.ricardo@windowslive.com>

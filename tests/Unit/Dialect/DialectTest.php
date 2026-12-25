@@ -13,9 +13,7 @@ use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Dsn\DsnParser;
 use Rak200\SqlBuilder\Dialect\Feature;
-use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
-use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 
@@ -58,7 +56,7 @@ final class DialectTest extends TestCase
     public function testAVersionThatDoesNotStartWithADigitIsRefused(string $given): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage("A dialect's version starts with its digits, such as 11.8; got '{$given}'.");
+        $this->expectExceptionMessage("A dialect's version starts with its digits, such as 12.3; got '{$given}'.");
 
         new MariaDbDialect($given);
     }
@@ -108,6 +106,30 @@ final class DialectTest extends TestCase
         $this->assertTrue(new MariaDbDialect()->supports(Feature::Sequences));
     }
 
+    /** A dialect that names no oldest version renders for none in particular, and takes any. */
+    public function testADialectWithNoOldestVersionTakesAnyVersion(): void
+    {
+        $this->assertSame('1', new DefaultDialect('1')->version);
+        $this->assertFalse(new SqliteDialect()->versionAtLeast('0'));
+        $this->assertTrue(new SqliteDialect('3.46')->versionAtLeast('3.46'));
+    }
+
+    /** A subclass renders for its parent's oldest version, or for one it names. */
+    public function testASubclassNamesAnOldestVersionOfItsOwn(): void
+    {
+        $later = new class extends MariaDbDialect {
+            public const string MINIMUM_VERSION = '13.0';
+        };
+
+        $this->assertNull($later->version);
+        $this->assertTrue($later->supports(Feature::UpdateReturning));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(' renders for version 13.0 and later, and 12.3 is before it.');
+
+        new $later('12.3');
+    }
+
     /** @param class-string<Dialect> $class */
     #[DataProvider('connections')]
     public function testAConnectionGivesTheDialectForItsServerAtItsVersion(string $driver, mixed $reported, string $class, ?string $version): void
@@ -121,25 +143,53 @@ final class DialectTest extends TestCase
     /** @return iterable<string, array{string, mixed, class-string<Dialect>, ?string}> */
     public static function connections(): iterable
     {
-        yield 'MariaDB from 10.5' => ['mysql', '11.8.9-MariaDB-ubu2404', MariaDb105Dialect::class, '11.8.9'];
+        yield 'MariaDB' => ['mysql', '12.3.4-MariaDB-ubu2404', MariaDbDialect::class, '12.3.4'];
 
-        yield 'MariaDB before 10.5' => ['mysql', '10.4.34-MariaDB-1:10.4.34+maria~ubu2004', MariaDbDialect::class, '10.4.34'];
+        yield 'a later MariaDB' => ['mysql', '13.1.2-MariaDB-ubu2604', MariaDbDialect::class, '13.1.2'];
 
-        yield 'MariaDB behind the prefix it gives old clients' => ['mysql', '5.5.5-10.6.12-MariaDB-log', MariaDb105Dialect::class, '10.6.12'];
+        yield 'MariaDB behind the prefix for old clients' => ['mysql', '5.5.5-12.3.4-MariaDB-log', MariaDbDialect::class, '12.3.4'];
+
+        yield 'an enterprise build, which adds a release of its own' => ['mysql', '12.3.2-10-MariaDB-enterprise-log', MariaDbDialect::class, '12.3.2'];
+
+        yield 'an enterprise build behind the prefix' => ['mysql', '5.5.5-12.3.2-1-MariaDB-enterprise-log', MariaDbDialect::class, '12.3.2'];
 
         yield 'MySQL' => ['mysql', '8.4.3', MariaDbDialect::class, null];
 
         yield 'a server reporting no version' => ['mysql', false, MariaDbDialect::class, null];
 
-        yield 'PostgreSQL from 15' => ['pgsql', '17.11', Postgres15Dialect::class, '17.11'];
+        yield 'PostgreSQL' => ['pgsql', '18.7', PostgresDialect::class, '18.7'];
 
-        yield 'PostgreSQL before 15' => ['pgsql', '14.25', PostgresDialect::class, '14.25'];
+        yield 'PostgreSQL from a packaged build' => ['pgsql', '19.0 (Debian 19.0-1.pgdg13+1)', PostgresDialect::class, '19.0'];
 
         yield 'PostgreSQL reporting no version' => ['pgsql', false, PostgresDialect::class, null];
 
         yield 'SQLite' => ['sqlite', '3.46.1', SqliteDialect::class, '3.46.1'];
 
         yield 'another driver' => ['sqlsrv', '16.0.1000', DefaultDialect::class, null];
+    }
+
+    /** The refusal names the server's version, whatever stands around it in what the server reports. */
+    #[DataProvider('olderServers')]
+    public function testAConnectionToAnOlderServerIsRefused(string $driver, string $reported, string $message): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        Dialect::fromPdo($this->connection($driver, $reported));
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function olderServers(): iterable
+    {
+        $mariaDb = MariaDbDialect::class . ' renders for version 12.3 and later, and ';
+
+        yield 'MariaDB' => ['mysql', '11.8.9-MariaDB-ubu2404', $mariaDb . '11.8.9 is before it.'];
+
+        yield 'MariaDB behind the prefix it gives old clients' => ['mysql', '5.5.5-10.6.12-MariaDB-log', $mariaDb . '10.6.12 is before it.'];
+
+        yield 'an enterprise build' => ['mysql', '10.6.8-4-MariaDB-enterprise-log', $mariaDb . '10.6.8 is before it.'];
+
+        yield 'PostgreSQL' => ['pgsql', '17.11', PostgresDialect::class . ' renders for version 18 and later, and 17.11 is before it.'];
     }
 
     /** A connection whose driver and server version are the ones given, whatever it is open to. */

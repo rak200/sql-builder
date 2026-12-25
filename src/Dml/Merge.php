@@ -63,7 +63,7 @@ final class Merge implements PreparableStatement
     public private(set) array $clauses = [];
 
     /**
-     * RETURNING expressions (Postgres 15+ / Snowflake).
+     * RETURNING expressions (PostgreSQL).
      *
      * @var ExpressionInterface[]
      */

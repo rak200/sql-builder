@@ -9,7 +9,6 @@ use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\PrimaryKey;
 use Rak200\SqlBuilder\Ddl\Table;
-use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as BaseTableRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
@@ -29,24 +28,23 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * primary key `PRIMARY`, whatever name it was given, so `DROP CONSTRAINT` by that name finds none. A
  * foreign key given to it drops with `DROP FOREIGN KEY`: in an ALTER TABLE that copies the table, as
  * dropping its primary key, changing a column's type or adding a foreign key does, `DROP CONSTRAINT`
- * keeps a foreign key in place and enforced, without a word, from 10.4 to 13.1 (MDEV-28904,
- * MDEV-32270). A constraint dropped by its name keeps `DROP CONSTRAINT`, as nothing says what kind it
- * is.
+ * keeps a foreign key in place and enforced, without a word (MDEV-28904, MDEV-32270). A constraint
+ * dropped by its name keeps `DROP CONSTRAINT`, as nothing says what kind it is.
  *
  * Refuses a constraint added with `notValid()`, and the validation of one: MariaDB checks every row
  * the table holds as it adds a constraint, and has no form that leaves the check for later.
  *
  * An operation MariaDB refuses beside one before it in the same ALTER TABLE starts the next one, which
  * {@see Table::toStatements()} gives it, and `toSql()` refuses: a change to a column, or its drop,
- * beside its rename, which MariaDB refuses by either name and in either order, from 10.5 to 13.1;
- * and, before 12.1, a foreign key added by the name of one the statement drops, which MariaDB holds
- * until the statement ends (MDEV-30416).
+ * beside its rename, which MariaDB refuses by either name and in either order; and a foreign key added
+ * by the name of a constraint that `DROP CONSTRAINT` drops, as MariaDB takes the two together only
+ * where `DROP FOREIGN KEY` drops it.
  *
  * A rename of the table beside any other operation is refused there too, though MariaDB runs it. Where
- * one ALTER TABLE renames the table and copies it, MariaDB, from 10.4 to 13.1, drops the table's
- * foreign keys, and leaves the ones that reference the table naming it as it was, both without a word
- * (MDEV-25885). Whether it copies the table depends on the table too, which the builder does not hold,
- * so {@see Table::toStatements()} gives every rename an ALTER TABLE of its own, after the others.
+ * one ALTER TABLE renames the table and copies it, MariaDB drops the table's foreign keys, and leaves
+ * the ones that reference the table naming it as it was, both without a word (MDEV-25885). Whether it
+ * copies the table depends on the table too, which the builder does not hold, so {@see
+ * Table::toStatements()} gives every rename an ALTER TABLE of its own, after the others.
  *
  * `ALGORITHM=COPY` makes any ALTER TABLE copy the table, so under it a rename loses the foreign keys
  * even by itself, and `DROP CONSTRAINT` keeps the foreign key it names: both are refused there, the
@@ -82,13 +80,11 @@ class TableRenderer extends BaseTableRenderer
      * Render one ALTER TABLE operation, a primary key's drop as `DROP PRIMARY KEY`, a foreign key's as
      * `DROP FOREIGN KEY`, and a rename of the table by its whole new name: one given without a schema
      * takes the schema the table is in. MariaDB would leave its prefix out, or, where the schema is a
-     * database, move the table to the current one. A column is renamed from 10.5, which brought
-     * `RENAME COLUMN`: before it, `CHANGE COLUMN` renames one and restates its whole definition, which
-     * a rename does not hold.
+     * database, move the table to the current one.
      *
      * @param AlterOperation $operation
      *
-     * @throws UnsupportedFeatureException for a column renamed before 10.5, for a constraint added `NOT VALID`, or validated, for a rename under a lock
+     * @throws UnsupportedFeatureException for a constraint added `NOT VALID`, or validated, for a rename under a lock
      *                                     that is not exclusive or an algorithm that copies the table, and for a
      *                                     constraint dropped by its name alone under that algorithm
      */
@@ -98,7 +94,6 @@ class TableRenderer extends BaseTableRenderer
         $copies = $table->algorithm === AlterAlgorithm::Copy;
 
         return match (true) {
-            $operation['type'] === 'RENAME COLUMN' && !$this->dialect->supports(Feature::RenameColumn) => throw UnsupportedFeatureException::forVersion($this->dialect, Feature::RenameColumn, 'MariaDB', 'RENAME COLUMN'),
             $operation['type'] === 'RENAME TO' && ($table->lock === AlterLock::None || $table->lock === AlterLock::Shared) => throw new UnsupportedFeatureException("MariaDB renames a table only under LOCK=EXCLUSIVE, not LOCK={$table->lock->value}; rename {$table->name} in a Table::alter() of its own, without lock()."),
             $operation['type'] === 'RENAME TO' && $copies => throw new UnsupportedFeatureException("MariaDB loses a table's foreign keys to a rename under ALGORITHM=COPY; rename {$table->name} in a Table::alter() of its own, without algorithm()."),
             $operation['type'] === 'DROP CONSTRAINT' && $constraint === null && $copies => throw new UnsupportedFeatureException("MariaDB keeps a foreign key that DROP CONSTRAINT names under ALGORITHM=COPY; give dropConstraint() the constraint {$operation['name']} itself, not its name."),
@@ -113,8 +108,8 @@ class TableRenderer extends BaseTableRenderer
 
     /**
      * Whether the operation starts the next ALTER TABLE, given those queued before it in this one: a
-     * change to a column, or its drop, beside its rename; before 12.1, a foreign key added by the name
-     * of one dropped; and any operation beside a rename of the table.
+     * change to a column, or its drop, beside its rename; a foreign key added by the name of a constraint
+     * dropped by its name alone; and any operation beside a rename of the table.
      *
      * @param list<AlterOperation> $queued
      * @param AlterOperation       $operation
@@ -233,9 +228,9 @@ class TableRenderer extends BaseTableRenderer
                 return "MariaDB takes no change to column {$column} beside its rename in one ALTER TABLE.";
             }
 
-            $key = self::redefined($before, $operation);
-            if ($key !== null && !$this->dialect->supports(Feature::RedefineForeignKey)) {
-                return UnsupportedFeatureException::forVersion($this->dialect, Feature::RedefineForeignKey, 'MariaDB', "foreign key {$key} dropped and added again in one ALTER TABLE")->getMessage();
+            $key = self::namedAgain($before, $operation);
+            if ($key !== null) {
+                return "MariaDB takes no foreign key added by the name of one that DROP CONSTRAINT drops in the same ALTER TABLE; give dropConstraint() the constraint {$key} itself, not its name.";
             }
         }
 
@@ -266,16 +261,16 @@ class TableRenderer extends BaseTableRenderer
     }
 
     /**
-     * The name of the foreign key the operation adds, where the drop before it drops a constraint by
-     * that name; null where it does not.
+     * The name of the foreign key the second operation adds, where the first drops a constraint by that
+     * name alone; null where it does not, or holds the definition of the constraint it drops.
      *
      * @param AlterOperation $drop
      * @param AlterOperation $add
      */
-    private static function redefined(array $drop, array $add): ?string
+    private static function namedAgain(array $drop, array $add): ?string
     {
-        return $drop['type'] === 'DROP CONSTRAINT' && $add['type'] === 'ADD CONSTRAINT'
-            && $add['constraint'] instanceof ForeignKey && $add['constraint']->name === $drop['name']
+        return $drop['type'] === 'DROP CONSTRAINT' && !isset($drop['constraint'])
+            && $add['type'] === 'ADD CONSTRAINT' && $add['constraint'] instanceof ForeignKey && $add['constraint']->name === $drop['name']
             ? $drop['name']
             : null;
     }

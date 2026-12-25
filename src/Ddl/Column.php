@@ -266,8 +266,8 @@ class Column implements ExpressionInterface
      * true`. Null makes the column written again.
      *
      * A virtual column is computed when it is read, and a stored one when its row is written, and kept.
-     * PostgreSQL has virtual columns from 18 alone, and indexes only a stored one; MariaDB and SQLite
-     * index both. The expression renders with its values inline, as the rest of the definition does.
+     * PostgreSQL indexes only a stored one; MariaDB and SQLite index both. The expression renders with
+     * its values inline, as the rest of the definition does.
      *
      * A generated column takes no default and no auto-increment on any engine, and rendering it refuses
      * either. MariaDB takes no NOT NULL on one; neither MariaDB nor SQLite makes one a primary key, and

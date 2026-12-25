@@ -20,7 +20,6 @@ use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\Dialect;
-use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SchemaRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\TableRenderer;
@@ -42,7 +41,6 @@ use Rak200\SqlBuilder\Dml\Update;
  * @internal
  */
 #[CoversClass(MariaDbDialect::class)]
-#[CoversClass(MariaDb105Dialect::class)]
 #[CoversClass(SchemaRenderer::class)]
 #[CoversClass(TableRenderer::class)]
 final class SchemaDialectTest extends TestCase
@@ -295,14 +293,10 @@ final class SchemaDialectTest extends TestCase
 
     public function testMariaDbTakesWhatASchemaIsBesideItsVersion(): void
     {
-        $this->assertSame(SchemaNames::Prefix, new MariaDbDialect('11.8')->schemas);
-        $this->assertSame(SchemaNames::Prefix, new MariaDb105Dialect('11.8')->schemas);
+        $dialect = new MariaDbDialect('13.1', SchemaNames::Database);
 
-        foreach ([MariaDbDialect::class, MariaDb105Dialect::class] as $class) {
-            $dialect = new $class('11.8', SchemaNames::Database);
-
-            $this->assertSame([SchemaNames::Database, '11.8'], [$dialect->schemas, $dialect->version]);
-        }
+        $this->assertSame(SchemaNames::Prefix, new MariaDbDialect('13.1')->schemas);
+        $this->assertSame([SchemaNames::Database, '13.1'], [$dialect->schemas, $dialect->version]);
     }
 
     /**
@@ -315,7 +309,7 @@ final class SchemaDialectTest extends TestCase
     #[DataProvider('databaseProvider')]
     public function testMariaDbWritesASchemaAsADatabase(string $sql, Closure $render): void
     {
-        $this->assertSame($sql, $render(new MariaDbDialect('11.8', SchemaNames::Database)));
+        $this->assertSame($sql, $render(new MariaDbDialect(schemas: SchemaNames::Database)));
     }
 
     /** @return iterable<string, array{string, Closure(Dialect): string}> */

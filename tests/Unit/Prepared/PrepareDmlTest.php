@@ -18,7 +18,6 @@ use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\Param;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
-use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ParameterExpressionRenderer;
 use Rak200\SqlBuilder\Dml\Delete;
@@ -403,7 +402,7 @@ final class PrepareDmlTest extends TestCase
     {
         $at = new DateTimeImmutable('2026-12-16 10:00:00', new DateTimeZone('-03:00'));
 
-        $this->assertSame(['2026-12-16 10:00:00-03:00'], $prepare($at, new Postgres15Dialect())->parameters);
+        $this->assertSame(['2026-12-16 10:00:00-03:00'], $prepare($at, new PostgresDialect())->parameters);
         $this->assertSame(['2026-12-16 10:00:00'], $prepare($at, new DefaultDialect())->parameters);
     }
 
@@ -416,7 +415,7 @@ final class PrepareDmlTest extends TestCase
     #[DataProvider('statements')]
     public function testEveryStatementWritesItsValueForAReader(Closure $prepare): void
     {
-        $prepared = $prepare(new DateTimeImmutable('2026-12-16 10:00:00', new DateTimeZone('-03:00')), new Postgres15Dialect());
+        $prepared = $prepare(new DateTimeImmutable('2026-12-16 10:00:00', new DateTimeZone('-03:00')), new PostgresDialect());
 
         $this->assertSame(1, substr_count($prepared->sql, '?'), 'one placeholder, and no other question mark');
         $this->assertSame(str_replace('?', "'2026-12-16 10:00:00-03:00'", $prepared->sql), $prepared->toDebugSql());

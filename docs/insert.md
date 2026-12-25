@@ -212,7 +212,7 @@ MariaDB has no `DO NOTHING`. Its dialect writes an `ON DUPLICATE KEY UPDATE` tha
 
 `INSERT IGNORE` skips a duplicate as well, but it also turns other errors into warnings: a value too long for its column is stored cut short, and a row whose foreign key has no parent is skipped. The translation leaves both as errors.
 
-Two differences remain between the engines, measured on MariaDB 10.5, 11.8 and 13.1:
+Two differences remain between the engines, measured on MariaDB 12.3 and 13.1:
 
 - A conflict on a unique key the target does not name is skipped on MariaDB, and raises a unique violation on PostgreSQL and SQLite.
 - With `RETURNING`, MariaDB returns the existing row for a conflict, and PostgreSQL and SQLite return none.
@@ -270,8 +270,7 @@ Insert::create()
 
 ## RETURNING
 
-Supported on PostgreSQL, on MariaDB from 10.5, and on SQLite from 3.35, which rejects a qualified
-`t.*` there.
+Supported on PostgreSQL, on MariaDB, and on SQLite, which rejects a qualified `t.*` there.
 
 ```php
 Insert::create()
@@ -280,15 +279,6 @@ Insert::create()
     ->values(1, 'alice')
     ->returning('id', 'name');
 // ... RETURNING `id`, `name`
-// MariaDB: UnsupportedFeatureException: ...
-```
-
-A MariaDB dialect renders it for 10.5 or a later version, which `Dialect::fromPdo()` takes from the
-server, and throws `UnsupportedFeatureException` for an earlier one or for none:
-
-```php
-Insert::create()->into('users')->columns('id')->values(1)->returning('id')->toSql(new MariaDbDialect('10.5'));
-// INSERT INTO `users` (`id`) VALUES (1) RETURNING `id`
 ```
 
 [↑ Back to top](#)

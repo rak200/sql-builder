@@ -12,7 +12,7 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * PostgreSQL view renderer.
  *
  * Refuses `CREATE VIEW IF NOT EXISTS`: for views PostgreSQL has `CREATE OR REPLACE VIEW` and no
- * `IF NOT EXISTS`, which 17 rejects as a syntax error. `DROP VIEW IF EXISTS` renders as usual.
+ * `IF NOT EXISTS`, which it rejects as a syntax error. `DROP VIEW IF EXISTS` renders as usual.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */

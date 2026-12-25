@@ -99,7 +99,7 @@ final class Set implements PreparableStatement
      * Append `EXCEPT` — rows in the running result that are not in `$query`.
      *
      * With `$all`, `EXCEPT ALL` keeps duplicates: each copy of a row in `$query` removes one copy
-     * from the running result. MariaDB has it from 10.5, and SQLite has no form of it.
+     * from the running result. SQLite has no form of it.
      */
     public function except(Select|Set $query, bool $all = false): static
     {
@@ -112,7 +112,7 @@ final class Set implements PreparableStatement
      * Append `INTERSECT` — rows that are in both the running result and `$query`.
      *
      * With `$all`, `INTERSECT ALL` keeps duplicates: a row is kept as many times as the side with
-     * fewer copies holds it. MariaDB has it from 10.5, and SQLite has no form of it.
+     * fewer copies holds it. SQLite has no form of it.
      */
     public function intersect(Select|Set $query, bool $all = false): static
     {

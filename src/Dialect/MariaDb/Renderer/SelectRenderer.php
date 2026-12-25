@@ -6,10 +6,8 @@ namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 
 use Rak200\SqlBuilder\Common\Enum\GroupingMode;
 use Rak200\SqlBuilder\Common\Enum\Lock\Strength;
-use Rak200\SqlBuilder\Common\Enum\Lock\WaitPolicy;
 use Rak200\SqlBuilder\Common\Expression\Grouping;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
-use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer as BaseSelectRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Select;
@@ -23,7 +21,7 @@ use Rak200\SqlBuilder\Dml\Select;
  * clause, so it cannot say `GROUP BY x, ROLLUP (a)`, nor roll a composite `(a, b)` up as one.
  *
  * MariaDB refuses `ORDER BY` beside `WITH ROLLUP`, with *Incorrect usage of CUBE/ROLLUP and
- * ORDER BY* on 11.8 and 13.1, so that pair is refused here, where the reason can be named.
+ * ORDER BY*, so that pair is refused here, where the reason can be named.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -39,20 +37,13 @@ class SelectRenderer extends BaseSelectRenderer
         return parent::renderDistinct($component);
     }
 
-    /**
-     * Render the locking clause, refusing one that names its tables, which MariaDB has no form of,
-     * and `SKIP LOCKED` before 10.6.
-     */
+    /** Render the locking clause, refusing one that names its tables, which MariaDB has no form of. */
     protected function renderLock(Select $component): string
     {
         $lock = $component->lock;
 
         if ($lock !== null && $lock->tables !== []) {
             throw new UnsupportedFeatureException('MariaDB does not support a lock that names its tables (FOR UPDATE OF); it locks the rows of every table the query reads.');
-        }
-
-        if ($lock?->wait === WaitPolicy::SkipLocked && !$this->dialect->supports(Feature::LockSkipLocked)) {
-            throw UnsupportedFeatureException::forVersion($this->dialect, Feature::LockSkipLocked, 'MariaDB', 'SKIP LOCKED');
         }
 
         return parent::renderLock($component);

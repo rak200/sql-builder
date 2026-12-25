@@ -96,11 +96,10 @@ MariaDB and PostgreSQL round a value to the scale, half away from zero, so `1.00
 | `Jsonb` | `JSONB`, stored parsed: it keeps the last of two equal keys, and orders the keys | `JSON`, text that MariaDB checks with `JSON_VALID()` | `TEXT`, as `Json` is |
 | `TimestampTz` | `TIMESTAMPTZ` | `TIMESTAMP` | `TIMESTAMPTZ`, a name SQLite reads as numeric, as it reads `TIMESTAMP` |
 
-**A `TimestampTz` is a point in time on PostgreSQL and MariaDB**: each keeps it in UTC, and reads it in the session's time zone. MariaDB differs in three ways, measured from 10.4 to 13.1:
+**A `TimestampTz` is a point in time on PostgreSQL and MariaDB**: each keeps it in UTC, and reads it in the session's time zone. MariaDB differs in two ways, measured on 12.3 and 13.1:
 
 - **It takes no offset.** MariaDB rejects `'2024-01-01 10:00:00+05:00'`, which PostgreSQL reads, so write a value in the session's time zone.
-- **It ends in 2038 on 11.4 and earlier**, which reject `'2040-01-01 00:00:00'`. MariaDB 11.8 and 13.1 store it.
-- **On 10.4, 10.5 and 10.6, the first one declared `NOT NULL` without a default sets itself.** MariaDB gives it `DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`, unless the server's `explicit_defaults_for_timestamp` is on, as it is by default from 10.11. A `Timestamp` does the same.
+- **It ends in 2106.** MariaDB rejects a value after `'2106-02-07 06:28:15'` in UTC, in a `Timestamp` as in a `TimestampTz`.
 
 PostgreSQL's `TIMESTAMP`, which a `Timestamp` renders, is a date and a time of day without a time zone, as a `DateTime` is.
 
@@ -174,7 +173,7 @@ Column::create('id', DataType::BigInt)->sequence($seq);
 
 `default()` accepts scalars (wrapped in `Expr::val()`), expressions (`Expr::raw('NOW()')`), or sequence-bound expressions via `->sequence(Sequence)`.
 
-**A column marked `primaryKey()` renders `NOT NULL`**, whatever it declares; any other column is nullable until `nullable(false)`. PostgreSQL 18 rejects a key written `NULL PRIMARY KEY`, which the versions before it and MariaDB build as `NOT NULL`:
+**A column marked `primaryKey()` renders `NOT NULL`**, whatever it declares; any other column is nullable until `nullable(false)`. PostgreSQL rejects a key written `NULL PRIMARY KEY`, which MariaDB builds as `NOT NULL`:
 
 ```php
 Column::create('code', DataType::Char)->length(2)->primaryKey();    // `code` CHAR(2) NOT NULL PRIMARY KEY
@@ -227,7 +226,7 @@ Rendering refuses either type with no values, a value given twice, a length besi
 
 - **It drops the spaces a value ends with**, without a word, so its dialect refuses such a value.
 - **A value of a `Set` holds no comma**, which parts one from the next in what the column holds, and MariaDB rejects one that does.
-- **It shows a character beyond U+FFFF, such as an emoji, as `?`** in `SHOW CREATE TABLE` and `information_schema`, though the column takes it and gives it back. On 10.4 to 10.11, two values that differ in such a character alone can be one to it, and it rejects them.
+- **It shows a character beyond U+FFFF, such as an emoji, as `?`** in `SHOW CREATE TABLE` and `information_schema`, though the column takes it and gives it back.
 
 **PostgreSQL and SQLite have neither in a column's definition**, and their dialects refuse both. PostgreSQL makes an enumerated type with a `CREATE TYPE` of its own, which the builder has no form of. A `VarChar` with a [`Check`](#constraints) holds a column to a list on all three:
 
@@ -292,13 +291,13 @@ Table::create('people')
 // PostgreSQL: CREATE TABLE "people" ("first_name" VARCHAR(50) NULL, "last_name" VARCHAR(50) NULL, "full_name" VARCHAR(101) NULL GENERATED ALWAYS AS ((CAST("first_name" AS TEXT) || ' ' || "last_name")) STORED)
 // SQLite:     CREATE TABLE `people` (`first_name` VARCHAR(50) NULL, `last_name` VARCHAR(50) NULL, `full_name` VARCHAR(101) NULL GENERATED ALWAYS AS ((`first_name` || ' ' || `last_name`)) STORED)
 
-Column::create('email_lower', DataType::VarChar)->length(255)->generatedAs(Expr::func('LOWER', 'email'))->toSql(new PostgresDialect('18'));
+Column::create('email_lower', DataType::VarChar)->length(255)->generatedAs(Expr::func('LOWER', 'email'))->toSql(new PostgresDialect());
 // "email_lower" VARCHAR(255) NULL GENERATED ALWAYS AS (LOWER("email")) VIRTUAL
 ```
 
 The kind is written either way, in the one form all three engines take; MariaDB's `PERSISTENT` is its `STORED`.
 
-- **PostgreSQL has virtual columns from 18**, and the PostgreSQL dialects refuse one before 18 and without a version. A virtual column takes no index, no `UNIQUE` and no primary key there, so the dialect refuses one as a primary key; a stored column takes all three.
+- **On PostgreSQL a virtual column takes no index, no `UNIQUE` and no primary key**, so its dialect refuses one as a primary key; a stored column takes all three.
 - **MariaDB and SQLite index a virtual column.** On MariaDB, which takes no expression as an index key, an index on a generated column is how an expression is indexed:
 
   ```php
@@ -315,47 +314,47 @@ The kind is written either way, in the one form all three engines take; MariaDB'
 - **The expression is the engine's to check.** PostgreSQL takes an immutable one alone, so it rejects `NOW()`, and `CONCAT()` too, which is not immutable there; `Expr::concat()` renders as `||` on PostgreSQL, which is. SQLite rejects any function that is not deterministic, and MariaDB rejects one in a stored column and computes it in a virtual one when the column is read. PostgreSQL also rejects a generated column that reads another, which MariaDB and SQLite take.
 - **No statement writes a generated column.** PostgreSQL and SQLite reject an `INSERT` or `UPDATE` that gives one a value, and so does MariaDB in its default strict mode. Outside it MariaDB ignores the value with a warning, and on a temporary table it ignores the value in strict mode too, without one.
 
-`addColumn()` adds a generated column on every engine, and SQLite adds a stored one only to a table with no rows. `modifyColumn()` changes its expression, through `MODIFY COLUMN` on MariaDB and `SET EXPRESSION` on PostgreSQL, which has it from 17:
+`addColumn()` adds a generated column on every engine, and SQLite adds a stored one only to a table with no rows. `modifyColumn()` changes its expression, through `MODIFY COLUMN` on MariaDB and `SET EXPRESSION` on PostgreSQL:
 
 ```php
 Table::alter('people')
     ->modifyColumn(Column::create('full_name', DataType::VarChar)->length(120)
         ->generatedAs(Expr::concat('last_name', Expr::val(', '), 'first_name'), stored: true))
-    ->toSql(new PostgresDialect('17'));
+    ->toSql(new PostgresDialect());
 // ALTER TABLE "people" ALTER COLUMN "full_name" TYPE VARCHAR(120), ALTER COLUMN "full_name" DROP NOT NULL, ALTER COLUMN "full_name" SET EXPRESSION AS ((CAST("last_name" AS TEXT) || ', ' || "first_name"))
 ```
 
-**PostgreSQL can fail to change a type and an expression in one `ALTER TABLE`**, so run such a change through `toStatements()`, which gives each one of its own, the type first. The two can be of one column, as here, or of two. In one statement, as `toSql()` renders them, PostgreSQL fails with an internal error, `cache lookup failed for index`, or for a constraint, where the column whose type changes has an index or a constraint, `NOT NULL` included from 18. That is [a bug of PostgreSQL](https://www.postgresql.org/message-id/CACJufxHZsgn3zM5g-x7YmtFGzNDnRwR07S+GYfiUs+tZ45MDDw@mail.gmail.com), which 17, 18 and 19 have:
+**PostgreSQL can fail to change a type and an expression in one `ALTER TABLE`**, so run such a change through `toStatements()`, which gives each one of its own, the type first. The two can be of one column, as here, or of two. In one statement, as `toSql()` renders them, PostgreSQL fails with an internal error, `cache lookup failed for index`, or for a constraint, where the column whose type changes has an index or a constraint, `NOT NULL` included. That is [a bug of PostgreSQL](https://www.postgresql.org/message-id/CACJufxHZsgn3zM5g-x7YmtFGzNDnRwR07S+GYfiUs+tZ45MDDw@mail.gmail.com), which 18 and 19 have:
 
 ```php
 $total = static fn (DataType $type, int $times): Column => Column::create('total', $type)->generatedAs(Expr::mul('price', $times), stored: true);
 
-Table::alter('orders')->modifyColumn($total(DataType::BigInt, 3), from: $total(DataType::Int, 2))->toStatements(new PostgresDialect('17'));
+Table::alter('orders')->modifyColumn($total(DataType::BigInt, 3), from: $total(DataType::Int, 2))->toStatements(new PostgresDialect());
 // ['ALTER TABLE "orders" ALTER COLUMN "total" TYPE BIGINT',
 //   'ALTER TABLE "orders" ALTER COLUMN "total" DROP NOT NULL, ALTER COLUMN "total" SET EXPRESSION AS (("price" * 3))']
 ```
 
 Each of the two can write the whole table again. Without `from` a change always writes the type, so give it to a change of the expression alone, which is then one statement.
 
-Given `from` with the same expression, the change leaves it out, as it does [a type that stays the same](#alter-table): PostgreSQL would write the whole table again for the expression of a stored column. So the type of a stored column, and its `NOT NULL`, change before 17 too, where PostgreSQL has no `SET EXPRESSION`:
+Given `from` with the same expression, the change leaves it out, as it does [a type that stays the same](#alter-table): PostgreSQL would write the whole table again for the expression of a stored column. So a stored column's type and its `NOT NULL` change by themselves:
 
 ```php
 $fullName = static fn (int $length): Column => Column::create('full_name', DataType::VarChar)->length($length)
     ->generatedAs(Expr::concat('last_name', Expr::val(', '), 'first_name'), stored: true);
 
-Table::alter('people')->modifyColumn($fullName(240), from: $fullName(120))->toSql(new PostgresDialect('14'));
+Table::alter('people')->modifyColumn($fullName(240), from: $fullName(120))->toSql(new PostgresDialect());
 // ALTER TABLE "people" ALTER COLUMN "full_name" TYPE VARCHAR(240), ALTER COLUMN "full_name" DROP NOT NULL
 ```
 
-**To change a column between written, stored and virtual, drop it and add it again.** MariaDB's `MODIFY COLUMN` makes a written column stored and a stored one written, and rejects any change to or from virtual. PostgreSQL's `ALTER COLUMN` makes none of these changes, and does not always say so: it runs `SET EXPRESSION` on a virtual column whose new definition is stored, and leaves it virtual. So its dialects refuse them, given `from`:
+**To change a column between written, stored and virtual, drop it and add it again.** MariaDB's `MODIFY COLUMN` makes a written column stored and a stored one written, and rejects any change to or from virtual. PostgreSQL's `ALTER COLUMN` makes none of these changes, and does not always say so: it runs `SET EXPRESSION` on a virtual column whose new definition is stored, and leaves it virtual. So its dialect refuses them, given `from`:
 
 ```php
 $total = static fn (bool $stored): Column => Column::create('total', DataType::Int)->generatedAs(Expr::mul('price', 2), stored: $stored);
 
-Table::alter('orders')->modifyColumn($total(true), from: $total(false))->toSql(new PostgresDialect('18'));
+Table::alter('orders')->modifyColumn($total(true), from: $total(false))->toSql(new PostgresDialect());
 // UnsupportedFeatureException: PostgreSQL cannot make total stored through ALTER COLUMN, as it was virtual; drop the column and add it again.
 
-Table::alter('orders')->dropColumn($total(false))->addColumn($total(true))->toSql(new PostgresDialect('18'));
+Table::alter('orders')->dropColumn($total(false))->addColumn($total(true))->toSql(new PostgresDialect());
 // ALTER TABLE "orders" DROP COLUMN "total", ADD COLUMN "total" INT NULL GENERATED ALWAYS AS (("price" * 2)) STORED
 ```
 
@@ -384,7 +383,7 @@ $users->toSql(new PostgresDialect());
 
 The comment is quoted as any string is, its quotes and backslashes escaped as the dialect escapes them, and an empty one, `''`, is no comment on either engine. SQLite keeps no comment, and its dialect refuses one on a table and on a column.
 
-**MariaDB keeps a comment only as long as its limits**, 1024 characters on a column and 2048 on a table, counted as characters rather than bytes. It rejects a longer one in its default strict mode and cuts it short outside it, so the MariaDB dialect refuses one. It keeps a comment in utf8mb3, which has no character beyond U+FFFF: over a utf8mb4 connection it writes `?` for one, such as an emoji, without a warning, on every version from 10.4 to 13.1. The dialect refuses that too, and PostgreSQL keeps either:
+**MariaDB keeps a comment only as long as its limits**, 1024 characters on a column and 2048 on a table, counted as characters rather than bytes. It rejects a longer one in its default strict mode and cuts it short outside it, so the MariaDB dialect refuses one. It keeps a comment in utf8mb3, which has no character beyond U+FFFF: over a utf8mb4 connection it writes `?` for one, such as an emoji, without a warning, on 12.3 as on 13.1. The dialect refuses that too, and PostgreSQL keeps either:
 
 ```php
 Column::create('mood', DataType::VarChar)->length(8)->comment('one of 🙂 🙁')->toSql(new MariaDbDialect());
@@ -418,7 +417,7 @@ Table::alter('users')->modifyColumn($plan('free, team or paid'), from: $plan('fr
 
 ### On PostgreSQL
 
-The PostgreSQL dialects render columns in PostgreSQL's own terms, since PostgreSQL rejects MySQL's:
+The PostgreSQL dialect renders columns in PostgreSQL's own terms, since PostgreSQL rejects MySQL's:
 
 | `DataType` | PostgreSQL |
 |------------|------------|
@@ -489,7 +488,7 @@ Table::alter('users')
 
 In ALTER mode, `column()` adds a column as `addColumn()` does, `constraint()` adds a constraint, `index()` adds `ADD INDEX name (columns)`, which PostgreSQL and SQLite refuse for the same reason as in CREATE, and `comment()` changes the table's [comment](#comments--comment). An index's `ifNotExists()` writes `ADD INDEX IF NOT EXISTS`, which MariaDB takes. Calling ALTER-only methods (`addColumn`, `dropColumn`, `dropIndex`, `renameColumn`, `renameTo`, `modifyColumn`, `dropConstraint`, `validateConstraint`, `lock`, `algorithm`) on a `Table::create()` builder throws.
 
-**`dropIndex()` drops an index among the operations**, by its name or given the `Index`, whose `ifExists()` writes `DROP INDEX IF EXISTS` and whose `concurrently()` ends the statement with `, LOCK=NONE` on MariaDB, as `index()`'s does. PostgreSQL and SQLite drop an index only in a `DROP INDEX` of its own, so their dialects refuse it in `toSql()`, and `toStatements()` gives it one. `dropColumn()` and `dropConstraint()` take the definition too, the `Column` or the constraint, and drop it by its name, so that [`reverse()`](migrations.md#undoing-an-alter-table) can add it back. On MariaDB's dialects a `PrimaryKey` given to `dropConstraint()` drops as `DROP PRIMARY KEY`, as MariaDB names every primary key `PRIMARY`, and a `ForeignKey` as `DROP FOREIGN KEY`, as its `DROP CONSTRAINT` keeps a foreign key in an `ALTER TABLE` that copies the table ([On each engine](migrations.md#on-each-engine)).
+**`dropIndex()` drops an index among the operations**, by its name or given the `Index`, whose `ifExists()` writes `DROP INDEX IF EXISTS` and whose `concurrently()` ends the statement with `, LOCK=NONE` on MariaDB, as `index()`'s does. PostgreSQL and SQLite drop an index only in a `DROP INDEX` of its own, so their dialects refuse it in `toSql()`, and `toStatements()` gives it one. `dropColumn()` and `dropConstraint()` take the definition too, the `Column` or the constraint, and drop it by its name, so that [`reverse()`](migrations.md#undoing-an-alter-table) can add it back. On MariaDB a `PrimaryKey` given to `dropConstraint()` drops as `DROP PRIMARY KEY`, as MariaDB names every primary key `PRIMARY`, and a `ForeignKey` as `DROP FOREIGN KEY`, as its `DROP CONSTRAINT` keeps a foreign key in an `ALTER TABLE` that copies the table ([On each engine](migrations.md#on-each-engine)).
 
 ```php
 $nick = Table::alter('users')->dropIndex(Index::drop('ix_nick')->ifExists())->dropColumn('nick');
@@ -507,7 +506,7 @@ Table::alter('orders')->dropConstraint(ForeignKey::create('fk_orders_user')->col
 // PostgreSQL: ALTER TABLE "orders" DROP CONSTRAINT "fk_orders_user"
 ```
 
-PostgreSQL has no `MODIFY COLUMN`, so on its dialects `modifyColumn()` becomes the three changes that redefine the same properties: the type, `NOT NULL` set or dropped, and the default set or dropped, as `MODIFY COLUMN` drops a default it does not restate. A [comment](#comments--comment) is not among them, as PostgreSQL keeps one apart from the definition.
+PostgreSQL has no `MODIFY COLUMN`, so there `modifyColumn()` becomes the three changes that redefine the same properties: the type, `NOT NULL` set or dropped, and the default set or dropped, as `MODIFY COLUMN` drops a default it does not restate. A [comment](#comments--comment) is not among them, as PostgreSQL keeps one apart from the definition.
 
 ```php
 Table::alter('users')->modifyColumn(Column::create('email', DataType::VarChar)->length(320)->nullable(false))->toSql(new PostgresDialect());
@@ -537,20 +536,11 @@ Table::alter('users')
 // ALTER TABLE "users" ALTER COLUMN "id" TYPE BIGINT, ALTER COLUMN "id" SET NOT NULL
 ```
 
-PostgreSQL also takes a rename only as the one operation of its `ALTER TABLE`, so its dialects refuse `renameColumn()` or `renameTo()` beside any other operation in `toSql()`. `renameTo()` takes a new name with no schema there, not even the table's own, as PostgreSQL renames a table inside its schema; a dot that is part of the name is [escaped](names.md). `ALTER TABLE ... SET SCHEMA`, which the builder has no form of, moves a table to another schema.
-
-MariaDB has `RENAME COLUMN` from 10.5. Its dialect refuses `renameColumn()` for an earlier version, and [without a version](dialects.md#versions):
-
-```php
-Table::alter('users')->renameColumn('mail', 'email')->toSql(new MariaDbDialect('10.5')); // ALTER TABLE `users` RENAME COLUMN `mail` TO `email`
-Table::alter('users')->renameColumn('mail', 'email')->toSql(new MariaDbDialect('10.4')); // UnsupportedFeatureException: MariaDB supports RENAME COLUMN from 10.5, and this dialect renders for 10.4.
-```
-
-MariaDB 10.4 renames a column with `CHANGE COLUMN`, which gives its whole definition again and which the builder has no form of: run it as [a statement of your own](statements.md#a-statement-of-your-own).
+PostgreSQL also takes a rename only as the one operation of its `ALTER TABLE`, so its dialect refuses `renameColumn()` or `renameTo()` beside any other operation in `toSql()`. `renameTo()` takes a new name with no schema there, not even the table's own, as PostgreSQL renames a table inside its schema; a dot that is part of the name is [escaped](names.md). `ALTER TABLE ... SET SCHEMA`, which the builder has no form of, moves a table to another schema.
 
 SQLite takes one operation per `ALTER TABLE`, of four kinds: `addColumn()`, `dropColumn()`, `renameColumn()` and `renameTo()`. Its dialect refuses `modifyColumn()`, `constraint()` and `dropConstraint()`, for which SQLite's way is to build a new table and copy the rows, `validateConstraint()`, and an added column that is a primary key. In `toSql()` it refuses a second operation and `index()` too. SQLite 3.54 adds and drops a `CHECK` constraint, which the dialect still refuses, as the versions before it reject one. `renameTo()` takes a name without a schema, as SQLite renames a table inside its own database.
 
-**`toStatements()` splits an `ALTER TABLE` where the engine takes an operation only in a statement of its own**: an index on PostgreSQL and SQLite, which becomes a `CREATE INDEX`, or a `DROP INDEX` where `dropIndex()` drops it, a rename and a comment on PostgreSQL, the comment as a `COMMENT ON`, and every operation on SQLite. On PostgreSQL it also keeps the validations of constraints apart from the other operations, beside which they [hold the table's writes back](#adding-to-a-table-in-use--notvalid), and a change of type apart from one of a [generated column's expression](#generated-columns--generatedas), which PostgreSQL can fail to run in one. On MariaDB it starts a new statement at an operation MariaDB refuses beside one before it: a change to a column, or its drop, beside its rename, and before 12.1 a foreign key added by the name of one the statement drops ([Schema diff](schema-diff.md#on-each-engine)). The operations keep their order, but for a table's rename on MariaDB, which goes last, and the constraints added beside a type and an expression on PostgreSQL, which go with the expression, as they hold its values. `renameTo()` with a name that has no schema keeps the table in its own: PostgreSQL's schema, SQLite's database, or the [prefix](dialects.md#schema-simulation-mariadb) or database MariaDB's dialects write for one. A statement after the rename names the table there:
+**`toStatements()` splits an `ALTER TABLE` where the engine takes an operation only in a statement of its own**: an index on PostgreSQL and SQLite, which becomes a `CREATE INDEX`, or a `DROP INDEX` where `dropIndex()` drops it, a rename and a comment on PostgreSQL, the comment as a `COMMENT ON`, and every operation on SQLite. On PostgreSQL it also keeps the validations of constraints apart from the other operations, beside which they [hold the table's writes back](#adding-to-a-table-in-use--notvalid), and a change of type apart from one of a [generated column's expression](#generated-columns--generatedas), which PostgreSQL can fail to run in one. On MariaDB it starts a new statement at an operation MariaDB refuses beside one before it: a change to a column, or its drop, beside its rename, and a foreign key added by the name of one that `dropConstraint()` drops by its name alone. Given the `ForeignKey` itself, MariaDB takes the two in one. The operations keep their order, but for a table's rename on MariaDB, which goes last, and the constraints added beside a type and an expression on PostgreSQL, which go with the expression, as they hold its values. `renameTo()` with a name that has no schema keeps the table in its own: PostgreSQL's schema, SQLite's database, or the [prefix](dialects.md#schema-simulation-mariadb) or database MariaDB's dialect writes for one. A statement after the rename names the table there:
 
 ```php
 $users = Table::alter('users')
@@ -564,7 +554,7 @@ $users->toStatements(new PostgresDialect());
 //   'CREATE INDEX "ix_nick" ON "users" ("nick")', 'ALTER TABLE "users" RENAME TO "members"']
 ```
 
-**On MariaDB, `renameTo()` runs last, in an `ALTER TABLE` of its own, or the table can lose its foreign keys.** Where one `ALTER TABLE` renames a table and copies it, as a change of a column's type, a dropped primary key or an added foreign key makes it do, MariaDB drops every foreign key the table had, without a word. A foreign key that references the table goes on naming it as it was, so every insert that gives a parent fails ([MDEV-25885](https://jira.mariadb.org/browse/MDEV-25885), open). Which operations copy the table depends on the table: on one with a unique key on a `TEXT` column, every operation does. So MariaDB's dialects refuse `renameTo()` beside any other operation in `toSql()`, and `toStatements()` runs it after them, which keeps every key on 10.4 to 13.1:
+**On MariaDB, `renameTo()` runs last, in an `ALTER TABLE` of its own, or the table can lose its foreign keys.** Where one `ALTER TABLE` renames a table and copies it, as a change of a column's type, a dropped primary key or an added foreign key makes it do, MariaDB drops every foreign key the table had, without a word. A foreign key that references the table goes on naming it as it was, so every insert that gives a parent fails ([MDEV-25885](https://jira.mariadb.org/browse/MDEV-25885), open). Which operations copy the table depends on the table: on one with a unique key on a `TEXT` column, every operation does. So MariaDB's dialect refuses `renameTo()` beside any other operation in `toSql()`, and `toStatements()` runs it after them, which keeps every key on 12.3 and 13.1:
 
 ```php
 $orders = Table::alter('orders')->renameTo('sales')->modifyColumn(Column::create('total', DataType::BigInt));
@@ -577,13 +567,13 @@ $orders->toSql(new MariaDbDialect());
 //   Table::toStatements() gives it an ALTER TABLE of its own.
 ```
 
-The operations after `renameTo()` therefore run on the table by its old name, as they do in one `ALTER TABLE` on MariaDB. A foreign key on the table itself may reference it by either name: the statement writes the old one, and the key follows the rename. A `CHECK` that qualifies a column with the new name fails, as it does in one `ALTER TABLE`. In a session with `alter_algorithm=COPY`, which is not the default, MariaDB up to 11.4 loses the foreign keys even to a rename alone, unless the rename is given [an algorithm](#changing-a-table-in-use--lock-and-algorithm) of its own, such as `AlterAlgorithm::Inplace`. To one given `Copy`, every version loses them, so its dialects refuse it.
+The operations after `renameTo()` therefore run on the table by its old name, as they do in one `ALTER TABLE` on MariaDB. A foreign key on the table itself may reference it by either name: the statement writes the old one, and the key follows the rename. A `CHECK` that qualifies a column with the new name fails, as it does in one `ALTER TABLE`. Given [`AlterAlgorithm::Copy`](#changing-a-table-in-use--lock-and-algorithm), MariaDB loses the foreign keys even to a rename alone, so its dialect refuses the two together.
 
-**One `ALTER TABLE` reads the table as it was before it**, on MariaDB as on PostgreSQL, but for MariaDB's indexes, which see the columns the statement adds and renames. The statements that PostgreSQL and SQLite run in turn each read the table as the one before left it. So an operation that names a column another one adds or renames, such as `addColumn()` of `b` followed by `renameColumn('b', 'c')`, fails on MariaDB, which reports *Unknown column 'b'*, and runs on the other two. MariaDB 10.4 has no `RENAME COLUMN` at all, and 10.5 is the first release that runs one.
+**One `ALTER TABLE` reads the table as it was before it**, on MariaDB as on PostgreSQL, but for MariaDB's indexes, which see the columns the statement adds and renames. The statements that PostgreSQL and SQLite run in turn each read the table as the one before left it. So an operation that names a column another one adds or renames, such as `addColumn()` of `b` followed by `renameColumn('b', 'c')`, fails on MariaDB, which reports *Unknown column 'b'*, and runs on the other two.
 
 ### Changing a table in use — `lock()` and `algorithm()`
 
-**On MariaDB, an `ALTER TABLE` can hold back every write to its table until it ends, and nothing in its SQL says so.** Whether it does depends on the change, on the table and on the server's version. Before 11.2, for one, MariaDB holds the writes back while it copies the table, which a change of a column's type makes it do. Under `lock(AlterLock::None)`, MariaDB refuses a change that it cannot make while the table is written, before it changes anything:
+**On MariaDB, an `ALTER TABLE` can hold back every write to its table until it ends, and nothing in its SQL says so.** Whether it does depends on the change and on the table. A change of a column's type copies the table, for one, and MariaDB takes writes to it meanwhile, unless the table has a foreign key whose action, on a delete or an update, is `CASCADE` or `SET NULL`. Under `lock(AlterLock::None)`, MariaDB refuses a change that it cannot make while the table is written, before it changes anything:
 
 ```php
 Table::alter('posts')
@@ -592,7 +582,7 @@ Table::alter('posts')
 // ALTER TABLE `posts` MODIFY COLUMN `title` VARCHAR(100) NULL, LOCK=NONE
 ```
 
-Where `title` is a `VARCHAR(50)` in `utf8mb4`, MariaDB 10.11 answers `1846 LOCK=NONE is not supported. Reason: Cannot change column type. Try LOCK=SHARED`. MariaDB 11.2 copies the table while it is written, and makes the change. Where `title` is in `latin1`, every version makes it without a copy.
+Where `title` is a `VARCHAR(50)` in `utf8mb4`, and `posts` has a foreign key that is `ON DELETE CASCADE`, MariaDB answers `1846 LOCK=NONE is not supported. Reason: ON DELETE CASCADE. Try LOCK=SHARED`. Without such a key it copies the table while it is written, and makes the change. Where `title` is in `latin1`, it needs no copy, and makes the change with the key too.
 
 **`algorithm()` limits the work a change takes**, which a large table pays for even where its writes go on. MariaDB makes each change with the least work it can, and refuses the `ALTER TABLE` where one takes more than the limit:
 
@@ -613,9 +603,9 @@ Table::alter('posts')
 
 - **Of the locks, `None` alone is a limit.** Under `Shared` MariaDB holds the writes back, and under `Exclusive` the reads too, even for a change that needs neither. `Default`, on either method, is what MariaDB does without the clause, where the session leaves `alter_algorithm` alone.
 - **No lock spares the wait for open transactions.** MariaDB waits for each one that has used the table, up to the session's `lock_wait_timeout`. Whatever comes to the table meanwhile, a read included, waits behind the `ALTER TABLE`.
-- **Every statement carries both clauses, and MariaDB answers each statement by itself.** Where `toStatements()` splits the `ALTER TABLE`, a statement that MariaDB refuses leaves the ones before it made. Before 12.1, a foreign key [defined again](schema-diff.md#on-each-engine) is dropped by one statement and added by the next, so a limit that refuses the second leaves the table without the key.
-- **`renameTo()` needs the table to itself.** MariaDB's dialects refuse it under `None` and `Shared`, before the changes ahead of the rename run. Rename the table in another `Table::alter()`, with no lock.
-- **Under `Copy`, MariaDB gets two changes wrong without a word**, and its dialects refuse both. It loses the foreign keys of a table it renames ([MDEV-25885](https://jira.mariadb.org/browse/MDEV-25885)), and keeps one that `DROP CONSTRAINT` names ([MDEV-28904](https://jira.mariadb.org/browse/MDEV-28904)). Rename the table in another `Table::alter()`, without `Copy`, and give `dropConstraint()` the constraint itself.
+- **Every statement carries both clauses, and MariaDB answers each statement by itself.** Where `toStatements()` splits the `ALTER TABLE`, a statement that MariaDB refuses leaves the ones before it made. A foreign key dropped by its name alone and added again by it goes in one statement and comes back in the next, so a limit that refuses the second leaves the table without the key.
+- **`renameTo()` needs the table to itself.** MariaDB's dialect refuses it under `None` and `Shared`, before the changes ahead of the rename run. Rename the table in another `Table::alter()`, with no lock.
+- **Under `Copy`, MariaDB gets two changes wrong without a word**, and its dialect refuses both. It loses the foreign keys of a table it renames ([MDEV-25885](https://jira.mariadb.org/browse/MDEV-25885)), and keeps one that `DROP CONSTRAINT` names ([MDEV-28904](https://jira.mariadb.org/browse/MDEV-28904)). Rename the table in another `Table::alter()`, without `Copy`, and give `dropConstraint()` the constraint itself.
 - **An index [`concurrently()`](#building-without-blocking-writes--concurrently)** is `LOCK=NONE` too, which is written once. Beside any other lock it is refused.
 - **`reverse()` keeps both clauses**, though undoing a change [can take more work](migrations.md#undoing-an-alter-table) than making it.
 - **PostgreSQL and SQLite have neither clause**, and their dialects refuse both. A migration for more than one engine [asks the dialect](dialects.md#vendor-specific-feature-gates), as null names no lock and no algorithm:
@@ -676,12 +666,12 @@ PrimaryKey::create()->columns(['tenant_id', 'id']);
 UniqueKey::create('uq_users_email')->columns(['email']);
 // CONSTRAINT `uq_users_email` UNIQUE (`email`)
 
-// PostgreSQL 15 and later: NULLS [NOT] DISTINCT
+// PostgreSQL: NULLS [NOT] DISTINCT
 UniqueKey::create('uq_users_email')->columns(['email'])->nullsNotDistinct();
 // CONSTRAINT `uq_users_email` UNIQUE NULLS NOT DISTINCT (`email`)
 ```
 
-`nullsDistinct()` / `nullsNotDistinct()` are accepted on the default dialect and on PostgreSQL from 15, through a dialect given that version or a later one; rejected by a PostgreSQL dialect for an earlier version or for none, on MariaDB and on SQLite.
+`nullsDistinct()` / `nullsNotDistinct()` are accepted on the default dialect and on PostgreSQL, and rejected on MariaDB and on SQLite.
 
 ### ForeignKey
 
@@ -695,7 +685,7 @@ ForeignKey::create('fk_users_role_id')
 //   REFERENCES `roles` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
 ```
 
-`ForeignKeyAction` cases: `CASCADE`, `RESTRICT`, `SET_NULL`, `SET_DEFAULT`, `NO_ACTION`. The MariaDB dialects refuse `SET_DEFAULT`, which MariaDB takes without an error and runs as `RESTRICT`. The SQLite dialect refuses a parent table named with a schema, as SQLite keeps a foreign key inside one database.
+`ForeignKeyAction` cases: `CASCADE`, `RESTRICT`, `SET_NULL`, `SET_DEFAULT`, `NO_ACTION`. The MariaDB dialect refuses `SET_DEFAULT`, which MariaDB takes without an error and runs as `RESTRICT`. The SQLite dialect refuses a parent table named with a schema, as SQLite keeps a foreign key inside one database.
 
 ### Check
 
@@ -727,15 +717,14 @@ $validate->toSql(new PostgresDialect());
 ```
 
 - **Run the two in two transactions.** A transaction keeps each lock it takes until it ends, so one that adds a constraint and validates it holds writes back while it reads every row, as adding it with the check does.
-- **A validation shares its `ALTER TABLE` with other validations alone.** Beside any other operation, PostgreSQL reads the table under that one's lock, and the writes wait. So its dialects refuse `validateConstraint()` there in `toSql()`, and `toStatements()` gives the validations beside each other an `ALTER TABLE` of their own.
+- **A validation shares its `ALTER TABLE` with other validations alone.** Beside any other operation, PostgreSQL reads the table under that one's lock, and the writes wait. So its dialect refuses `validateConstraint()` there in `toSql()`, and `toStatements()` gives the validations beside each other an `ALTER TABLE` of their own.
 - **A row that breaks the constraint fails the validation**, which changes nothing: the constraint goes on binding what is written, and validates once the row is right. Until then, the rows the table held when it was added may break it.
 - **Name the constraint**, as `validateConstraint()` takes a name.
 - **`CREATE TABLE` ignores `notValid()`**, on every dialect, as a new table holds no row to check. So one definition creates the table, and adds the constraint in a [`Schema::diff()`](schema-diff.md) to a table that exists.
-- **On a partitioned table, PostgreSQL takes a foreign key `NOT VALID` from 18**, and rejects one before it. A `CHECK` is taken on every version.
 - **MariaDB and SQLite have neither statement**, and their dialects refuse both. A migration for more than one engine [asks the dialect](dialects.md#vendor-specific-feature-gates). MariaDB then adds the constraint with the check, and has nothing to validate later:
 
 ```php
-$dialect = new MariaDbDialect('11.8');
+$dialect = new MariaDbDialect();
 
 Table::alter('orders')
     ->constraint(Check::create('ck_orders_total')->condition('total > 0')->notValid($dialect->supports(Feature::NotValidConstraint)))
@@ -790,7 +779,7 @@ View::drop('active_users')->ifExists();
 // DROP VIEW IF EXISTS `active_users`
 ```
 
-`orReplace()` and `ifNotExists()` are mutually exclusive. `temporary()` emits `CREATE TEMPORARY VIEW`, which the MariaDB dialects refuse, as MariaDB has no temporary views. The PostgreSQL dialects refuse `ifNotExists()` on a view, which PostgreSQL has no form of; `orReplace()` is the form it takes. The SQLite dialect refuses `orReplace()`, which SQLite has no form of, `withCheckOption()`, as a view there cannot be written through, and `cascade()` and `restrict()` on DROP VIEW.
+`orReplace()` and `ifNotExists()` are mutually exclusive. `temporary()` emits `CREATE TEMPORARY VIEW`, which the MariaDB dialect refuses, as MariaDB has no temporary views. The PostgreSQL dialect refuses `ifNotExists()` on a view, which PostgreSQL has no form of; `orReplace()` is the form it takes. The SQLite dialect refuses `orReplace()`, which SQLite has no form of, `withCheckOption()`, as a view there cannot be written through, and `cascade()` and `restrict()` on DROP VIEW.
 
 The body is a `Select`, or a set operation ([A set as a relation](set-operations.md#a-set-as-a-relation)).
 
@@ -829,7 +818,7 @@ Sequence::create('ticket_seq')->noMinValue()->maxValue(9999)->noCache()->noCycle
 // CREATE SEQUENCE `ticket_seq` NO MINVALUE MAXVALUE 9999 NO CACHE NO CYCLE
 ```
 
-The last two change with the dialect: MariaDB takes `NOCACHE` and `NOCYCLE`, and PostgreSQL takes `CACHE 1` in place of `NO CACHE`. On DROP, the MariaDB dialects refuse `cascade()` and `restrict()`, which MariaDB rejects on a sequence.
+The last two change with the dialect: MariaDB takes `NOCACHE` and `NOCYCLE`, and PostgreSQL takes `CACHE 1` in place of `NO CACHE`. On DROP, the MariaDB dialect refuses `cascade()` and `restrict()`, which MariaDB rejects on a sequence.
 
 `nextVal()` returns a `NextValue` expression, suitable as a DEFAULT (`Column::sequence($seq)`) or in any other expression, which each dialect spells its own way: `` NEXT VALUE FOR `order_id_seq` `` on the default dialect and MariaDB, `nextval('"order_id_seq"')` on PostgreSQL, which has no `NEXT VALUE FOR`. The name is quoted when the expression renders, never bound.
 
@@ -886,7 +875,7 @@ Index::create('ix_kind')->table('rep.events')->columns(['kind'])->toSql(new Sqli
 // CREATE INDEX `rep`.`ix_kind` ON `events` (`kind`)
 ```
 
-**PostgreSQL** keeps an index in its table's schema. It takes the schema on the table in CREATE INDEX, where the index's name cannot carry one, and before the index's name in DROP INDEX, which names no table. Dropped by its name alone, an index is looked for along the search path, where an index of the same name in another schema can come first. So the PostgreSQL dialects write the table's schema before the index's name on DROP:
+**PostgreSQL** keeps an index in its table's schema. It takes the schema on the table in CREATE INDEX, where the index's name cannot carry one, and before the index's name in DROP INDEX, which names no table. Dropped by its name alone, an index is looked for along the search path, where an index of the same name in another schema can come first. So the PostgreSQL dialect writes the table's schema before the index's name on DROP:
 
 ```php
 Index::create('ix_kind')->table('rep.events')->columns(['kind'])->toSql(new PostgresDialect());
@@ -915,7 +904,7 @@ Index::create('ix_users_email_lower')
 
 **A string is a column's name, whole**: `'created_at DESC'` names a column of that name, and the direction goes in an `Order`. **An expression renders in parentheses**, which PostgreSQL requires around one that is not a function call and the other engines take; a column, from `Expr::ref()` or `Expr::col()`, renders bare. A key sorted as a query sorts lets the index serve its `ORDER BY`, which is what [keyset pagination](select.md#keyset-pagination--seekafter) reads.
 
-- **MariaDB** takes neither an expression nor a NULLs placement as a key, and its dialect refuses both; an index on a [generated column](#generated-columns--generatedas) is how MariaDB indexes an expression. It keeps a key descending from 10.8: 10.4 to 10.7 take `DESC` and build the key ascending, so the MariaDB dialect refuses `Direction::DESC` below 10.8, and without a version.
+- **MariaDB** takes neither an expression nor a NULLs placement as a key, and its dialect refuses both; an index on a [generated column](#generated-columns--generatedas) is how MariaDB indexes an expression.
 - **SQLite** rejects `NULLS FIRST` and `NULLS LAST` on a key, and its dialect refuses them.
 
 ### Partial indexes — `where()`
@@ -964,7 +953,7 @@ Index::drop('ix_orders_placed')->table('orders')->concurrently();
 // MariaDB:    ALTER TABLE `orders` DROP INDEX `ix_orders_placed`, LOCK=NONE
 ```
 
-- **PostgreSQL** builds an index concurrently only outside a transaction, and drops one that way only without `CASCADE`, which its dialects refuse.
+- **PostgreSQL** builds an index concurrently only outside a transaction, and drops one that way only without `CASCADE`, which its dialect refuses.
 - **MariaDB's `LOCK=NONE`** makes the change while the table takes writes, or fails rather than lock it. `DROP INDEX` rejects `LOCK=NONE`, so a concurrent drop is an `ALTER TABLE`. An `ALTER TABLE` that adds an index concurrently ends with `, LOCK=NONE`, which holds for every change in it, as [`lock()`](#changing-a-table-in-use--lock-and-algorithm) writes it for an `ALTER TABLE` with no index.
 - **SQLite** builds and drops an index while it holds the write lock of the database, and its dialect refuses `concurrently()`.
 
@@ -1076,7 +1065,7 @@ Grant::create(Privilege::Select, Privilege::Insert)->on('order_numbers')->to('ap
 ```
 
 - **On PostgreSQL** `Usage` takes the next value, `Update` takes it and sets it, and `Select` reads the last one. `onAllSequences()` and `onFutureSequences()` cover the sequences of a schema, as the two methods for its tables do.
-- **MariaDB grants on a sequence as on a table**, so `on()` names it, and its dialect refuses `onSequence()`. `Select` and `Insert` together take the next value, and let the user set it as well. A grant from `onAllTables()` covers the sequences of the database too. Behind a column's default, MariaDB asks for both from 10.6, even of an `INSERT` that gives the column a value. 10.4 does not ask there, and 10.5 not always, so an upgrade can refuse an `INSERT` that ran before.
+- **MariaDB grants on a sequence as on a table**, so `on()` names it, and its dialect refuses `onSequence()`. `Select` and `Insert` together take the next value, and let the user set it as well. A grant from `onAllTables()` covers the sequences of the database too. Behind a column's default, MariaDB asks for both, even of an `INSERT` that gives the column a value.
 
 A column with `autoIncrement()` needs none of this, on either engine.
 

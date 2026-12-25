@@ -18,7 +18,6 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\IndexRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\LikeExpressionRenderer;
-use Rak200\SqlBuilder\Dialect\Postgres\Renderer\MergeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\NextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\PrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\RegexpExpressionRenderer;
@@ -27,7 +26,6 @@ use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\SetRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\StringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\TableRenderer;
-use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\ViewRenderer;
@@ -44,11 +42,9 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer as DefaultIndexRenderer
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\PrivilegeRenderer as DefaultPrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer as DefaultSequenceRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as DefaultTableRenderer;
-use Rak200\SqlBuilder\Dialect\Renderer\Ddl\UniqueKeyRenderer as DefaultUniqueKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ViewRenderer as DefaultViewRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\DeleteRenderer as DefaultDeleteRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer as DefaultInsertRenderer;
-use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer as DefaultMergeRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer as DefaultSelectRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer as DefaultSetRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\UpdateRenderer as DefaultUpdateRenderer;
@@ -62,11 +58,6 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * - **String escaping** only doubles single quotes; backslashes are literal
  *   (PostgreSQL standard-conforming strings).
  * - **ON DUPLICATE KEY UPDATE** is rejected — PostgreSQL uses `ON CONFLICT`.
- * - **What arrived in a version**: `MERGE` and `NULLS [NOT] DISTINCT` render
- *   from 15, `RETURNING` on MERGE and a change to a generated column's
- *   expression from 17, and a virtual generated column from 18 (see
- *   {@see supportedSince()}). Without a version, none of them does;
- *   {@see Postgres15Dialect} renders for 15.
  * - **An index** takes its table's schema, on the table for CREATE and on the index for DROP
  *   (see {@see IndexRenderer}).
  * - **A generated column** is refused as a primary key where it is virtual, and its expression
@@ -101,19 +92,20 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  */
 class PostgresDialect extends DefaultDialect
 {
+    /** PostgreSQL 18. */
+    public const string MINIMUM_VERSION = '18';
+
     /**
      * The version of PostgreSQL from which this dialect renders a feature.
      *
-     * Each version is the first of the releases measured, 14 to 18, that runs the feature.
+     * PostgreSQL 18, the oldest version the dialect takes, has every feature a later one measured has, so
+     * none here waits for a version.
      *
      * @return bool|string true for every version, false for none, or the first version that has it
      */
     public function supportedSince(Feature $feature): bool|string
     {
         return match ($feature) {
-            Feature::Merge, Feature::NullsDistinct => '15',
-            Feature::MergeReturning, Feature::ModifyGeneratedColumn => '17',
-            Feature::VirtualGeneratedColumn => '18',
             Feature::OnDuplicateKeyUpdate, Feature::OnConflictUpdateWithoutTarget, Feature::UpdateOrderByLimit,
             Feature::DeleteOrderByLimit, Feature::UpdateFromOrderBy, Feature::DeleteUsingOrderByLimit, Feature::IndexInTable,
             Feature::RenameWithOtherChanges, Feature::CommentInTable, Feature::ViewIfNotExists, Feature::LockWithGrouping,
@@ -170,7 +162,7 @@ class PostgresDialect extends DefaultDialect
      * `TIMESTAMP`, `DOUBLE PRECISION`, `TEXT` and `BYTEA`; `FLOAT` becomes `REAL`, as a bare `FLOAT`
      * there means double precision. A size renders only where PostgreSQL takes a modifier
      * (`CHAR`, `VARCHAR`, `DECIMAL`, `TIME`, `TIMESTAMP` and `TIMESTAMPTZ`), and is refused on any
-     * other type, as PostgreSQL 17 rejects `INT(11)` and `TEXT(10)`.
+     * other type, as PostgreSQL rejects `INT(11)` and `TEXT(10)`.
      *
      * @throws UnsupportedFeatureException for an `Enum` or a `Set`, when a size is set on a type that takes none here, or where {@see columnAttributes()} refuses an attribute
      * @throws InvalidArgumentException    where {@see columnSize()} refuses the size, or {@see columnAttributes()} an attribute
@@ -227,11 +219,6 @@ class PostgresDialect extends DefaultDialect
         return $this->insertRenderer ??= new InsertRenderer($this);
     }
 
-    protected function uniqueKeyRenderer(): DefaultUniqueKeyRenderer
-    {
-        return $this->uniqueKeyRenderer ??= new UniqueKeyRenderer($this);
-    }
-
     protected function columnRenderer(): DefaultColumnRenderer
     {
         return $this->columnRenderer ??= new ColumnRenderer($this);
@@ -245,11 +232,6 @@ class PostgresDialect extends DefaultDialect
     protected function indexRenderer(): DefaultIndexRenderer
     {
         return $this->indexRenderer ??= new IndexRenderer($this);
-    }
-
-    protected function mergeRenderer(): DefaultMergeRenderer
-    {
-        return $this->mergeRenderer ??= new MergeRenderer($this);
     }
 
     protected function selectRenderer(): DefaultSelectRenderer

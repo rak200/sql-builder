@@ -53,9 +53,8 @@ $data->path('tags', -1);
 ```
 
 **The string `'0'` reads a key and the integer `0` an element**, which no engine confuses: a key
-gives NULL on an array. A negative index is refused, as the engines read one three ways: MariaDB
-gives NULL up to 10.6, MariaDB from 10.11 and PostgreSQL give an element counted from the end, and
-SQLite raises an error.
+gives NULL on an array. A negative index is refused, as the engines read one two ways: MariaDB and
+PostgreSQL give an element counted from the end, and SQLite raises an error.
 
 **PostgreSQL reads the document through a cast to `jsonb`**, so one form serves a `json` column, a
 `jsonb` one and JSON given as text, and its search, `@>`, which only `jsonb` has, gets the type it
@@ -193,8 +192,8 @@ json_encode(['é/ü' => 1], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 ```
 
 MariaDB's `JSON_VALUE()`, `JSON_QUERY()` and `JSON_EXISTS()` would decode such a key, but
-`JSON_EXTRACT()` does not, on any version from 10.4 to 13.1, and the dialect reads every path with
-it, so that one key is found or missed alike wherever it is read. SQLite decodes the key from 3.46,
+`JSON_EXTRACT()` does not, on 12.3 and 13.1, and the dialect reads every path with it, so that one key
+is found or missed alike wherever it is read. SQLite decodes the key from 3.46,
 and PostgreSQL always. A key that is not valid UTF-8 is refused on every dialect.
 
 [↑ Back to top](#)
@@ -202,7 +201,7 @@ and PostgreSQL always. A key that is not valid UTF-8 is refused on every dialect
 ## What each engine makes of a document
 
 **The SQL is portable; what each engine makes of the document is its own.** Measured on MariaDB
-10.4 to 13.1, PostgreSQL 17 and SQLite 3.40, 3.46 and 3.54:
+12.3 and 13.1, PostgreSQL 18 and 19 and SQLite 3.40, 3.46 and 3.54:
 
 | Case | MariaDB | PostgreSQL | SQLite |
 |------|---------|------------|--------|

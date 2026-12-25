@@ -70,7 +70,7 @@ use Rak200\SqlBuilder\Ddl\UniqueKey;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
-use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\CaseExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\CastExpressionRenderer;
@@ -643,7 +643,7 @@ final class DefaultDialectTest extends TestCase
     #[DataProvider('expressionProvider')]
     public function testRenderExpressionDispatchesOnTheConcreteType(ExpressionInterface $expression, string $expected): void
     {
-        $this->assertSame($expected, new Postgres15Dialect()->renderExpression($expression));
+        $this->assertSame($expected, new PostgresDialect()->renderExpression($expression));
     }
 
     /** @return array<string, array{ExpressionInterface, string}> */

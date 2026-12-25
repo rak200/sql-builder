@@ -10,9 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
-use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
-use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SelectRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\SetRenderer;
@@ -64,9 +62,7 @@ final class OffsetWithoutLimitTest extends TestCase
                 'SELECT `id` FROM `a` UNION SELECT `id` FROM `b` LIMIT -1 OFFSET 5',
             ],
             'MariaDB' => [static fn (): Dialect => new MariaDbDialect(), $maxSelect, $maxSet],
-            'MariaDB 10.5' => [static fn (): Dialect => new MariaDb105Dialect(), $maxSelect, $maxSet],
             'PostgreSQL' => [static fn (): Dialect => new PostgresDialect(), $bareSelect, $bareSet],
-            'PostgreSQL 15' => [static fn (): Dialect => new Postgres15Dialect(), $bareSelect, $bareSet],
         ];
     }
 

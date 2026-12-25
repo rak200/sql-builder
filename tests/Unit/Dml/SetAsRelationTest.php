@@ -15,7 +15,6 @@ use Rak200\SqlBuilder\Common\Reference\Table as TableReference;
 use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
-use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\SubqueryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\TableReferenceRenderer;
@@ -154,7 +153,7 @@ final class SetAsRelationTest extends TestCase
     {
         $merge = Merge::create()->into('t')->using(self::ab(), 's')->on(Expr::eq('t.id', Expr::ref('s.id')))->whenMatchedDelete();
 
-        $this->assertSame('MERGE INTO "t" USING ((SELECT "id" FROM "a") UNION (SELECT "id" FROM "b")) AS "s" ON ("t"."id" = "s"."id") WHEN MATCHED THEN DELETE', $merge->toSql(new Postgres15Dialect()));
+        $this->assertSame('MERGE INTO "t" USING ((SELECT "id" FROM "a") UNION (SELECT "id" FROM "b")) AS "s" ON ("t"."id" = "s"."id") WHEN MATCHED THEN DELETE', $merge->toSql(new PostgresDialect()));
     }
 
     /** A set operation read as a table needs an alias, as a SELECT does. */

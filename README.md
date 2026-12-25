@@ -32,6 +32,10 @@ Fluent SQL query and schema builder for PHP 8.4+. No ORM — generates SQL strin
 composer require rak200/sql-builder
 ```
 
+It renders for MariaDB 12.3 and later, PostgreSQL 18 and later, and SQLite 3.39 and later. A dialect
+refuses an older MariaDB or PostgreSQL ([Versions](docs/dialects.md#versions)), for which the 0.19
+releases are the last.
+
 [↑ Back to top](#)
 
 ## Overview
@@ -169,7 +173,7 @@ Select::create()
     ->groupBy(Expr::groupingSets(['region', 'product'], ['region'], []));
 ```
 
-Pass arrays to `groupingSets()` to declare tuples; `[]` emits the SQL grand-total grouping `()`. MariaDB has only `WITH ROLLUP`: its dialects render a `GROUP BY` that is one `ROLLUP` that way and refuse `CUBE` and `GROUPING SETS`.
+Pass arrays to `groupingSets()` to declare tuples; `[]` emits the SQL grand-total grouping `()`. MariaDB has only `WITH ROLLUP`: its dialect renders a `GROUP BY` that is one `ROLLUP` that way and refuses `CUBE` and `GROUPING SETS`.
 
 ### `LATERAL` joins
 
@@ -190,7 +194,7 @@ Select::create()
 // SELECT ... FROM `users` AS `u` INNER JOIN LATERAL (SELECT ...) AS `recent` ON TRUE
 ```
 
-`Select` also exposes `leftLateralJoin()` and `crossLateralJoin()`. The subquery on the right of a `LATERAL` join may reference columns from earlier `FROM` items. MariaDB has no lateral join, and its dialects refuse one.
+`Select` also exposes `leftLateralJoin()` and `crossLateralJoin()`. The subquery on the right of a `LATERAL` join may reference columns from earlier `FROM` items. MariaDB has no lateral join, and its dialect refuses one.
 
 ### Set operations (UNION, EXCEPT, INTERSECT)
 
@@ -233,7 +237,7 @@ $archive = Insert::create()
     ->columns('id', 'name')
     ->select($selectQuery);
 
-// MariaDB upsert with RETURNING, on MariaDB 10.5 or later: PostgreSQL has no ON DUPLICATE KEY UPDATE
+// MariaDB upsert with RETURNING: PostgreSQL has no ON DUPLICATE KEY UPDATE
 $upsert = Insert::create()
     ->into('users')
     ->columns('id', 'email')
@@ -345,7 +349,7 @@ $merge = Merge::create()
     ->whenNotMatchedInsert(['id', 'name'], [Expr::ref('s.id'), Expr::ref('s.name')]);
 ```
 
-Branch helpers: `whenMatchedUpdate(assignments, predicate?)`, `whenMatchedDelete(predicate?)`, `whenNotMatchedInsert(columns, values, predicate?)`, `whenDoNothing(matched, predicate?)`. Branches are emitted in declaration order. `MERGE` is accepted on the default dialect and on `Postgres15Dialect`; older Postgres and MariaDB / MySQL throw `UnsupportedFeatureException` (use `Insert::onConflict()` or `Insert::onDuplicateKeyUpdate()` there).
+Branch helpers: `whenMatchedUpdate(assignments, predicate?)`, `whenMatchedDelete(predicate?)`, `whenNotMatchedInsert(columns, values, predicate?)`, `whenDoNothing(matched, predicate?)`. Branches are emitted in declaration order. `MERGE` is accepted on the default dialect and on `PostgresDialect`; MariaDB / MySQL and SQLite throw `UnsupportedFeatureException` (use `Insert::onConflict()` or `Insert::onDuplicateKeyUpdate()` there).
 
 [↑ Back to top](#)
 
@@ -387,10 +391,10 @@ UniqueKey::create('uq_users_email')->columns(['email']);
 // CONSTRAINT `uq_users_email` UNIQUE (`email`)
 
 UniqueKey::create('uq_users_email')->columns(['email'])->nullsNotDistinct();
-// CONSTRAINT `uq_users_email` UNIQUE NULLS NOT DISTINCT (`email`) — PostgreSQL 15+
+// CONSTRAINT `uq_users_email` UNIQUE NULLS NOT DISTINCT (`email`) — PostgreSQL
 ```
 
-`NULLS [NOT] DISTINCT` is accepted on the default dialect and on PostgreSQL from 15, through a dialect given that version or a later one. A PostgreSQL dialect for an earlier version or for none throws `UnsupportedFeatureException`, and so do MariaDB / MySQL and SQLite, since none of them has an equivalent.
+`NULLS [NOT] DISTINCT` is accepted on the default dialect and on PostgreSQL. MariaDB / MySQL and SQLite throw `UnsupportedFeatureException`, since none of them has an equivalent.
 
 ### Foreign key
 
@@ -533,7 +537,7 @@ Early development, **unstable**. The API may still break between `0.x` releases,
 - **Statement types:** every builder of a whole statement is a `Statement`, which renders for a dialect with `toSql()` and `toStatements()`, and a DML one is a `PreparableStatement`, so code that receives a builder it did not build renders it without asking which it is. [Statements](docs/statements.md) has both, and a loop that runs any of them.
 - **Static analysis:** every input written as SQL (`Expr::raw()`, `Expr::sql()`'s template, `Expr::func()`'s name, the `Window` frame methods and `Check::condition()`) takes a `literal-string`, and a PHPStan rule in `extension.neon` reports a string on the value side of `Expr::binary()` that may hold request data; `Expr::pick()` chooses a column from a list of the ones a request may name. [Static analysis](docs/static-analysis.md) has both.
 - **UUID columns:** `DataType::Uuid` for DDL plus `Expr::uuid(value)` / `Expr::uuidColumn(name)` for DML. PostgreSQL gets the native `UUID` type with `::uuid` casts on literals/parameters where the type can't be inferred; MariaDB stores as `BINARY(16)` with transparent `UNHEX(...)` / `HEX(...)` conversion at value and projection boundaries — same pattern as the schema simulation; SQLite keeps the text, in a `TEXT` column.
-- **Dialects:** abstract `Dialect` base with a permissive `DefaultDialect`, vendor dialects (`MariaDbDialect`, `PostgresDialect`, `SqliteDialect`) that render for the version of their engine they are given, with `MariaDb105Dialect` and `Postgres15Dialect` as presets, one renderer class per component, runtime selection via `Dialect::fromPdo()` from a connection or `Dialect::fromDsn()`, opt-in per-call rendering via `toSql(Dialect)`. Vendor-specific feature gates (e.g. PostgreSQL rejects `ON DUPLICATE KEY UPDATE`, MariaDB before 10.5 rejects `RETURNING` on INSERT) raise `UnsupportedFeatureException`, and `supports(Feature)` answers before anything renders.
+- **Dialects:** abstract `Dialect` base with a permissive `DefaultDialect`, vendor dialects (`MariaDbDialect`, `PostgresDialect`, `SqliteDialect`) that render for the version of their engine they are given, from MariaDB 12.3 and PostgreSQL 18, one renderer class per component, runtime selection via `Dialect::fromPdo()` from a connection or `Dialect::fromDsn()`, opt-in per-call rendering via `toSql(Dialect)`. Vendor-specific feature gates (e.g. PostgreSQL rejects `ON DUPLICATE KEY UPDATE`, MariaDB before 13.0 rejects `RETURNING` on UPDATE) raise `UnsupportedFeatureException`, and `supports(Feature)` answers before anything renders.
 - **Tests:** PHPUnit 13, with every test class naming what it covers. `composer test` runs the suite, and `composer coverage` and `composer mutation` hold its two floors. The integration suite executes statements on SQLite in memory through `SqliteDialect`, and its `database` group runs in CI against MariaDB and PostgreSQL, and skips on a machine without them.
 
 [↑ Back to top](#)

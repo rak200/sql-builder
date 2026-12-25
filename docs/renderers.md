@@ -171,13 +171,13 @@ Each extends the default renderer of the same name and changes only what its eng
 | `ColumnRenderer` | stores `DataType::Uuid` as `BINARY(16)`; writes no `NULL` beside a generated column, and refuses `NOT NULL` and a primary key on one; refuses a comment past 1024 characters or with a character beyond U+FFFF |
 | `ConcatExpressionRenderer` | writes `CONCAT()`, as MariaDB reads the standard operator as a logical OR |
 | `DateAddExpressionRenderer` | writes `DATE_ADD(x, INTERVAL n unit)`, which keeps a `DATE` a `DATE` |
-| `DeleteRenderer` | writes `USING` as a multi-table DELETE, `DELETE x FROM t AS x, s`, taking `ORDER BY` and `LIMIT` there from 11.8 and `RETURNING` never; refuses an alias on a DELETE of one table before 11.6, and `RETURNING` before 10.0.5 |
+| `DeleteRenderer` | writes `USING` as a multi-table DELETE, `DELETE x FROM t AS x, s`, and refuses `RETURNING` there |
 | `ForeignKeyRenderer` | refuses `SET DEFAULT`, which MariaDB takes without an error and runs as `RESTRICT` |
 | `FunctionExpressionRenderer` | moves an aggregate's filter into its argument, as a `CASE` that gives NULL for a row it leaves out, and refuses it on any function but `COUNT`, `SUM`, `AVG`, `MIN` and `MAX` |
 | `GroupingExpressionRenderer` | refuses `CUBE`, `GROUPING SETS`, and a `ROLLUP` that `WITH ROLLUP` cannot express |
-| `IndexRenderer` | renders `DROP INDEX name ON table`, and refuses `CASCADE`; writes the method after the keys and `concurrently()` as `LOCK=NONE`, a concurrent drop as `ALTER TABLE … DROP INDEX`; refuses an expression or a NULLs placement as a key, a descending key before 10.8, `WHERE`, `INCLUDE`, and a method other than `BTree` |
+| `IndexRenderer` | renders `DROP INDEX name ON table`, and refuses `CASCADE`; writes the method after the keys and `concurrently()` as `LOCK=NONE`, a concurrent drop as `ALTER TABLE … DROP INDEX`; refuses an expression or a NULLs placement as a key, `WHERE`, `INCLUDE`, and a method other than `BTree` |
 | `ExcludedExpressionRenderer` | writes the incoming row's column as `VALUES(column)`, as MariaDB has no `EXCLUDED` row |
-| `InsertRenderer` | renders `onConflict()->doUpdate()` as `ON DUPLICATE KEY UPDATE`, and `doNothing()` as one that sets a column to itself; writes `defaultValues()` as `() VALUES ()`; refuses a constraint as the conflict target and a conflict `WHERE`, and refuses `RETURNING` before 10.5 |
+| `InsertRenderer` | renders `onConflict()->doUpdate()` as `ON DUPLICATE KEY UPDATE`, and `doNothing()` as one that sets a column to itself; writes `defaultValues()` as `() VALUES ()`; refuses a constraint as the conflict target and a conflict `WHERE` |
 | `JoinRenderer` | refuses a `LATERAL` join and a `FULL` join |
 | `JsonContainsExpressionRenderer` | writes `JSON_CONTAINS(x, ?)`, which also searches an array inside the array |
 | `JsonExpressionRenderer` | reads a path with `JSON_EXTRACT(doc, '$."key"[0]')` |
@@ -189,11 +189,11 @@ Each extends the default renderer of the same name and changes only what its eng
 | `RegexpExpressionRenderer` | puts the pattern behind `(?-i)`, or `(?i)` to ignore case, so that `REGEXP` does not follow the collation |
 | `SchemaRenderer` | refuses CREATE, ALTER and DROP SCHEMA, since a schema there is a database |
 | `PrivilegeRenderer` | writes every table of a schema as `database.*`, the name escaped as the pattern it is read as, and refuses it where a schema is a prefix; writes the grant option as one more privilege in a REVOKE, and gives it a statement of its own beside `ALL PRIVILEGES` in `renderRevokeStatements()`; refuses privileges on a schema itself, on its future tables and on sequences, `TRUNCATE`, `ALL PRIVILEGES` on columns, the grant option of some privileges alone, and `CASCADE` |
-| `SelectRenderer` | renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and refuses it beside `ORDER BY`; writes a share lock as `LOCK IN SHARE MODE`, and refuses a lock that names its tables, and `SKIP LOCKED` before 10.6; refuses `DISTINCT ON` |
+| `SelectRenderer` | renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, and refuses it beside `ORDER BY`; writes a share lock as `LOCK IN SHARE MODE`, and refuses a lock that names its tables; refuses `DISTINCT ON` |
 | `SequenceRenderer` | writes `NOCACHE` and `NOCYCLE`, and refuses DROP SEQUENCE's `CASCADE` and `RESTRICT` |
-| `SetRenderer` | reads an operand with a `WITH` of its own from a named derived table, as MariaDB parses no `WITH` inside an operand in parentheses; refuses `EXCEPT ALL` and `INTERSECT ALL` before 10.5 |
+| `SetRenderer` | reads an operand with a `WITH` of its own from a named derived table, as MariaDB parses no `WITH` inside an operand in parentheses |
 | `StringAggExpressionRenderer` | writes `GROUP_CONCAT(x ORDER BY … SEPARATOR ', ')`, with a filter as a `CASE` in its argument |
-| `TableRenderer` | renders a `PrimaryKey` given to `dropConstraint()` as `DROP PRIMARY KEY`, MariaDB naming every primary key `PRIMARY`, and a `ForeignKey` as `DROP FOREIGN KEY`, as MariaDB's `DROP CONSTRAINT` keeps a foreign key in a statement that copies the table; refuses a change to a column, or its drop, beside its rename, before 12.1 a foreign key added by the name of one the statement drops, and a rename of the table beside any other operation, to which MariaDB can lose the table's foreign keys, and gives each a statement of its own in `renderStatements()`, the table's rename last; refuses a renamed column before 10.5; refuses a constraint added `NOT VALID`, and the validation of one; refuses a rename of the table under `LOCK=NONE`, `LOCK=SHARED` or `ALGORITHM=COPY`, and a constraint dropped by its name under the last; refuses a comment past 2048 characters or with a character beyond U+FFFF, and TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
+| `TableRenderer` | renders a `PrimaryKey` given to `dropConstraint()` as `DROP PRIMARY KEY`, MariaDB naming every primary key `PRIMARY`, and a `ForeignKey` as `DROP FOREIGN KEY`, as MariaDB's `DROP CONSTRAINT` keeps a foreign key in a statement that copies the table; refuses a change to a column, or its drop, beside its rename, a foreign key added by the name of one the statement drops by its name alone, and a rename of the table beside any other operation, to which MariaDB can lose the table's foreign keys, and gives each a statement of its own in `renderStatements()`, the table's rename last; refuses a constraint added `NOT VALID`, and the validation of one; refuses a rename of the table under `LOCK=NONE`, `LOCK=SHARED` or `ALGORITHM=COPY`, and a constraint dropped by its name under the last; refuses a comment past 2048 characters or with a character beyond U+FFFF, and TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | writes `FROM` as a multi-table UPDATE, `UPDATE t AS x, s SET x.a = …`, each column set qualified by the target, and refuses `ORDER BY` and `RETURNING` there; refuses `RETURNING` on an UPDATE of one table before 13.0 |
 | `UuidInputExpressionRenderer` | converts the text UUID to bytes with `UNHEX(REPLACE(…, '-', ''))` |
@@ -201,10 +201,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `ViewRenderer` | refuses `CREATE TEMPORARY VIEW` |
 
 Where a version brings a feature, the renderer asks the dialect, which answers for the version it is
-given, so one renderer serves every version. `DeleteRenderer105`, `InsertRenderer105` and
-`UpdateRenderer105`, which rendered `RETURNING` for `MariaDb105Dialect` before the dialects took a
-version, are deprecated: each is its parent, and nothing wires it in. `MariaDbDialect` also
-overrides `unboundedLimit()`.
+given, so one renderer serves every version. `MariaDbDialect` also overrides `unboundedLimit()`.
 
 ### PostgreSQL
 
@@ -213,14 +210,13 @@ overrides `unboundedLimit()`.
 | Renderer | What it changes |
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `Binary::Regexp` as `~`, PostgreSQL's regular-expression match |
-| `ColumnRenderer` | renders `autoIncrement()` as an identity column, `NOT NULL` and without a `DEFAULT`; refuses a virtual generated column before 18, and as a primary key; refuses `ON UPDATE CURRENT_TIMESTAMP`, and a comment, which takes a `COMMENT ON` of its own |
+| `ColumnRenderer` | renders `autoIncrement()` as an identity column, `NOT NULL` and without a `DEFAULT`; refuses a virtual generated column as a primary key; refuses `ON UPDATE CURRENT_TIMESTAMP`, and a comment, which takes a `COMMENT ON` of its own |
 | `ConcatExpressionRenderer` | casts the first part to `TEXT`, as PostgreSQL concatenates no two operands of which neither is text |
 | `DeleteRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's DELETE has no form of |
 | `ExtractExpressionRenderer` | rounds the second down, `FLOOR(EXTRACT(SECOND FROM x))`, to the whole second the other engines give |
 | `IndexRenderer` | writes the table's schema before the index's name on DROP, which names no table; refuses an index inside CREATE or ALTER TABLE, which PostgreSQL has no syntax for, and a concurrent DROP INDEX with `CASCADE` |
 | `InsertRenderer` | refuses `ON DUPLICATE KEY UPDATE`, where `onConflict()` is the PostgreSQL form, and `DO UPDATE` without a conflict target, its columns or a constraint |
 | `LikeExpressionRenderer` | spells a match that ignores case `ILIKE` |
-| `MergeRenderer` | refuses MERGE before 15 and its `RETURNING` before 17 |
 | `NextValueExpressionRenderer` | writes `nextval('name')`, as PostgreSQL has no `NEXT VALUE FOR` |
 | `RegexpExpressionRenderer` | spells `Expr::regexp()` as `~`, and as `~*` where it ignores case |
 | `SelectRenderer` | refuses a lock on a query with `GROUP BY`, `HAVING`, `DISTINCT` or `DISTINCT ON` |
@@ -228,8 +224,7 @@ overrides `unboundedLimit()`.
 | `PrivilegeRenderer` | refuses the privileges to define a table, and a host in a user's name |
 | `SetRenderer` | refuses an operand that locks its rows |
 | `StringAggExpressionRenderer` | casts the value to `TEXT`, the one type PostgreSQL's `STRING_AGG()` takes |
-| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index added or dropped, a statement of its own in `renderStatements()`; refuses the validation of a constraint beside any operation but another, and gives the validations beside each other a statement of their own there; refuses a schema in a table's new name, and `lock()` and `algorithm()`; refuses a comment, and gives each a `COMMENT ON` there; translates `MODIFY COLUMN` into `ALTER COLUMN`, and a generated column's into `SET EXPRESSION` from 17, keeping an identity that the change says was one, leaving out a type or an expression that it says stays the same, and refusing a column that it says was written, stored or virtual and becomes another; gives a change of type and one of a generated column's expression an ALTER TABLE each in `renderStatements()` |
-| `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` before 15 |
+| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index added or dropped, a statement of its own in `renderStatements()`; refuses the validation of a constraint beside any operation but another, and gives the validations beside each other a statement of their own there; refuses a schema in a table's new name, and `lock()` and `algorithm()`; refuses a comment, and gives each a `COMMENT ON` there; translates `MODIFY COLUMN` into `ALTER COLUMN`, and a generated column's into `SET EXPRESSION`, keeping an identity that the change says was one, leaving out a type or an expression that it says stays the same, and refusing a column that it says was written, stored or virtual and becomes another; gives a change of type and one of a generated column's expression an ALTER TABLE each in `renderStatements()` |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
 | `ViewRenderer` | refuses `CREATE VIEW IF NOT EXISTS`, where `orReplace()` is the PostgreSQL form |

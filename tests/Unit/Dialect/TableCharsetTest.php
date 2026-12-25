@@ -92,7 +92,7 @@ final class TableCharsetTest extends TestCase
                 ->renameColumn('a', 'b')
                 ->modifyColumn(Column::create('b', DataType::Text))
                 ->charset('utf8mb4')
-                ->toStatements(new MariaDbDialect('10.6'))
+                ->toStatements(new MariaDbDialect())
         );
     }
 

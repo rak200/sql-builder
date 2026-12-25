@@ -664,8 +664,8 @@ final class Select implements PreparableStatement
 
     /**
      * Leave out each row another transaction holds, rather than wait for it to end: `SKIP LOCKED`,
-     * which lets several workers each take rows of a queue that no other has taken. MariaDB has it
-     * from 10.6. It replaces a {@see noWait()}.
+     * which lets several workers each take rows of a queue that no other has taken. It replaces a
+     * {@see noWait()}.
      *
      * @throws LogicException when the query locks no row
      */

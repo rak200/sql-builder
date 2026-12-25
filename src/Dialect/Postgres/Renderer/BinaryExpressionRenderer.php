@@ -12,7 +12,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as BaseBi
  * PostgreSQL binary expression renderer.
  *
  * Spells `Binary::Regexp` as `~`, PostgreSQL's regular-expression match: PostgreSQL has no
- * `REGEXP` operator, and 17 rejects it as a syntax error. `~` matches case-sensitively, where
+ * `REGEXP` operator, and rejects it as a syntax error. `~` matches case-sensitively, where
  * MariaDB's `REGEXP` follows the collation, which is case-insensitive by default.
  *
  * @author rak200 <rak.ricardo@windowslive.com>

@@ -63,17 +63,27 @@ dialect answers, for every `Feature`, whether it renders it in every version, in
 `supports()` compares that version with the one the dialect was given, and the renderer of a
 feature a version brought asks it before rendering. A class per version would multiply with every
 release that brings one feature, and would give a server between two of them the features of the
-older. `MariaDb105Dialect` and
-`Postgres15Dialect` stay, as presets of their parents, because consumers construct them.
+older.
 
-**A dialect with no version renders for none in particular, so it refuses every feature a version
-brought.** Assuming the newest instead would render statements that fail on every older server
-with a syntax error; assuming the oldest is what a refusal does, and its message names the version
-that would render the feature. `fromPdo()` asks the server, so a dialect from a connection always
-has one. `fromDsn()` reads the version from the DSN's query string, and it falls back to the
-closest dialect rather than refusing a DSN it does not recognise. `SqliteDialect` gates nothing on
-its version: it renders for SQLite 3.39 and later, and an older SQLite rejects what it lacks with an
-error of its own rather than running something else.
+**A dialect has an oldest version, and it is the one the tests run on.** `MariaDbDialect` starts at
+12.3 and `PostgresDialect` at 18. The pipeline runs one server of each engine, so a dialect that took
+an older version would promise what no run checks, and each version it took would cost a condition in
+a renderer, a case in the tests and a note in the documentation for as long as it stayed. Raising the
+oldest version is a breaking change: it drops the conditions with the servers they were for.
+
+**An older version is refused as the dialect is built, not where a feature needs it.** Nothing the
+dialect renders is run on such a server, so none of it can be promised there, however plain the
+statement. `fromPdo()` asks the server, so an application finds out as it connects, not at the first
+statement that fails.
+
+**A dialect with no version renders for the oldest.** Assuming the newest instead would render
+statements that fail on every older server with a syntax error, and refusing all that any version
+brought would refuse what every server the dialect takes does run. `fromPdo()` gives a dialect the
+server's version, but for MySQL's, which says nothing about MariaDB's features. `fromDsn()` reads the
+version from the DSN's query string, and it falls back to the default dialect rather than refusing a
+DSN it does not recognise. `SqliteDialect` gates nothing on its version: it renders for SQLite 3.39
+and later, and an older SQLite rejects what it lacks with an error of its own rather than running
+something else.
 
 **A refusal reads what the builder holds, and the engine reports the rest.** PostgreSQL rejects a
 lock on a query with GROUP BY or DISTINCT, which its dialect refuses, and beside an aggregate, which
@@ -85,18 +95,18 @@ GIN index on a type with no operator class for it. A generated column is both ca
 whether it is generated, stored and a primary key, so a dialect refuses a primary key that its engine
 makes no such column. A `modifyColumn()` given `from` holds what the column was too, so the PostgreSQL
 dialect refuses to make a virtual column stored, which PostgreSQL runs without an error and does not
-do. An index on a virtual column, which PostgreSQL 18 rejects, a `PrimaryKey`
-constraint that names a generated column, and an expression that PostgreSQL holds not to be
-immutable are the engine's to report: an index and a constraint name columns they do not hold, and
-nothing in a function's name says whether it is immutable. A comment holds its whole text, so the
-MariaDB dialect refuses one that MariaDB would not keep as written: past its length, which it cuts
-short outside strict mode, or with a character beyond U+FFFF, which the utf8mb3 it keeps comments in
-has none of, and which it writes as `?` without a warning.
+do. An index on a virtual column, which PostgreSQL rejects, a `PrimaryKey` constraint that names a
+generated column, and an expression that PostgreSQL holds not to be immutable are the engine's to
+report: an index and a constraint name columns they do not hold, and nothing in a function's name
+says whether it is immutable. A comment holds its whole text, so the MariaDB dialect refuses one that
+MariaDB would not keep as written: past its length, which it cuts short outside strict mode, or with
+a character beyond U+FFFF, which the utf8mb3 it keeps comments in has none of, and which it writes as
+`?` without a warning.
 
-**What a version brought is refused below it, never rewritten.** MariaDB's multi-table DELETE takes
-an alias in every version measured, but through 10.11 it fails once a subquery reads the same
-table, the one statement that needs the alias, so the rewrite would trade a refusal at render time
-for an error on the server.
+**What a version brought is refused below it, never rewritten.** MariaDB 12.3 has no `RETURNING` on
+UPDATE, and an UPDATE followed by a SELECT is not the same: by the UPDATE's own condition, the SELECT
+misses every row that the UPDATE made fail it, and outside a transaction another session can change
+the rows between the two.
 
 ## Prepared statements bind through a clone
 
@@ -304,10 +314,9 @@ unless `renamedColumns` says the column was renamed.
 `from`, so `reverse()` gives the diff back.
 
 **Where an engine refuses two of a diff's operations in one statement, the dialect splits them.**
-MariaDB refuses a change to a column beside its rename, and before 12.1 a foreign key added again
-beside its drop. The diff orders its operations once, for every engine, and `toStatements()` starts
-a new `ALTER TABLE` where MariaDB needs one. That keeps the diff one description of the change,
-which each dialect renders as its engine takes it.
+MariaDB refuses a change to a column beside its rename. The diff orders its operations once, for
+every engine, and `toStatements()` starts a new `ALTER TABLE` where MariaDB needs one. That keeps the
+diff one description of the change, which each dialect renders as its engine takes it.
 
 **On MariaDB a table is renamed last, alone, wherever its rename was queued.** MariaDB runs a rename
 beside other operations, but where that `ALTER TABLE` copies the table it drops the table's foreign

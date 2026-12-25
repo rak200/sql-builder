@@ -34,12 +34,13 @@ $dialect = Dialect::fromPdo($pdo); // SqliteDialect
 ```
 
 `Dialect::fromPdo()` asks the server which engine and which version it is, so the dialect renders
-what that version runs and refuses what it does not, `RETURNING` on MariaDB from 10.5 among them,
-with no version to keep in step with the server by hand.
+what that version runs and refuses what it does not, `RETURNING` on an UPDATE before MariaDB 13.0 for
+one, with no version to keep in step with the server by hand. It refuses a server older than MariaDB
+12.3 or PostgreSQL 18, [the oldest the library renders for](dialects.md#versions).
 
 `Dialect::fromDsn()` resolves a dialect without a connection, from the driver's name in front of the
 first colon, and a PDO DSN carries no version, so it gives the engine's dialect with none, which
-refuses everything a version of the engine brought:
+renders for the oldest:
 
 ```php
 Dialect::fromDsn('mysql:host=db;dbname=app;charset=utf8mb4'); // MariaDbDialect
@@ -49,8 +50,8 @@ Dialect::fromDsn('pgsql:host=db;dbname=app');                 // PostgresDialect
 Where there is no connection to ask, give the version to the dialect, or in a URL DSN:
 
 ```php
-new MariaDbDialect('11.8');                        // MariaDbDialect
-Dialect::fromDsn('mariadb://db/app?version=11.8'); // MariaDb105Dialect
+new MariaDbDialect('13.1');                        // MariaDbDialect
+Dialect::fromDsn('mariadb://db/app?version=13.1'); // MariaDbDialect
 ```
 
 A query rendered with no dialect, `(string) $query`, goes through the default dialect, which is no
@@ -150,14 +151,7 @@ $statement->execute();
 $statement->fetchColumn(); // 4
 ```
 
-It runs on PostgreSQL, on SQLite from 3.35, and on MariaDB from 10.5, through a dialect for 10.5
-or later, which is what `Dialect::fromPdo()` gives a connection to one. A MariaDB dialect for an
-earlier version, or for none, refuses it:
-
-```php
-Insert::create()->into('users')->columns('name')->values('erin')->returning('id')->toSql(new MariaDbDialect());
-// UnsupportedFeatureException: ...
-```
+It runs on PostgreSQL, SQLite and MariaDB.
 
 Without `RETURNING`, ask the connection right after the insert, with `lastInsertId()`. It returns a
 string:

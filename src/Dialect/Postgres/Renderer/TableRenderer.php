@@ -10,7 +10,6 @@ use Rak200\SqlBuilder\Common\Name;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
-use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\TableRenderer as BaseTableRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
@@ -22,7 +21,7 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * own, which {@see Table::toStatements()} gives it. It refuses a drop of one inside `ALTER TABLE` too,
  * which takes a `DROP INDEX` of its own.
  *
- * Refuses a rename beside another operation: PostgreSQL 17 takes `RENAME COLUMN` and `RENAME TO` only
+ * Refuses a rename beside another operation: PostgreSQL takes `RENAME COLUMN` and `RENAME TO` only
  * as the one operation of their ALTER TABLE, which {@see Table::toStatements()} gives each.
  *
  * Refuses a schema in a table's new name, even the table's own: PostgreSQL renames a table inside its
@@ -37,11 +36,11 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *
  * Refuses the lock and the algorithm of an ALTER TABLE: PostgreSQL has no clause for either.
  *
- * Translates `modifyColumn()`, whose MODIFY COLUMN PostgreSQL has no form of, into ALTER COLUMN, and
- * a generated column's into `SET EXPRESSION` from 17, where PostgreSQL brought it. The type and the
- * expression are left out where the definition the column had says they stay the same, as PostgreSQL
- * takes either for a change. Refuses there what no ALTER COLUMN does, by that definition: a column made
- * an identity or a primary key, or changed between written, stored and virtual.
+ * Translates `modifyColumn()`, whose MODIFY COLUMN PostgreSQL has no form of, into ALTER COLUMN, and a
+ * generated column's into `SET EXPRESSION`. The type and the expression are left out where the
+ * definition the column had says they stay the same, as PostgreSQL takes either for a change. Refuses
+ * there what no ALTER COLUMN does, by that definition: a column made an identity or a primary key, or
+ * changed between written, stored and virtual.
  *
  * Refuses a comment inside either statement: PostgreSQL keeps a comment only through a `COMMENT ON` of
  * its own, `COMMENT ON TABLE` and `COMMENT ON COLUMN`, which {@see Table::toStatements()} gives it.
@@ -157,10 +156,10 @@ class TableRenderer extends BaseTableRenderer
      * Two ALTER TABLE where the operations change the type of a column and the expression of a generated
      * one, the same column or another, and one for any others.
      *
-     * PostgreSQL has had `SET EXPRESSION` since 17, and fails to run it beside a change of type where
-     * the column of that type has an index or a constraint: `cache lookup failed for index`, an internal
-     * error. It puts back what depends on the column once after the types and again after the
-     * expressions, and the second time looks for what the first replaced.
+     * PostgreSQL fails to run `SET EXPRESSION` beside a change of type where the column of that type
+     * has an index or a constraint: `cache lookup failed for index`, an internal error. It puts back
+     * what depends on the column once after the types and again after the expressions, and the second
+     * time looks for what the first replaced.
      *
      * The first holds what PostgreSQL runs before an expression, whatever the order it was queued in:
      * drops, types and added columns. The second holds the expressions and the constraints added, which
@@ -235,10 +234,10 @@ class TableRenderer extends BaseTableRenderer
      * nothing, and the column then ends as its new definition says.
      *
      * A generated column has no default, and PostgreSQL rejects `DROP DEFAULT` on one, so its third
-     * change is `SET EXPRESSION AS (expr)`, which PostgreSQL has from 17. It changes the expression
-     * of a column that is generated already, and keeps it stored or virtual, as it was, so a change
-     * between the two is refused ({@see checkKind()}). It is left out as the type is, as PostgreSQL
-     * writes a table with a stored column again even for the same expression.
+     * change is `SET EXPRESSION AS (expr)`. It changes the expression of a column that is generated
+     * already, and keeps it stored or virtual, as it was, so a change between the two is refused ({@see
+     * checkKind()}). It is left out as the type is, as PostgreSQL writes a table with a stored column
+     * again even for the same expression.
      *
      * A comment is not among the properties redefined. MODIFY COLUMN drops one it does not restate, and
      * PostgreSQL keeps it, as it keeps a comment apart from the definition: {@see Table::toStatements()}
@@ -246,7 +245,7 @@ class TableRenderer extends BaseTableRenderer
      *
      * @return array{type?: string, nullability: string, expression?: string, default?: string} each change, by what it changes
      *
-     * @throws UnsupportedFeatureException for an identity made or ended, a primary key, a column changed between written, stored and virtual, an `ON UPDATE`, a comment, or a generated column the dialect's version cannot change
+     * @throws UnsupportedFeatureException for an identity made or ended, a primary key, a column changed between written, stored and virtual, an `ON UPDATE`, or a comment
      * @throws InvalidArgumentException    for a generated column with a default
      */
     private function columnChanges(Column $column, ?Column $from): array
@@ -295,9 +294,6 @@ class TableRenderer extends BaseTableRenderer
      * on a generated one, and runs `SET EXPRESSION` on a column said to be of the other kind without an
      * error, leaving it as it was.
      *
-     * A version that has no virtual column refuses one by itself, and learns nothing from a column said
-     * to have been one, as from any other definition its dialect refuses to write.
-     *
      * @throws UnsupportedFeatureException for a column that changes between the three
      */
     private function checkKind(Column $column, Column $from): void
@@ -308,24 +304,20 @@ class TableRenderer extends BaseTableRenderer
             default => 'virtual',
         }, [$from, $column]);
 
-        if ($was === $is || (in_array('virtual', [$was, $is], true) && !$this->dialect->supports(Feature::VirtualGeneratedColumn))) {
-            return;
+        if ($was !== $is) {
+            throw new UnsupportedFeatureException(
+                "PostgreSQL cannot make {$column->name} {$is} through ALTER COLUMN, as it was {$was}" . ($is === 'written' ? '.' : '; drop the column and add it again.')
+            );
         }
-
-        throw new UnsupportedFeatureException(
-            "PostgreSQL cannot make {$column->name} {$is} through ALTER COLUMN, as it was {$was}" . ($is === 'written' ? '.' : '; drop the column and add it again.')
-        );
     }
 
     /**
-     * `SET EXPRESSION AS (expr)`, or nothing for a column that was generated from the same expression,
-     * and stored or virtual as it is. The change is refused before 17, and so are a virtual column
-     * before 18 and a default beside the expression, whether it changes or not.
+     * `SET EXPRESSION AS (expr)`, or nothing for a column that was generated from the same expression.
+     * A default beside the expression is refused, whether it changes or not.
      *
      * @return array{expression?: string}
      *
-     * @throws UnsupportedFeatureException where the dialect's version has no such change, or no virtual column
-     * @throws InvalidArgumentException    for a generated column with a default
+     * @throws InvalidArgumentException for a generated column with a default
      */
     private function expressionChange(Column $column, ExpressionInterface $expression, ?Column $from): array
     {
@@ -334,15 +326,7 @@ class TableRenderer extends BaseTableRenderer
         }
 
         $sql = $this->dialect->renderExpression($expression);
-        $stays = self::stays($from, fn (Column $was): bool => $was->generatedAs !== null && $was->stored === $column->stored && $this->dialect->renderExpression($was->generatedAs) === $sql);
-
-        if (!$stays && !$this->dialect->supports(Feature::ModifyGeneratedColumn)) {
-            throw UnsupportedFeatureException::forVersion($this->dialect, Feature::ModifyGeneratedColumn, 'PostgreSQL', "a change to a generated column's expression");
-        }
-
-        if (!$column->stored && !$this->dialect->supports(Feature::VirtualGeneratedColumn)) {
-            throw UnsupportedFeatureException::forVersion($this->dialect, Feature::VirtualGeneratedColumn, 'PostgreSQL', 'a virtual generated column');
-        }
+        $stays = self::stays($from, fn (Column $was): bool => $was->generatedAs !== null && $this->dialect->renderExpression($was->generatedAs) === $sql);
 
         return $stays ? [] : ['expression' => "SET EXPRESSION AS ({$sql})"];
     }

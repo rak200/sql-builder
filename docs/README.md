@@ -54,7 +54,7 @@ echo $query;
 
 - Code examples use the default dialect output (backticks) unless a vendor-specific section says otherwise.
 - `Expr::binary($column, Binary::Eq, $value)` wraps its result in parentheses (`(a = b)`) — this is intentional to keep nested predicates unambiguous and is reflected in the example output.
-- Where a feature is dialect-gated, the gate is noted inline (e.g. "PostgreSQL from 15", "MariaDB from 10.5").
+- Where a feature is dialect-gated, the gate is noted inline (e.g. "MariaDB from 13.0").
 - Every `php` block runs in CI, a page at a time, top to bottom, as one script. A page imports what its examples use, once, and defines every variable they read.
 - A `//` comment on a statement's last line, or on the lines right below it, is what the statement must render. `...` stands for any text, a label such as `PostgreSQL:` renders through that dialect, `sql:` and `parameters:` read the prepared statement, and anything after ` — ` is a note. A comment after a blank line is prose.
 

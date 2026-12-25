@@ -24,10 +24,10 @@ use Rak200\Utils\Str;
  * MariaDB runs a sorted multi-table UPDATE, and where its sort goes through a temporary table it
  * sets each row from the last row the join read instead of the row it updates, with no error and
  * no warning (MDEV-41585, open). Sorting on a column of a table other than the target was enough
- * on every release measured, 10.4 to 13.1.
+ * on 12.3 and on 13.1.
  *
- * An UPDATE of one table renders `RETURNING` from MariaDB 13.0, the version that brought it,
- * refusing it for an earlier version or none.
+ * An UPDATE of one table renders `RETURNING` from MariaDB 13.0, the version that brought it, and is
+ * refused it before.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */

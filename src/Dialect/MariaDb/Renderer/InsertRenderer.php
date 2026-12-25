@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 
-use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer as BaseInsertRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Insert;
@@ -20,8 +19,6 @@ use Rak200\SqlBuilder\Dml\Insert;
  * - Writes `DEFAULT VALUES`, which MariaDB has no form of, as `() VALUES ()`.
  * - Rejects `onConflictWhere()` and `onConflictConstraint()` because
  *   MariaDB / MySQL have no direct equivalent.
- * - Renders `RETURNING` from MariaDB 10.5, the version that brought it, and
- *   refuses it for an earlier version or none.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */
@@ -63,15 +60,6 @@ class InsertRenderer extends BaseInsertRenderer
         }
 
         return ' ON DUPLICATE KEY UPDATE ' . implode(', ', $assignments);
-    }
-
-    protected function renderReturning(Insert $component): string
-    {
-        if ($component->returning !== [] && !$this->dialect->supports(Feature::InsertReturning)) {
-            throw UnsupportedFeatureException::forVersion($this->dialect, Feature::InsertReturning, 'MariaDB', 'RETURNING on INSERT');
-        }
-
-        return parent::renderReturning($component);
     }
 
     /**

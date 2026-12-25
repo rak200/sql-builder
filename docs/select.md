@@ -187,7 +187,7 @@ Variants: `leftJoinUsing`, `rightJoinUsing`, `fullJoinUsing`.
 
 **Each of these methods appends a `Join`** (`Rak200\SqlBuilder\Common\Join`) of a `JoinType`: `INNER`, `LEFT`, `RIGHT`, `FULL` or `CROSS`. A `Join` can also be built directly and configured with `on()`, `natural()`, `using()` and `lateral()`, so `naturalLeftJoin()` is a `LEFT` join with `natural()` set. Before it renders, `validate()` refuses what SQL does not allow: a NATURAL join with ON or USING, ON together with USING, a CROSS join with either, an empty USING list, and LATERAL with NATURAL or USING.
 
-**The MariaDB dialects refuse a `FULL` join**, `fullJoinUsing()` and `naturalFullJoin()` included: MariaDB has no full outer join, and reads `FULL` as an alias for the table before it, which turns the statement into an inner join. SQLite has `RIGHT` and `FULL` joins from 3.39, and rejects them before it.
+**The MariaDB dialect refuses a `FULL` join**, `fullJoinUsing()` and `naturalFullJoin()` included: MariaDB has no full outer join, and reads `FULL` as an alias for the table before it, which turns the statement into an inner join. SQLite has `RIGHT` and `FULL` joins from 3.39, and rejects them before it.
 
 [↑ Back to top](#)
 
@@ -268,7 +268,7 @@ Select::create()
 
 You can mix plain columns and grouping extensions in one call: `->groupBy('region', Expr::rollup('product'))`.
 
-On MariaDB only `ROLLUP` has a form, `WITH ROLLUP`, which covers the whole clause. The MariaDB dialects render a `GROUP BY` that is one `ROLLUP` over plain expressions that way, and refuse everything else: a `ROLLUP` mixed with other items or beside `ORDER BY`, `CUBE`, and `GROUPING SETS`. SQLite has none of the three, and its dialect refuses them all.
+On MariaDB only `ROLLUP` has a form, `WITH ROLLUP`, which covers the whole clause. The MariaDB dialect renders a `GROUP BY` that is one `ROLLUP` over plain expressions that way, and refuses everything else: a `ROLLUP` mixed with other items or beside `ORDER BY`, `CUBE`, and `GROUPING SETS`. SQLite has none of the three, and its dialect refuses them all.
 
 [↑ Back to top](#)
 
@@ -307,7 +307,7 @@ Select::create()
 // ... ORDER BY `name` ASC, `created_at` DESC NULLS LAST
 ```
 
-`Direction` cases: `ASC`, `DESC`. `Nulls` cases: `FIRST`, `LAST` (optional). MariaDB has no `NULLS` clause, so its dialects emulate it: `NULLS LAST` on `created_at` renders `` `created_at` IS NULL ASC, `created_at` DESC ``.
+`Direction` cases: `ASC`, `DESC`. `Nulls` cases: `FIRST`, `LAST` (optional). MariaDB has no `NULLS` clause, so its dialect emulates it: `NULLS LAST` on `created_at` renders `` `created_at` IS NULL ASC, `created_at` DESC ``.
 
 Each call appends an `Order` (`Rak200\SqlBuilder\Common\Order`). Built directly, it takes the same three arguments, and `nullsFirst()` and `nullsLast()` set the NULL placement afterwards:
 
@@ -421,15 +421,12 @@ $claim = Select::create()
     ->forUpdate()
     ->skipLocked();
 // SELECT `id` FROM `jobs` WHERE (`taken_at` IS NULL) ORDER BY `id` ASC LIMIT 10 FOR UPDATE SKIP LOCKED
-// MariaDB: UnsupportedFeatureException: MariaDB supports SKIP LOCKED from 10.6, and this dialect has no version; give it the server's, or build it with Dialect::fromPdo().
-$claim->toSql(new MariaDbDialect('10.6'));
-// SELECT `id` FROM `jobs` WHERE (`taken_at` IS NULL) ORDER BY `id` ASC LIMIT 10 FOR UPDATE SKIP LOCKED
 ```
 
 - **`skipLocked()` leaves out each row another transaction holds**, rather than wait for it to end:
-  `SKIP LOCKED`, which MariaDB has from 10.6. **`noWait()` fails at once instead**: `NOWAIT`, with
-  the engine's lock error, SQLSTATE `55P03` on PostgreSQL and error 1205 on MariaDB. Each replaces
-  the other, and both refuse a query that takes no lock, with `LogicException`.
+  `SKIP LOCKED`. **`noWait()` fails at once instead**: `NOWAIT`, with the engine's lock error, SQLSTATE
+  `55P03` on PostgreSQL and error 1205 on MariaDB. Each replaces the other, and both refuse a query
+  that takes no lock, with `LogicException`.
 - **Each `forUpdate()` or `forShare()` replaces the lock before it**, its tables and its
   `noWait()` or `skipLocked()` included, and `resetLock()` drops it.
 - **The lock goes after LIMIT and OFFSET**, the one place MariaDB takes it, and a place PostgreSQL

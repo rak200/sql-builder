@@ -15,11 +15,8 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
-use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\BinaryExpressionRenderer as MariaDbBinaryExpressionRenderer;
-use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer105;
-use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer105;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer as MariaDbUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer as MariaDbUuidOutputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
@@ -64,8 +61,6 @@ use Rak200\SqlBuilder\Dml\Update;
 #[CoversClass(UpdateRenderer::class)]
 #[CoversClass(DeleteRenderer::class)]
 #[CoversClass(MergeRenderer::class)]
-#[CoversClass(InsertRenderer105::class)]
-#[CoversClass(DeleteRenderer105::class)]
 #[CoversClass(ColumnExpressionRenderer::class)]
 #[CoversClass(FunctionExpressionRenderer::class)]
 #[CoversClass(WindowExpressionRenderer::class)]
@@ -277,8 +272,8 @@ final class ProjectionAliasTest extends TestCase
                     ->toSql(new DefaultDialect()),
                 ' RETURNING `id` AS `new_id`',
             ],
-            'INSERT, MariaDB 10.5' => [static fn () => Insert::create()->into('t')->columns('a')->values(1)->returning($alias())->toSql(new MariaDb105Dialect()), ' RETURNING `id` AS `new_id`'],
-            'DELETE, MariaDB 10.5' => [static fn () => Delete::create()->from('t')->returning($alias())->toSql(new MariaDb105Dialect()), ' RETURNING `id` AS `new_id`'],
+            'INSERT, MariaDB' => [static fn () => Insert::create()->into('t')->columns('a')->values(1)->returning($alias())->toSql(new MariaDbDialect()), ' RETURNING `id` AS `new_id`'],
+            'DELETE, MariaDB' => [static fn () => Delete::create()->from('t')->returning($alias())->toSql(new MariaDbDialect()), ' RETURNING `id` AS `new_id`'],
         ];
     }
 

@@ -32,10 +32,8 @@ use Rak200\SqlBuilder\Ddl\View;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Feature;
-use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\SchemaNames;
-use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
@@ -45,6 +43,7 @@ use Rak200\SqlBuilder\Dml\Merge;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Set;
 use Rak200\SqlBuilder\Dml\Update;
+use ReflectionEnumUnitCase;
 
 /**
  * Every dialect's table of features against what its renderers do: a statement that uses a feature
@@ -72,8 +71,8 @@ final class FeatureTest extends TestCase
     }
 
     /**
-     * Each dialect without a version, at each version its table names, and each preset, and MariaDB's
-     * with a schema as a database.
+     * Each dialect without a version, and at each version its table names, and MariaDB's with a schema
+     * as a database.
      *
      * @return iterable<string, array{Dialect}>
      */
@@ -92,26 +91,37 @@ final class FeatureTest extends TestCase
             }
         }
 
-        yield MariaDb105Dialect::class => [new MariaDb105Dialect()];
-
         yield MariaDbDialect::class . ' with a schema as a database' => [new MariaDbDialect(schemas: SchemaNames::Database)];
-
-        yield Postgres15Dialect::class => [new Postgres15Dialect()];
     }
 
-    public function testTheVersionsAreThoseOfTheReleasesThatBroughtEachFeature(): void
+    /** Every other feature is in each version a dialect takes, or in none. */
+    public function testOneFeatureWaitsForAVersion(): void
     {
-        $this->assertSame('10.0.5', new MariaDbDialect()->supportedSince(Feature::DeleteReturning));
-        $this->assertSame('10.5', new MariaDbDialect()->supportedSince(Feature::InsertReturning));
-        $this->assertSame('10.5', new MariaDbDialect()->supportedSince(Feature::RenameColumn));
-        $this->assertSame('10.8', new MariaDbDialect()->supportedSince(Feature::DescendingIndex));
-        $this->assertSame('11.6', new MariaDbDialect()->supportedSince(Feature::DeleteAlias));
-        $this->assertSame('11.8', new MariaDbDialect()->supportedSince(Feature::DeleteUsingOrderByLimit));
-        $this->assertSame('12.1', new MariaDbDialect()->supportedSince(Feature::RedefineForeignKey));
-        $this->assertSame('13.0', new MariaDbDialect()->supportedSince(Feature::UpdateReturning));
-        $this->assertSame('15', new PostgresDialect()->supportedSince(Feature::Merge));
-        $this->assertSame('15', new PostgresDialect()->supportedSince(Feature::NullsDistinct));
-        $this->assertSame('17', new PostgresDialect()->supportedSince(Feature::MergeReturning));
+        $waiting = [];
+        foreach ([MariaDbDialect::class, PostgresDialect::class, SqliteDialect::class] as $class) {
+            foreach (Feature::cases() as $feature) {
+                $since = new $class()->supportedSince($feature);
+                if (is_string($since)) {
+                    $waiting[] = [$class, $feature, $since];
+                }
+            }
+        }
+
+        $this->assertSame([[MariaDbDialect::class, Feature::UpdateReturning, '13.0']], $waiting);
+    }
+
+    /** A case that every dialect renders is deprecated, and stays so that code which asks still runs. */
+    public function testACaseIsDeprecatedWhereEveryDialectRendersIt(): void
+    {
+        $dialects = [new MariaDbDialect(), new PostgresDialect(), new SqliteDialect()];
+
+        foreach (Feature::cases() as $feature) {
+            $this->assertSame(
+                array_all($dialects, static fn (Dialect $dialect): bool => $dialect->supports($feature)),
+                str_contains((string) new ReflectionEnumUnitCase(Feature::class, $feature->name)->getDocComment(), '@deprecated'),
+                $feature->name
+            );
+        }
     }
 
     /**
@@ -227,7 +237,6 @@ final class FeatureTest extends TestCase
             Feature::RenameWithOtherChanges => [static fn (Dialect $d): string => Table::alter('t')->renameColumn('a', 'b')->addColumn($column('c'))->toSql($d)],
             Feature::RedefineForeignKey => [
                 static fn (Dialect $d): string => Table::alter('t')->dropConstraint($key())->constraint($key()->onDelete(ForeignKeyAction::CASCADE))->toSql($d),
-                static fn (Dialect $d): string => Table::alter('t')->dropConstraint('t_fk')->constraint($key())->toSql($d),
             ],
             Feature::NotValidConstraint => [
                 static fn (Dialect $d): string => Table::alter('t')->constraint($key()->notValid())->toSql($d),

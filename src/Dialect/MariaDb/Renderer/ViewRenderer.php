@@ -11,8 +11,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 /**
  * MariaDB / MySQL view renderer.
  *
- * Refuses `CREATE TEMPORARY VIEW`: MariaDB has temporary tables and no temporary views, and 11.8 and
- * 13.1 reject the statement as a syntax error.
+ * Refuses `CREATE TEMPORARY VIEW`: MariaDB has temporary tables and no temporary views, and rejects the
+ * statement as a syntax error.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */

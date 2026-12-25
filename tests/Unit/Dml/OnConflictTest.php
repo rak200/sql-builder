@@ -14,10 +14,8 @@ use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expression\Excluded;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
-use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ExcludedExpressionRenderer as MariaDbExcludedExpressionRenderer;
-use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer105;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ExcludedExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\InsertRenderer;
@@ -32,7 +30,6 @@ use Rak200\SqlBuilder\Dml\Select;
 #[CoversClass(Insert::class)]
 #[CoversClass(InsertRenderer::class)]
 #[CoversClass(\Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer::class)]
-#[CoversClass(InsertRenderer105::class)]
 #[CoversClass(\Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer::class)]
 #[CoversClass(\Rak200\SqlBuilder\Dialect\Sqlite\Renderer\InsertRenderer::class)]
 #[CoversClass(Expr::class)]
@@ -141,7 +138,7 @@ final class OnConflictTest extends TestCase
         $this->assertStringNotContainsString('ON CONFLICT', $sql);
     }
 
-    public function testMariaDb105AlsoTranslatesOnConflict(): void
+    public function testMariaDbReturnsFromAnUpsert(): void
     {
         $sql = Insert::create()
             ->into('users')
@@ -150,7 +147,7 @@ final class OnConflictTest extends TestCase
             ->onConflict('id')
             ->doUpdate(['email' => Expr::raw('VALUES(email)')])
             ->returning('id')
-            ->toSql(new MariaDb105Dialect())
+            ->toSql(new MariaDbDialect())
         ;
 
         $this->assertStringContainsString('ON DUPLICATE KEY UPDATE `email` = VALUES(email)', $sql);
@@ -263,7 +260,7 @@ final class OnConflictTest extends TestCase
         $insert->toSql(new MariaDbDialect());
     }
 
-    public function testMariaDb105ReturnsFromADoNothing(): void
+    public function testMariaDbReturnsFromADoNothing(): void
     {
         $sql = Insert::create()
             ->into('users')
@@ -272,7 +269,7 @@ final class OnConflictTest extends TestCase
             ->onConflict('id')
             ->doNothing()
             ->returning('id')
-            ->toSql(new MariaDb105Dialect())
+            ->toSql(new MariaDbDialect())
         ;
 
         $this->assertSame('INSERT INTO `users` (`id`) VALUES (1) ON DUPLICATE KEY UPDATE `users`.`id` = `users`.`id` RETURNING `id`', $sql);

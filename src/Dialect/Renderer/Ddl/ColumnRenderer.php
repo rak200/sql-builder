@@ -18,9 +18,9 @@ use Rak200\SqlBuilder\Dialect\Renderer\ComponentRenderer;
  * type holds `UNSIGNED`, `CHARACTER SET name` and `COLLATE name` ({@see Dialect::columnAttributes()}).
  *
  * A primary key is `NOT NULL` whatever the column declares. A column is nullable until
- * `nullable(false)`, so a key that says nothing would be `NULL PRIMARY KEY`. MariaDB, and PostgreSQL
- * up to 17, build that key as NOT NULL, but PostgreSQL 18 rejects it (*conflicting NULL/NOT NULL
- * declarations*), and SQLite lets a key that is not an `INTEGER` hold any number of NULLs.
+ * `nullable(false)`, so a key that says nothing would be `NULL PRIMARY KEY`. MariaDB builds that key
+ * as NOT NULL, but PostgreSQL rejects it (*conflicting NULL/NOT NULL declarations*), and SQLite lets a
+ * key that is not an `INTEGER` hold any number of NULLs.
  *
  * A generated column takes no default, no auto-increment and no `ON UPDATE` on any engine, which each
  * rejects beside one, so a column with any of them is refused.
@@ -107,7 +107,7 @@ class ColumnRenderer implements ComponentRenderer
 
     /**
      * ` GENERATED ALWAYS AS (expr) STORED` or ` VIRTUAL`, the form all three engines take. The kind is
-     * written either way: PostgreSQL before 18 takes the clause with `STORED` alone.
+     * written either way, and never left to the engine's default.
      */
     protected function renderGenerated(Column $component, ExpressionInterface $expression): string
     {

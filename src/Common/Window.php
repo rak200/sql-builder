@@ -128,7 +128,7 @@ final class Window
     }
 
     /**
-     * `GROUPS <spec>` shorthand (PostgreSQL 11+, etc.).
+     * `GROUPS <spec>` shorthand, which PostgreSQL and SQLite have and MariaDB does not.
      *
      * @param literal-string $spec the frame's extent, which the analyser holds to text written in the code
      */
