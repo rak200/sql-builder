@@ -43,6 +43,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UpdateRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ViewRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\WindowRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\BinaryExpressionRenderer as DefaultBinaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\CastExpressionRenderer as DefaultCastExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\ConcatExpressionRenderer as DefaultConcatExpressionRenderer;
@@ -61,6 +62,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer as Defaul
 use Rak200\SqlBuilder\Dialect\Renderer\Common\StringAggExpressionRenderer as DefaultStringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as DefaultUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidOutputExpressionRenderer as DefaultUuidOutputExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\WindowRenderer as DefaultWindowRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ForeignKeyRenderer as DefaultForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer as DefaultIndexRenderer;
@@ -129,11 +131,11 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   `UPDATE` and before `FROM`; neither takes `RETURNING`, and the UPDATE
  *   takes no `ORDER BY` (see {@see UpdateRenderer} and {@see DeleteRenderer}).
  * - **What MariaDB has no form of**: `LATERAL` joins, `CUBE`,
- *   `GROUPING SETS`, a lock that names its tables (`OF`), temporary views
- *   and a constraint added without checking the rows a table holds
- *   (`NOT VALID`) are rejected (see {@see JoinRenderer},
- *   {@see GroupingExpressionRenderer}, {@see SelectRenderer},
- *   {@see ViewRenderer} and {@see TableRenderer}).
+ *   `GROUPING SETS`, a window's `GROUPS` frame, a lock that names its tables
+ *   (`OF`), temporary views and a constraint added without checking the rows
+ *   a table holds (`NOT VALID`) are rejected (see {@see JoinRenderer},
+ *   {@see GroupingExpressionRenderer}, {@see WindowRenderer},
+ *   {@see SelectRenderer}, {@see ViewRenderer} and {@see TableRenderer}).
  * - **What it runs as something else**: a `FULL` join, which it runs as an
  *   inner join, `SET DEFAULT` on a foreign key, which it runs as `RESTRICT`,
  *   a descending index key before 10.8, which it builds ascending, and an
@@ -199,7 +201,7 @@ class MariaDbDialect extends DefaultDialect
             Feature::LockOf, Feature::DistinctOn, Feature::OnConflictConstraint, Feature::OnConflictWhere, Feature::UpdateFromOrderBy,
             Feature::UpdateFromReturning, Feature::DeleteUsingReturning,
             Feature::Merge, Feature::MergeReturning, Feature::LateralJoin, Feature::FullJoin, Feature::Cube,
-            Feature::GroupingSets, Feature::ForeignKeySetDefault, Feature::NullsDistinct, Feature::TemporaryView,
+            Feature::GroupingSets, Feature::GroupsFrame, Feature::ForeignKeySetDefault, Feature::NullsDistinct, Feature::TemporaryView,
             Feature::Schemas, Feature::DropSequenceCascade, Feature::IndexExpression, Feature::IndexNullsPlacement,
             Feature::PartialIndex, Feature::IndexInclude, Feature::NonBTreeIndex, Feature::NotValidConstraint,
             Feature::FutureTablesPrivileges, Feature::SchemaPrivileges, Feature::SequencePrivileges, Feature::TruncatePrivilege,
@@ -371,6 +373,11 @@ class MariaDbDialect extends DefaultDialect
     protected function groupingExpressionRenderer(): DefaultGroupingExpressionRenderer
     {
         return $this->groupingExpressionRenderer ??= new GroupingExpressionRenderer($this);
+    }
+
+    protected function windowRenderer(): DefaultWindowRenderer
+    {
+        return $this->windowRenderer ??= new WindowRenderer($this);
     }
 
     protected function viewRenderer(): DefaultViewRenderer

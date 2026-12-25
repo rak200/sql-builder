@@ -477,6 +477,8 @@ Expr::subquery($subquery, 'orders_sq');
 
 ```php
 use Rak200\SqlBuilder\Common\Window;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 
 $running = Expr::over(
     Expr::sum('amount'),
@@ -490,6 +492,31 @@ Select::create()->select('user_id', $running)->from('payments');
 ```
 
 `Window` exposes `partitionBy()`, `orderBy()`, plus `rows()` / `range()` / `groups()` shorthands. `frame()` lets you set any standards-compliant frame clause verbatim.
+
+**MariaDB has no `GROUPS` frame**, which counts in groups of rows that sort alike, and its dialects refuse `groups()`. Numbering the groups with `DENSE_RANK()` in a derived table, and using `range()` over that number, frames the same rows there:
+
+```php
+// Each payment beside the sum of its day and of the last day before it with a payment
+$days = Window::create()->orderBy('paid_on');
+
+$payments = Select::create()
+    ->select('paid_on', Expr::over(Expr::sum('amount'), $days->groups('BETWEEN 1 PRECEDING AND CURRENT ROW'))->as('two_days'))
+    ->from('payments');
+
+$payments->toSql(new PostgresDialect());
+// SELECT "paid_on", SUM("amount") OVER (ORDER BY "paid_on" ASC GROUPS BETWEEN 1 PRECEDING AND CURRENT ROW) AS "two_days" FROM "payments"
+
+$payments->toSql(new MariaDbDialect());
+// UnsupportedFeatureException: MariaDB does not support GROUPS frames; number the groups with DENSE_RANK() over the same PARTITION BY and ORDER BY in a derived table, and use range() over that number.
+
+$numbered = Select::create()
+    ->select('paid_on', 'amount', Expr::over(Expr::func('DENSE_RANK'), Window::create()->orderBy('paid_on'))->as('day'))
+    ->from('payments');
+Select::create()
+    ->select('paid_on', Expr::over(Expr::sum('amount'), Window::create()->orderBy('day')->range('BETWEEN 1 PRECEDING AND CURRENT ROW'))->as('two_days'))
+    ->from($numbered, 'p');
+// MariaDB: SELECT `paid_on`, SUM(`amount`) OVER (ORDER BY `day` ASC RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS `two_days` FROM (SELECT `paid_on`, `amount`, DENSE_RANK() OVER (ORDER BY `paid_on` ASC) AS `day` FROM `payments`) AS `p`
+```
 
 [↑ Back to top](#)
 

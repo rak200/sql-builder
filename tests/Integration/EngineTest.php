@@ -994,6 +994,49 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A GROUPS frame counts in groups of rows that sort alike, on PostgreSQL. MariaDB has none: its dialect
+     * refuses it, the server rejects the same frame given whole, and the form the refusal names, `range()`
+     * over the number `DENSE_RANK()` gives each group, sums the same rows on both (#204). A frame over the
+     * values would not, as 9 is not next to 5.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testAGroupsFrameHasTheSameRowsAsARangeOverItsGroupsNumbered(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec('CREATE TEMPORARY TABLE sqlb_t (kind INT NOT NULL, n INT NOT NULL)');
+        $this->pdo->exec('INSERT INTO sqlb_t (kind, n) VALUES (1, 5), (1, 5), (1, 9), (1, 10), (2, 1), (2, 3)');
+
+        $extent = 'BETWEEN 1 PRECEDING AND CURRENT ROW';
+        $window = static fn (): Window => Window::create()->partitionBy('kind')->orderBy('n');
+        $sums = static fn (Window $over): Select => Select::create()->select(Expr::over(Expr::sum('n'), $over)->as('s'))->orderBy('kind')->orderBy('n');
+        $numbered = Select::create()->select('kind', 'n', Expr::over(Expr::func('DENSE_RANK'), $window())->as('place'))->from('sqlb_t');
+
+        $ranged = $sums(Window::create()->partitionBy('kind')->orderBy('place')->range($extent))->from($numbered, 'g');
+        $this->assertEquals([10, 10, 19, 19, 1, 4], $this->rows($ranged->prepare($this->dialect)));
+        $this->assertEquals([10, 10, 9, 19, 1, 3], $this->rows($sums($window()->range($extent))->from('sqlb_t')->prepare($this->dialect)));
+
+        $grouped = $sums($window()->groups($extent))->from('sqlb_t');
+        if ($engine === 'postgres') {
+            $this->assertEquals([10, 10, 19, 19, 1, 4], $this->rows($grouped->prepare($this->dialect)));
+
+            return;
+        }
+
+        try {
+            $grouped->toSql($this->dialect);
+            $this->fail('The MariaDB dialect rendered a GROUPS frame.');
+        } catch (UnsupportedFeatureException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->expectException(PDOException::class);
+        $this->expectExceptionMessage('1064');
+        $this->execute($sums($window()->frame("GROUPS {$extent}"))->from('sqlb_t')->toSql($this->dialect));
+    }
+
+    /**
      * `EXCEPT ALL` removes one copy of a row for each copy in the operand, and `INTERSECT ALL` keeps as
      * many as the side with fewer holds (#88). A chain still runs left to right: the engines give an
      * `INTERSECT ALL` precedence, as an `INTERSECT`, so it applies to the whole running result only
