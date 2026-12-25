@@ -280,7 +280,7 @@ final class MariaDbDialectTest extends TestCase
     /** MariaDB takes a table's indexes inside it, and the operations of an ALTER TABLE in one statement but for the table's rename (#163). */
     public function testATableIsOneStatement(): void
     {
-        $dialect = new MariaDbDialect();
+        $dialect = new MariaDbDialect('10.5');
         $created = Table::create('orders')
             ->column(Column::create('user_id', DataType::Int))
             ->index(Index::create('i')->columns(['user_id'])->ifNotExists())

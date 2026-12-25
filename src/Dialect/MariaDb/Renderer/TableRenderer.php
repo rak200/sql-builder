@@ -82,11 +82,13 @@ class TableRenderer extends BaseTableRenderer
      * Render one ALTER TABLE operation, a primary key's drop as `DROP PRIMARY KEY`, a foreign key's as
      * `DROP FOREIGN KEY`, and a rename of the table by its whole new name: one given without a schema
      * takes the schema the table is in. MariaDB would leave its prefix out, or, where the schema is a
-     * database, move the table to the current one.
+     * database, move the table to the current one. A column is renamed from 10.5, which brought
+     * `RENAME COLUMN`: before it, `CHANGE COLUMN` renames one and restates its whole definition, which
+     * a rename does not hold.
      *
      * @param AlterOperation $operation
      *
-     * @throws UnsupportedFeatureException for a constraint added `NOT VALID`, or validated, for a rename under a lock
+     * @throws UnsupportedFeatureException for a column renamed before 10.5, for a constraint added `NOT VALID`, or validated, for a rename under a lock
      *                                     that is not exclusive or an algorithm that copies the table, and for a
      *                                     constraint dropped by its name alone under that algorithm
      */
@@ -96,6 +98,7 @@ class TableRenderer extends BaseTableRenderer
         $copies = $table->algorithm === AlterAlgorithm::Copy;
 
         return match (true) {
+            $operation['type'] === 'RENAME COLUMN' && !$this->dialect->supports(Feature::RenameColumn) => throw UnsupportedFeatureException::forVersion($this->dialect, Feature::RenameColumn, 'MariaDB', 'RENAME COLUMN'),
             $operation['type'] === 'RENAME TO' && ($table->lock === AlterLock::None || $table->lock === AlterLock::Shared) => throw new UnsupportedFeatureException("MariaDB renames a table only under LOCK=EXCLUSIVE, not LOCK={$table->lock->value}; rename {$table->name} in a Table::alter() of its own, without lock()."),
             $operation['type'] === 'RENAME TO' && $copies => throw new UnsupportedFeatureException("MariaDB loses a table's foreign keys to a rename under ALGORITHM=COPY; rename {$table->name} in a Table::alter() of its own, without algorithm()."),
             $operation['type'] === 'DROP CONSTRAINT' && $constraint === null && $copies => throw new UnsupportedFeatureException("MariaDB keeps a foreign key that DROP CONSTRAINT names under ALGORITHM=COPY; give dropConstraint() the constraint {$operation['name']} itself, not its name."),
