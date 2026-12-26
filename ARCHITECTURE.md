@@ -56,7 +56,9 @@ overrides. The default dialect's `__clone()` drops its cached renderers for the 
   the DDL stays refused: MariaDB's `DROP SCHEMA` takes every table with it, where PostgreSQL's refuses
   a schema that is not empty. UUIDs are simulated too: stored as `BINARY(16)`, and converted at the
   value and projection boundaries with `UNHEX()` and `HEX()`, since `UUID_TO_BIN()` and
-  `BIN_TO_UUID()` are MySQL's and MariaDB has neither.
+  `BIN_TO_UUID()` are MySQL's and MariaDB has neither. `UNHEX()` gives NULL or other bytes for a text
+  that is not a UUID, and no error, so the dialect refuses such a text itself; PostgreSQL's leaves that
+  to its server.
 
 **A dialect renders for one version of its engine, and a version is a value, not a class.** Each
 dialect answers, for every `Feature`, whether it renders it in every version, in none, or from one;

@@ -339,6 +339,19 @@ abstract class Dialect
     }
 
     /**
+     * Refuse a value in `Expr::uuid()` that this dialect's engine would keep as something else.
+     *
+     * It is asked of a literal, and of the value of a placeholder each time one is bound to it, both
+     * as {@see parameterValue()} gives them. Default: nothing is refused, as PostgreSQL refuses a text
+     * that is not a UUID itself, and an engine that keeps the text gives it back as it was.
+     *
+     * @param null|bool|float|int|string $value the value, or null where there is none
+     *
+     * @throws InvalidArgumentException when the engine would keep something else
+     */
+    public function checkUuid(bool|float|int|string|null $value): void {}
+
+    /**
      * The text a date and time is written as, inline and bound: `Y-m-d H:i:s`, then the microseconds
      * when there are any, in the value's own time zone.
      *

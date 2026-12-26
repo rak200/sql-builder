@@ -151,10 +151,13 @@ A dialect or a renderer that takes a name apart does it with `Name`, which leave
 `Name::isQualified()` whether there is more than one. `Name::unqualified()` is the last,
 `Name::qualifier()` what comes before it, and `Name::unescape()` the text a part stands for.
 
-Two more reach no renderer. `parameterValue()` is the value a placeholder carries for a value a
+Three more reach no renderer. `parameterValue()` is the value a placeholder carries for a value a
 statement was given: a backed enum's value, a date and time's text, a `Stringable`'s string, or a
 refusal for what PDO cannot bind. `PreparedStatement` calls it for every value, under `prepare()` and
-in `bind()`. `dateTimeLiteral()` is the text a date and time is written as, inline and bound, which
+in `bind()`. `checkUuid()` refuses a value in `Expr::uuid()` that the engine would keep as something
+else, which on MariaDB is any that is not a UUID, and refuses nothing by default. The renderer asks it
+about a literal. For a key it calls the binder's `expectUuid()`, and `PreparedStatement` asks about each
+value the key is given. `dateTimeLiteral()` is the text a date and time is written as, inline and bound, which
 PostgreSQL overrides to add the UTC offset.
 
 [↑ Back to top](#)
@@ -200,7 +203,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `TableRenderer` | renders a `PrimaryKey` given to `dropConstraint()` as `DROP PRIMARY KEY`, MariaDB naming every primary key `PRIMARY`, and a `ForeignKey` as `DROP FOREIGN KEY`, as MariaDB's `DROP CONSTRAINT` keeps a foreign key in a statement that copies the table; refuses a change to a column, or its drop, beside its rename, a `CHECK` added by the name of a foreign key given to `dropConstraint()`, a foreign key added by the name of one the statement drops by its name alone, and a rename of the table beside any other operation, to which MariaDB can lose the table's foreign keys, and gives each a statement of its own in `renderStatements()`, the table's rename last; refuses a constraint added `NOT VALID`, and the validation of one; refuses a rename of the table under `LOCK=NONE`, `LOCK=SHARED` or `ALGORITHM=COPY`, and a constraint dropped by its name under the last; refuses a comment past 2048 characters or with a character beyond U+FFFF, and TRUNCATE's `RESTART IDENTITY`, `CONTINUE IDENTITY`, `CASCADE` and `RESTRICT` |
 | `UniqueKeyRenderer` | refuses `NULLS [NOT] DISTINCT` |
 | `UpdateRenderer` | writes `FROM` as a multi-table UPDATE, `UPDATE t AS x, s SET x.a = …`, each column set qualified by the target, and refuses `ORDER BY` and `RETURNING` there; refuses `RETURNING` on an UPDATE of one table before 13.0 |
-| `UuidInputExpressionRenderer` | converts the text UUID to bytes with `UNHEX(REPLACE(…, '-', ''))` |
+| `UuidInputExpressionRenderer` | converts the text UUID to bytes with `UNHEX(REPLACE(…, '-', ''))`; the dialect's `checkUuid()` refuses a text that is not one |
 | `UuidOutputExpressionRenderer` | decodes the bytes with `HEX()` and restores the hyphens, keeping the alias, or the column's own name, after the call |
 | `ViewRenderer` | refuses `CREATE TEMPORARY VIEW` |
 | `WindowRenderer` | refuses a `GROUPS` frame, naming the `DENSE_RANK()` form that frames the same rows |

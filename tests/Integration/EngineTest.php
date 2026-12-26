@@ -7,6 +7,7 @@ namespace Rak200\SqlBuilder\Tests\Integration;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
+use InvalidArgumentException;
 use PDO;
 use PDOException;
 use PDOStatement;
@@ -489,6 +490,58 @@ final class EngineTest extends TestCase
         }
 
         $this->assertSame([0], $this->rows(Select::create()->select(Expr::count())->from('readings')->where(Expr::eq('reading', 0.1 + 0.2))->prepare($this->dialect)));
+    }
+
+    /**
+     * A text in `Expr::uuid()` is stored as the UUID it is and found again by it, or it is refused
+     * (#216): by PostgreSQL itself, and by the dialect on MariaDB, whose server stores NULL or another
+     * UUID for each of those texts and raises no error.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testATextIsStoredAsTheUuidItIsOrRefused(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $create = Table::create('ids')->column(Column::create('id', DataType::Uuid))->toSql($this->dialect);
+        $this->pdo->exec(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $create));
+        $uuid = '550e8400-e29b-41d4-a716-446655440000';
+        $digits = str_replace('-', '', $uuid);
+        $insert = static fn (string $text): Insert => Insert::create()->into('ids')->columns('id')->values(Expr::uuid($text));
+        $read = Select::create()->select(Expr::uuidColumn('id'))->from('ids')->prepare($this->dialect);
+
+        foreach ([$uuid, strtoupper($uuid), $digits, implode('-', str_split($digits, 4))] as $text) {
+            $this->assertSame(1, $this->change($insert($text)->prepare($this->dialect)));
+            $this->assertSame([$uuid], $this->rows($read), $text);
+            $this->assertSame(1, $this->change(Delete::create()->from('ids')->where(Expr::eq('id', Expr::uuid($text)))->prepare($this->dialect)), $text);
+        }
+
+        $keyed = Insert::create()->into('ids')->columns('id')->values(Expr::uuid(Expr::param('id')))->prepare($this->dialect);
+        $this->assertSame(1, $this->change($keyed));
+        $this->assertSame([null], $this->rows($read), 'a key with no value yet is NULL');
+        $this->pdo->exec('DELETE FROM ids');
+
+        $stored = [
+            'not-a-uuid' => null,
+            "{$uuid}\n" => null,
+            '550e8400-e29b-41d4' => '550e8400-e29b-41d4-0000-000000000000',
+            substr($uuid, 0, -1) => '0550e840-0e29-b41d-4a71-644665544000',
+            '' => '00000000-0000-0000-0000-000000000000',
+        ];
+
+        foreach ($stored as $text => $instead) {
+            try {
+                $this->change($insert($text)->prepare($this->dialect));
+                $this->fail(var_export($text, true) . ' was stored.');
+            } catch (PDOException $refusal) {
+                $this->assertSame(['postgres', '22P02'], [$engine, $refusal->getCode()]);
+            } catch (InvalidArgumentException) {
+                $this->assertSame('mariadb', $engine);
+                $this->pdo->exec("INSERT INTO ids VALUES (UNHEX(REPLACE('{$text}', '-', '')))");
+                $this->assertSame([$instead], $this->rows($read), 'what the server stores for ' . var_export($text, true));
+                $this->pdo->exec('DELETE FROM ids');
+            }
+        }
     }
 
     /**

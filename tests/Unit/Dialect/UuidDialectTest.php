@@ -4,22 +4,31 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary as BinaryOperator;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Expression\UuidInput;
 use Rak200\SqlBuilder\Common\Expression\UuidOutput;
 use Rak200\SqlBuilder\Common\Expression\Value;
+use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
+use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
+use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as DefaultUuidInputExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dml\Insert;
 use Rak200\SqlBuilder\Dml\Select;
 use Rak200\SqlBuilder\Dml\Update;
+use Rak200\SqlBuilder\Prepared\Binder;
+use Rak200\SqlBuilder\Prepared\PreparedStatement;
+use Stringable;
 
 /**
  * @internal
@@ -27,11 +36,16 @@ use Rak200\SqlBuilder\Dml\Update;
 #[CoversClass(UuidInputExpressionRenderer::class)]
 #[CoversClass(UuidOutputExpressionRenderer::class)]
 #[CoversClass(\Rak200\SqlBuilder\Dialect\Postgres\Renderer\UuidInputExpressionRenderer::class)]
+#[CoversClass(DefaultUuidInputExpressionRenderer::class)]
+#[CoversClass(Binder::class)]
+#[CoversClass(PreparedStatement::class)]
 #[CoversClass(MariaDbDialect::class)]
 #[CoversClass(PostgresDialect::class)]
 final class UuidDialectTest extends TestCase
 {
     private const UUID = 'a1b2c3d4-e5f6-7788-99aa-bbccddeeff00';
+
+    private const REFUSAL = 'The value in Expr::uuid() is not a UUID, which is 32 hexadecimal digits with or without hyphens; MariaDB reads any other text as NULL or as another UUID, without an error.';
 
     // --- INSERT VALUES ----------------------------------------------------
 
@@ -352,15 +366,223 @@ final class UuidDialectTest extends TestCase
         );
     }
 
+    // --- a value that is not a UUID --------------------------------------
+
+    /**
+     * MariaDB reads a text that is not a UUID as NULL or as another UUID, without an error (#216), so
+     * its dialect refuses one on each way in.
+     *
+     * @param callable(mixed): mixed $give
+     */
+    #[DataProvider('valuesThatAreNoUuid')]
+    public function testAValueThatIsNoUuidIsRefusedOnMariaDb(callable $give, mixed $value): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(self::REFUSAL);
+
+        $give($value);
+    }
+
+    /** @return iterable<string, array{callable(mixed): mixed, mixed}> */
+    public static function valuesThatAreNoUuid(): iterable
+    {
+        $values = [
+            'a word' => 'not-a-uuid',
+            'a wrong letter' => 'g1b2c3d4-e5f6-7788-99aa-bbccddeeff00',
+            'cut short' => 'a1b2c3d4-e5f6-7788',
+            'a digit short' => substr(self::UUID, 0, -1),
+            'a digit more' => self::UUID . '0',
+            'a space before it' => ' ' . self::UUID,
+            'a line end after it' => self::UUID . "\n",
+            'braces' => '{' . self::UUID . '}',
+            'its 16 bytes' => hex2bin(str_replace('-', '', self::UUID)),
+            'no text' => '',
+            'hyphens alone' => '----',
+            'an integer' => 12345678,
+            'a float' => 1.5,
+            'a boolean' => true,
+        ];
+
+        foreach (self::waysIn(new MariaDbDialect()) as $way => $give) {
+            foreach ($values as $what => $value) {
+                yield "{$what}, {$way}" => [$give, $value];
+            }
+        }
+    }
+
+    /** What the conversion reads as the UUID it is goes in as it was written, and NULL stays NULL. */
+    #[DataProvider('valuesThatAreUuids')]
+    public function testAUuidGoesInAsItWasWrittenOnMariaDb(mixed $value, ?string $written): void
+    {
+        $dialect = new MariaDbDialect();
+        $literal = $written === null ? 'NULL' : "'{$written}'";
+
+        foreach (self::waysIn($dialect) as $way => $give) {
+            $expected = $way === 'inline' ? "SELECT * FROM `users` WHERE (`id` = UNHEX(REPLACE({$literal}, '-', '')))" : [$written];
+
+            $this->assertSame($expected, $give($value), $way);
+        }
+    }
+
+    /** @return iterable<string, array{mixed, ?string}> */
+    public static function valuesThatAreUuids(): iterable
+    {
+        $digits = str_replace('-', '', self::UUID);
+
+        yield 'as it is written' => [self::UUID, self::UUID];
+
+        yield 'upper case' => [strtoupper(self::UUID), strtoupper(self::UUID)];
+
+        yield 'without hyphens' => [$digits, $digits];
+
+        yield 'hyphens in other places' => [implode('-', str_split($digits, 4)), implode('-', str_split($digits, 4))];
+
+        yield 'an object that is written as one' => [self::written(self::UUID), self::UUID];
+
+        yield 'no value' => [null, null];
+    }
+
+    /** PostgreSQL refuses such a text itself, and the others keep the text, so none of them is asked to. */
+    #[DataProvider('dialectsThatRefuseNothing')]
+    public function testTheOtherDialectsTakeAnyText(Dialect $dialect, string $sql): void
+    {
+        foreach (self::waysIn($dialect) as $way => $give) {
+            $this->assertSame($way === 'inline' ? $sql : ['not-a-uuid'], $give('not-a-uuid'), $way);
+        }
+    }
+
+    /** @return iterable<string, array{Dialect, string}> */
+    public static function dialectsThatRefuseNothing(): iterable
+    {
+        yield 'default' => [new DefaultDialect(), "SELECT * FROM `users` WHERE (`id` = 'not-a-uuid')"];
+
+        yield 'PostgreSQL' => [new PostgresDialect(), 'SELECT * FROM "users" WHERE ("id" = \'not-a-uuid\'::uuid)'];
+
+        yield 'SQLite' => [new SqliteDialect(), "SELECT * FROM `users` WHERE (`id` = 'not-a-uuid')"];
+    }
+
+    /** A dialect of another engine refuses what that engine would not keep, on the same ways in. */
+    #[DataProvider('dialectsWithARefusalOfTheirOwn')]
+    public function testADialectIsAskedAboutEveryValue(Dialect $dialect): void
+    {
+        foreach (self::waysIn($dialect) as $way => $give) {
+            try {
+                $give(self::written(self::UUID));
+                $this->fail("{$way}: the dialect was not asked.");
+            } catch (InvalidArgumentException $refusal) {
+                $this->assertSame('asked of ' . self::UUID, $refusal->getMessage(), $way);
+            }
+        }
+    }
+
+    /** @return iterable<string, array{Dialect}> */
+    public static function dialectsWithARefusalOfTheirOwn(): iterable
+    {
+        yield 'default' => [new class extends DefaultDialect {
+            public function checkUuid(bool|float|int|string|null $value): void
+            {
+                $value === null || throw new InvalidArgumentException("asked of {$value}");
+            }
+        }];
+
+        yield 'PostgreSQL' => [new class extends PostgresDialect {
+            public function checkUuid(bool|float|int|string|null $value): void
+            {
+                $value === null || throw new InvalidArgumentException("asked of {$value}");
+            }
+        }];
+    }
+
+    /** A column's value, or a function's, is known to the server alone. */
+    public function testAnyOtherExpressionIsLeftToTheServerOnMariaDb(): void
+    {
+        $function = Expression::uuid(Expression::func('TRIM', Expression::param('id', ' x ')));
+        $statement = self::byId($function)->prepare(new MariaDbDialect());
+
+        $this->assertSame("SELECT * FROM `users` WHERE (`id` = UNHEX(REPLACE(TRIM(?), '-', '')))", $statement->sql);
+        $this->assertSame([' y '], $statement->bind('id', ' y ')->parameters);
+        $this->assertSame(
+            "SELECT * FROM `users` WHERE (`id` = UNHEX(REPLACE(`legacy`, '-', '')))",
+            self::byId(Expression::uuid(Expression::ref('legacy')))->toSql(new MariaDbDialect())
+        );
+    }
+
+    /** The value a key carries is the one of its first appearance, whichever of them is in the wrapper. */
+    public function testAKeyIsCheckedByTheValueItCarriesOnMariaDb(): void
+    {
+        $query = Select::create()->from('users')
+            ->where(Expression::eq('note', Expression::param('id', 'a note')))
+            ->andWhere(Expression::eq('id', Expression::uuid(Expression::param('id', self::UUID))))
+        ;
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(self::REFUSAL);
+
+        $query->prepare(new MariaDbDialect());
+    }
+
+    public function testARefusedValueLeavesTheStatementAsItWasOnMariaDb(): void
+    {
+        $statement = Select::create()->from('users')
+            ->where(Expression::eq('id', Expression::uuid(Expression::param('id', self::UUID))))
+            ->andWhere(Expression::eq('note', Expression::param('note', 'a note')))
+            ->andWhere(Expression::eq('parent', Expression::uuid(Expression::param('id'))))
+            ->prepare(new MariaDbDialect())
+        ;
+
+        try {
+            $statement->bind('id', 'not-a-uuid');
+            $this->fail('A text that is no UUID was bound.');
+        } catch (InvalidArgumentException) {
+            $this->assertSame([self::UUID, 'a note', self::UUID], $statement->parameters);
+        }
+
+        $this->assertSame([self::UUID, 'not-a-uuid', self::UUID], $statement->bind('note', 'not-a-uuid')->parameters, 'a key of its own takes any text');
+    }
+
     public function testAnAliasFollowsTheMariaDbWrappers(): void
     {
-        $this->assertSame("UNHEX(REPLACE('a', '-', '')) AS `u`", new UuidInput(new Value('a'))->as('u')->toSql(new MariaDbDialect()));
+        $this->assertSame("UNHEX(REPLACE('" . self::UUID . "', '-', '')) AS `u`", new UuidInput(new Value(self::UUID))->as('u')->toSql(new MariaDbDialect()));
         $this->assertSame(self::decoded('`id`') . ' AS `u`', new UuidOutput(new ColumnReference('id'))->as('u')->toSql(new MariaDbDialect()));
     }
 
     public function testAnAliasFollowsThePostgresCast(): void
     {
         $this->assertSame("'a'::uuid AS \"u\"", new UuidInput(new Value('a'))->as('u')->toSql(new PostgresDialect()));
+    }
+
+    /**
+     * The ways a value reaches a statement through `Expr::uuid()`: each gives the SQL that holds it, or
+     * the values bound.
+     *
+     * @return array<string, callable(mixed): mixed>
+     */
+    private static function waysIn(Dialect $dialect): array
+    {
+        return [
+            'inline' => static fn (mixed $value): string => self::byId(Expression::uuid(Expression::val($value)))->toSql($dialect),
+            'prepared' => static fn (mixed $value): array => self::byId(Expression::uuid(Expression::val($value)))->prepare($dialect)->parameters,
+            'under a key' => static fn (mixed $value): array => self::byId(Expression::uuid(Expression::param('id', $value)))->prepare($dialect)->parameters,
+            'bound again' => static fn (mixed $value): array => self::byId(Expression::uuid(Expression::param('id')))->prepare($dialect)->bind('id', $value)->parameters,
+        ];
+    }
+
+    private static function byId(ExpressionInterface $id): Select
+    {
+        return Select::create()->from('users')->where(Expression::eq('id', $id));
+    }
+
+    /** An object whose text is the one given, as the UUID of a library is. */
+    private static function written(string $text): Stringable
+    {
+        return new class($text) implements Stringable {
+            public function __construct(private readonly string $text) {}
+
+            public function __toString(): string
+            {
+                return $this->text;
+            }
+        };
     }
 
     /** The MariaDB decoding of a UUID, around the SQL that reads it. */

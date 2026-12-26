@@ -27,7 +27,7 @@ class UuidInputExpressionRenderer extends BaseUuidInputExpressionRenderer
     public function render(UuidInputExpression $component): string
     {
         $inner = $component->inner;
-        $sql = $this->dialect->renderExpression($inner);
+        $sql = $this->renderInner($inner);
 
         if ($inner instanceof ValueExpression || $inner instanceof ParameterExpression) {
             $sql .= '::uuid';

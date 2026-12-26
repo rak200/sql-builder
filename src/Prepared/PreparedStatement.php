@@ -60,8 +60,12 @@ final class PreparedStatement implements JsonSerializable
      *                                                           they are not known
      * @param list<int>                              $escapes    where each `??` the binder wrote for a
      *                                                           literal question mark sits in `$sql`
+     * @param array<int|string, int|string>          $uuids      the keys whose value goes in
+     *                                                           `Expr::uuid()`, which the dialect
+     *                                                           checks, each indexed by itself
      *
-     * @throws InvalidArgumentException when a value is one the dialect cannot convert
+     * @throws InvalidArgumentException when a value is one the dialect cannot convert, or one in
+     *                                  `Expr::uuid()` that it refuses
      */
     public function __construct(
         /** The rendered SQL, placeholders included. */
@@ -76,9 +80,15 @@ final class PreparedStatement implements JsonSerializable
         ?Dialect $dialect = null,
         private readonly array $offsets = [],
         private readonly array $escapes = [],
+        private readonly array $uuids = [],
     ) {
         $this->dialect = $dialect ?? Dialect::default();
         $this->parameters = array_map($this->dialect->parameterValue(...), $parameters);
+
+        // Every placeholder of a key carries one value, so the first stands for them all.
+        foreach (array_intersect_key($positions, $uuids) as [$first]) {
+            $this->dialect->checkUuid($this->parameters[$first]);
+        }
     }
 
     /**
@@ -91,7 +101,8 @@ final class PreparedStatement implements JsonSerializable
      * @return static this statement, with its values changed
      *
      * @throws InvalidArgumentException when no placeholder carries the key, or the value is one the
-     *                                  dialect cannot convert, such as an array
+     *                                  dialect cannot convert, such as an array, or refuses in
+     *                                  `Expr::uuid()`; the statement keeps the value it had
      */
     public function bind(int|string $key, mixed $value): static
     {
@@ -100,6 +111,10 @@ final class PreparedStatement implements JsonSerializable
         }
 
         $value = $this->dialect->parameterValue($value);
+
+        if (isset($this->uuids[$key])) {
+            $this->dialect->checkUuid($value);
+        }
 
         foreach ($this->positions[$key] as $position) {
             $this->parameters[$position] = $value;
