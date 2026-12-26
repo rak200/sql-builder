@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use Closure;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -15,11 +16,15 @@ use Rak200\SqlBuilder\Common\Expression\UuidOutput;
 use Rak200\SqlBuilder\Common\Expression\Value;
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
+use Rak200\SqlBuilder\Ddl\Column as ColumnDefinition;
+use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\NativeUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\UuidStorage;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as DefaultUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
@@ -35,6 +40,7 @@ use Stringable;
  */
 #[CoversClass(UuidInputExpressionRenderer::class)]
 #[CoversClass(UuidOutputExpressionRenderer::class)]
+#[CoversClass(NativeUuidInputExpressionRenderer::class)]
 #[CoversClass(\Rak200\SqlBuilder\Dialect\Postgres\Renderer\UuidInputExpressionRenderer::class)]
 #[CoversClass(DefaultUuidInputExpressionRenderer::class)]
 #[CoversClass(Binder::class)]
@@ -45,7 +51,7 @@ final class UuidDialectTest extends TestCase
 {
     private const UUID = 'a1b2c3d4-e5f6-7788-99aa-bbccddeeff00';
 
-    private const REFUSAL = 'The value in Expr::uuid() is not a UUID, which is 32 hexadecimal digits with or without hyphens; MariaDB reads any other text as NULL or as another UUID, without an error.';
+    private const REFUSAL = 'The value in Expr::uuid() is not a UUID, which is 32 hexadecimal digits with or without hyphens between them; MariaDB can read any other text as NULL or as another UUID, without an error.';
 
     // --- INSERT VALUES ----------------------------------------------------
 
@@ -394,6 +400,8 @@ final class UuidDialectTest extends TestCase
             'a digit more' => self::UUID . '0',
             'a space before it' => ' ' . self::UUID,
             'a line end after it' => self::UUID . "\n",
+            'a hyphen before it' => '-' . self::UUID,
+            'a hyphen after it' => self::UUID . '-',
             'braces' => '{' . self::UUID . '}',
             'its 16 bytes' => hex2bin(str_replace('-', '', self::UUID)),
             'no text' => '',
@@ -403,24 +411,27 @@ final class UuidDialectTest extends TestCase
             'a boolean' => true,
         ];
 
-        foreach (self::waysIn(new MariaDbDialect()) as $way => $give) {
-            foreach ($values as $what => $value) {
-                yield "{$what}, {$way}" => [$give, $value];
+        foreach (UuidStorage::cases() as $storage) {
+            foreach (self::waysIn(new MariaDbDialect(uuids: $storage)) as $way => $give) {
+                foreach ($values as $what => $value) {
+                    yield "{$what}, {$way}, {$storage->name}" => [$give, $value];
+                }
             }
         }
     }
 
-    /** What the conversion reads as the UUID it is goes in as it was written, and NULL stays NULL. */
+    /** What the server reads as the UUID it is goes in as it was written, and NULL stays NULL. */
     #[DataProvider('valuesThatAreUuids')]
     public function testAUuidGoesInAsItWasWrittenOnMariaDb(mixed $value, ?string $written): void
     {
-        $dialect = new MariaDbDialect();
         $literal = $written === null ? 'NULL' : "'{$written}'";
 
-        foreach (self::waysIn($dialect) as $way => $give) {
-            $expected = $way === 'inline' ? "SELECT * FROM `users` WHERE (`id` = UNHEX(REPLACE({$literal}, '-', '')))" : [$written];
+        foreach (UuidStorage::cases() as $storage) {
+            $id = $storage === UuidStorage::Native ? "CAST({$literal} AS UUID)" : "UNHEX(REPLACE({$literal}, '-', ''))";
 
-            $this->assertSame($expected, $give($value), $way);
+            foreach (self::waysIn(new MariaDbDialect(uuids: $storage)) as $way => $give) {
+                $this->assertSame($way === 'inline' ? "SELECT * FROM `users` WHERE (`id` = {$id})" : [$written], $give($value), "{$way}, {$storage->name}");
+            }
         }
     }
 
@@ -436,6 +447,8 @@ final class UuidDialectTest extends TestCase
         yield 'without hyphens' => [$digits, $digits];
 
         yield 'hyphens in other places' => [implode('-', str_split($digits, 4)), implode('-', str_split($digits, 4))];
+
+        yield 'hyphens side by side' => [implode('--', str_split($digits)), implode('--', str_split($digits))];
 
         yield 'an object that is written as one' => [self::written(self::UUID), self::UUID];
 
@@ -538,6 +551,62 @@ final class UuidDialectTest extends TestCase
         }
 
         $this->assertSame([self::UUID, 'not-a-uuid', self::UUID], $statement->bind('note', 'not-a-uuid')->parameters, 'a key of its own takes any text');
+    }
+
+    // --- MariaDB's own UUID type -----------------------------------------
+
+    public function testMariaDbKeepsAUuidInItsBytesUnlessToldOtherwise(): void
+    {
+        $native = new MariaDbDialect('13.1', uuids: UuidStorage::Native);
+
+        $this->assertSame(UuidStorage::Binary, new MariaDbDialect('13.1')->uuids);
+        $this->assertSame([UuidStorage::Native, '13.1'], [$native->uuids, $native->version]);
+    }
+
+    /**
+     * MariaDB's own type takes the text of a UUID, cast where it is a literal or a placeholder, and
+     * gives it back, so a column is read as it is (#215).
+     *
+     * @param Closure(Dialect): string $render
+     */
+    #[DataProvider('statementsOnMariaDbsOwnType')]
+    public function testMariaDbsOwnTypeTakesTheTextAndGivesItBack(string $sql, Closure $render): void
+    {
+        $this->assertSame($sql, $render(new MariaDbDialect(uuids: UuidStorage::Native)));
+    }
+
+    /** @return iterable<string, array{string, Closure(Dialect): string}> */
+    public static function statementsOnMariaDbsOwnType(): iterable
+    {
+        $cast = "CAST('" . self::UUID . "' AS UUID)";
+        $select = static fn (ExpressionInterface $what): Select => Select::create()->select($what)->from('users', 'u');
+
+        yield 'a literal' => ["SELECT * FROM `users` WHERE (`id` = {$cast})", static fn (Dialect $dialect): string => self::byId(Expression::uuid(self::UUID))->toSql($dialect)];
+
+        yield 'a placeholder' => ['SELECT * FROM `users` WHERE (`id` = CAST(? AS UUID))', static fn (Dialect $dialect): string => self::byId(Expression::uuid(self::UUID))->prepare($dialect)->sql];
+
+        yield 'a key' => ['SELECT * FROM `users` WHERE (`id` = CAST(? AS UUID))', static fn (Dialect $dialect): string => self::byId(Expression::uuid(Expression::param('id')))->prepare($dialect)->sql];
+
+        yield 'a column, which a cast would keep from its index' => ['SELECT * FROM `users` WHERE (`id` = `legacy`)', static fn (Dialect $dialect): string => self::byId(Expression::uuid(Expression::ref('legacy')))->toSql($dialect)];
+
+        yield 'a function, whose value the server knows' => ['SELECT * FROM `users` WHERE (`id` = TRIM(?))', static fn (Dialect $dialect): string => self::byId(Expression::uuid(Expression::func('TRIM', Expression::param('id', ' x '))))->prepare($dialect)->sql];
+
+        yield 'a value that is projected' => ["SELECT {$cast} FROM `users` AS `u`", static fn (Dialect $dialect): string => $select(Expression::uuid(self::UUID))->toSql($dialect)];
+
+        yield 'a value that is projected under an alias' => ["SELECT {$cast} AS `v` FROM `users` AS `u`", static fn (Dialect $dialect): string => $select(Expression::uuid(self::UUID)->as('v'))->toSql($dialect)];
+
+        yield 'an alias where none is written' => ["SELECT * FROM `users` WHERE (`id` = {$cast})", static fn (Dialect $dialect): string => self::byId(Expression::uuid(self::UUID)->as('v'))->toSql($dialect)];
+
+        yield 'a column that is read' => ['SELECT `u`.`id` FROM `users` AS `u`', static fn (Dialect $dialect): string => $select(Expression::uuidColumn('u.id'))->toSql($dialect)];
+
+        yield 'a column that is read under an alias' => ['SELECT `u`.`id` AS `user_id` FROM `users` AS `u`', static fn (Dialect $dialect): string => $select(Expression::uuidColumn('u.id', 'user_id'))->toSql($dialect)];
+
+        yield 'a row that is written and returned' => [
+            "INSERT INTO `users` (`id`) VALUES ({$cast}) RETURNING `id`",
+            static fn (Dialect $dialect): string => Insert::create()->into('users')->columns('id')->values(Expression::uuid(self::UUID))->returning(Expression::uuidColumn('id'))->toSql($dialect),
+        ];
+
+        yield 'a default' => ["`id` UUID NULL DEFAULT {$cast}", static fn (Dialect $dialect): string => ColumnDefinition::create('id', DataType::Uuid)->default(Expression::uuid(self::UUID))->toSql($dialect)];
     }
 
     public function testAnAliasFollowsTheMariaDbWrappers(): void

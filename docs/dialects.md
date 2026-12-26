@@ -5,6 +5,9 @@
 ```php
 use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Expr;
+use Rak200\SqlBuilder\Ddl\Column;
+use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Index;
 use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\Dialect;
@@ -12,6 +15,7 @@ use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\SchemaNames;
+use Rak200\SqlBuilder\Dialect\MariaDb\UuidStorage;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dml\Insert;
@@ -57,7 +61,7 @@ A dialect renders for one version of its engine, from MariaDB 12.3 and PostgreSQ
 |---------|-------------------|-----------|
 | `DefaultDialect` | backticks (`` ` ``) | Permissive baseline; accepts every feature the builders expose |
 | `PostgresDialect` | double quotes (`"`) | PostgreSQL 18 and later; rejects `ON DUPLICATE KEY UPDATE`, a targetless `ON CONFLICT DO UPDATE`, `CREATE VIEW IF NOT EXISTS`, a rename beside another `ALTER TABLE` operation, a constraint's validation beside an operation that is not one, a schema in a table's new name, a column changed between written, stored and virtual, `LOCK` and `ALGORITHM` on an `ALTER TABLE`, `ORDER BY` / `LIMIT` on UPDATE and DELETE, a lock beside `GROUP BY`, `HAVING`, `DISTINCT` or `DISTINCT ON` or on a set operand, `CASCADE` on a concurrent DROP INDEX, a primary key on a virtual generated column, an `ENUM` that names no type and a collation on one that does, a `SET`, an unsigned number and `ON UPDATE CURRENT_TIMESTAMP` on a column, and a character set on a table or a column; renders DDL with PostgreSQL's type names, identity columns and `ALTER COLUMN`, a generated column's change as `SET EXPRESSION`, a changed column without the type or the expression it keeps, and with the `USING` that casts to an enumerated type, and through `toStatements()` an index after its table, a rename in an `ALTER TABLE` of its own, the validations of constraints in another, and a comment in a `COMMENT ON` of its own; casts the first part of `Expr::concat()` and the value of `stringAgg()` to `TEXT`, and gives `extract()` the whole second; reads JSON through a cast to `jsonb`; writes a date and time with its UTC offset, inline and bound |
-| `MariaDbDialect` | backticks (`` ` ``) | MariaDB 12.3 and later, with `RETURNING` on UPDATE from 13.0; writes `Update::from()` and `Delete::using()` as its multi-table UPDATE and DELETE, refusing `RETURNING` beside both and `ORDER BY` beside the first; rejects `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`, a window's `GROUPS` frame, `DISTINCT ON`, a lock that names its tables (`OF`), temporary views, `CREATE TYPE`, `SET DEFAULT` on a foreign key, a constraint added `NOT VALID` or validated, a table's rename under `LOCK=NONE`, `LOCK=SHARED` or `ALGORITHM=COPY`, a constraint dropped by its name under the last, `NOT NULL` or a primary key on a generated column, a comment past 1024 characters on a column or 2048 on a table or with a character beyond U+FFFF, a value of an `ENUM` or a `SET` that ends with a space, and an index on an expression, with `NULLS FIRST` / `NULLS LAST`, a `WHERE`, an `INCLUDE` or a method other than a B-tree; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, a share lock as `LOCK IN SHARE MODE`, a concurrent index as `LOCK=NONE`, and a generated column without `NULL`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`, `doNothing()` included, `Expr::excluded()` → `VALUES()` and `defaultValues()` → `() VALUES ()`; rejects a constraint as the conflict target; rewrites null-safe operators to `<=>`; writes `Expr::concat()` as `CONCAT()`, `random()` as `RAND()`, `dateAdd()` as `DATE_ADD()` and `stringAgg()` as `GROUP_CONCAT()`, names `cast()`'s types as MariaDB's `CAST` takes them, and moves an aggregate's `filter()` into its argument as a `CASE`, refusing it on a function that might not skip NULL; reads JSON with `JSON_EXTRACT()` and searches it with `JSON_CONTAINS()`; declares `Jsonb` as `JSON` and `TimestampTz` as `TIMESTAMP`; reads a set operand with a `WITH` of its own from a derived table; simulates schemas via name-prefix flattening, or writes each as a database with `SchemaNames::Database` |
+| `MariaDbDialect` | backticks (`` ` ``) | MariaDB 12.3 and later, with `RETURNING` on UPDATE from 13.0; writes `Update::from()` and `Delete::using()` as its multi-table UPDATE and DELETE, refusing `RETURNING` beside both and `ORDER BY` beside the first; rejects `NULLS [NOT] DISTINCT`, `MERGE`, `LATERAL`, `FULL JOIN`, `CUBE`, `GROUPING SETS`, a window's `GROUPS` frame, `DISTINCT ON`, a lock that names its tables (`OF`), temporary views, `CREATE TYPE`, `SET DEFAULT` on a foreign key, a constraint added `NOT VALID` or validated, a table's rename under `LOCK=NONE`, `LOCK=SHARED` or `ALGORITHM=COPY`, a constraint dropped by its name under the last, `NOT NULL` or a primary key on a generated column, a comment past 1024 characters on a column or 2048 on a table or with a character beyond U+FFFF, a value of an `ENUM` or a `SET` that ends with a space, and an index on an expression, with `NULLS FIRST` / `NULLS LAST`, a `WHERE`, an `INCLUDE` or a method other than a B-tree; renders a `GROUP BY` that is one `ROLLUP` as `WITH ROLLUP`, a share lock as `LOCK IN SHARE MODE`, a concurrent index as `LOCK=NONE`, and a generated column without `NULL`; emulates `NULLS FIRST` / `NULLS LAST`; translates `Insert::onConflict()` → `ON DUPLICATE KEY UPDATE`, `doNothing()` included, `Expr::excluded()` → `VALUES()` and `defaultValues()` → `() VALUES ()`; rejects a constraint as the conflict target; rewrites null-safe operators to `<=>`; writes `Expr::concat()` as `CONCAT()`, `random()` as `RAND()`, `dateAdd()` as `DATE_ADD()` and `stringAgg()` as `GROUP_CONCAT()`, names `cast()`'s types as MariaDB's `CAST` takes them, and moves an aggregate's `filter()` into its argument as a `CASE`, refusing it on a function that might not skip NULL; reads JSON with `JSON_EXTRACT()` and searches it with `JSON_CONTAINS()`; declares `Jsonb` as `JSON` and `TimestampTz` as `TIMESTAMP`; reads a set operand with a `WITH` of its own from a derived table; simulates schemas via name-prefix flattening, or writes each as a database with `SchemaNames::Database`; keeps a UUID in a `BINARY(16)`, or in MariaDB's own `UUID` with `UuidStorage::Native` |
 | `SqliteDialect` | backticks (`` ` ``) | SQLite 3.39+, and 3.44+ for an ordered `Expr::stringAgg()`; doubles only the single quote and writes a boolean as `1` / `0`; writes `cast()` to a date or a time, `extract()`, `dateAdd()`, `random()` and `stringAgg()` with SQLite's own functions; reads JSON with `->` and searches it with `json_each()`, refusing a key that holds a double quote; renders set operands bare, one that is a set of its own from a derived table, null-safe operators as `IS` / `IS NOT`, and DDL in SQLite's forms: `INTEGER PRIMARY KEY AUTOINCREMENT`, `NOT NULL` on each column a `PrimaryKey` constraint names, a non-literal `DEFAULT` in parentheses, TRUNCATE as `DELETE FROM`; writes `DELETE ... USING` as `WHERE EXISTS` over its tables; rejects `ON DUPLICATE KEY UPDATE`, a constraint as the conflict target, an upsert after `DEFAULT VALUES`, `ORDER BY` / `LIMIT` on UPDATE and DELETE, `MERGE`, `LATERAL`, `ROLLUP`, `CUBE`, `GROUPING SETS`, `ANY` / `SOME` / `ALL`, `DISTINCT ON`, row locks, `EXCEPT ALL` / `INTERSECT ALL`, sequences, `CREATE TYPE`, schema DDL, an index with `NULLS FIRST` / `NULLS LAST`, an `INCLUDE`, a method other than a B-tree or `concurrently()`, a primary key on a generated column, an `ENUM` and a `SET`, an unsigned number and `ON UPDATE CURRENT_TIMESTAMP` on a column, a character set on a table or a column, a comment on a table or a column, an index inside `CREATE TABLE`, `LOCK` and `ALGORITHM` on an `ALTER TABLE`, and every `ALTER TABLE` but one added, dropped or renamed column or a renamed table, which `toStatements()` gives an index after its table and each operation a statement of its own |
 
 Every dialect quotes each part of a qualified name on its own and doubles its quote character inside
@@ -431,7 +435,7 @@ Insert::create()->into('users')->columns('id')->values(Expr::uuid('550e8400-e29b
 // MariaDB:    INSERT INTO `users` (`id`) VALUES (UNHEX(REPLACE('550e8400-e29b-41d4-a716-446655440000', '-', '')))
 ```
 
-On MariaDB the conversion uses functions every MariaDB and MySQL has. MariaDB has no `UUID_TO_BIN()` or `BIN_TO_UUID()`, which are MySQL's ([MDEV-15854](https://jira.mariadb.org/browse/MDEV-15854)). The bytes are the ones `UUID_TO_BIN()` writes without its swap flag, so a column that either one filled reads back the same. Reading back, `HEX()` gives the 32 digits and `INSERT()` restores the hyphens, in lower case:
+On MariaDB the table shows the default, and [its own `UUID` type](#mariadbs-own-uuid-type) is an option. The conversion uses functions every MariaDB and MySQL has. MariaDB has no `UUID_TO_BIN()` or `BIN_TO_UUID()`, which are MySQL's ([MDEV-15854](https://jira.mariadb.org/browse/MDEV-15854)). The bytes are the ones `UUID_TO_BIN()` writes without its swap flag, so a column that either one filled reads back the same. Reading back, `HEX()` gives the 32 digits and `INSERT()` restores the hyphens, in lower case:
 
 ```sql
 LOWER(INSERT(INSERT(INSERT(INSERT(HEX(`id`), 9, 0, '-'), 14, 0, '-'), 19, 0, '-'), 24, 0, '-')) AS `id`
@@ -441,22 +445,73 @@ A projected UUID column keeps a name on MariaDB, as it does unwrapped on the oth
 
 ### Text that is not a UUID
 
-**The MariaDB dialect refuses a value in `Expr::uuid()` that is not a UUID**, with `InvalidArgumentException`. `UNHEX()` raises no error for one. The server would store NULL for `not-a-uuid`, and `550e8400-e29b-41d4-0000-000000000000` for `550e8400-e29b-41d4`, even in a primary key.
+**The MariaDB dialect refuses a value in `Expr::uuid()` that is not a UUID**, with `InvalidArgumentException`. `UNHEX()` raises no error for one. The server would store NULL for `not-a-uuid`, and `550e8400-e29b-41d4-0000-000000000000` for `550e8400-e29b-41d4`, even in a primary key. MariaDB's own type stores neither, but a search for either finds nothing, and raises no error.
 
 ```php
 $text = '550e8400-e29b-41d4';
 
 Select::create()->from('users')->where(Expr::eq('id', Expr::uuid($text)))->prepare(new MariaDbDialect());
-// InvalidArgumentException: The value in Expr::uuid() is not a UUID, which is 32 hexadecimal digits with or without hyphens; MariaDB reads any other text as NULL or as another UUID, without an error.
+// InvalidArgumentException: The value in Expr::uuid() is not a UUID, which is 32 hexadecimal digits with or without hyphens between them; MariaDB can read any other text as NULL or as another UUID, without an error.
 ```
 
-- **A UUID is 32 hexadecimal digits**, in upper or lower case, with hyphens in any place or with none. NULL stays NULL.
+- **A UUID is 32 hexadecimal digits**, in upper or lower case, with hyphens anywhere between them or with none. NULL stays NULL.
 - **A literal is checked as it is written**, and a parameter's value when the statement is prepared and each time `bind()` gives it another.
 - **A column or any other expression is not checked**, as only the server knows its value.
 
 PostgreSQL refuses such a text itself, when the statement runs, and takes a UUID in braces as well. SQLite and the default dialect write the text as it was given.
 
 A search is no exception: one by an id from a request throws on both engines when the text is not a UUID, on PostgreSQL as PDO's exception. Check the text first where the answer should be that there is no such row.
+
+### MariaDB's own UUID type
+
+**With `UuidStorage::Native` a UUID is kept in MariaDB's own `UUID` type**, which takes the text and gives it back. The default, `UuidStorage::Binary`, is the `BINARY(16)` above:
+
+```php
+$native = new MariaDbDialect(uuids: UuidStorage::Native);
+
+Column::create('id', DataType::Uuid)->nullable(false)->primaryKey()->toSql($native);
+// `id` UUID NOT NULL PRIMARY KEY
+
+Select::create()->select(Expr::uuidColumn('id'), 'name')->from('users')
+    ->where(Expr::eq('id', Expr::uuid('550e8400-e29b-41d4-a716-446655440000')))
+    ->toSql($native);
+// SELECT `id`, `name` FROM `users` WHERE (`id` = CAST('550e8400-e29b-41d4-a716-446655440000' AS UUID))
+```
+
+A query written without the wrappers, in another program or in a client, finds and shows a UUID in such a column too. `Dialect::fromPdo()` gives the dialect of the bytes, and `new MariaDbDialect(Dialect::fromPdo($pdo)->version, uuids: UuidStorage::Native)` is the other, for the same server.
+
+**`Native` suits a new database whose ids are UUIDs of versions 1 to 7.** Stay with `Binary` in these cases:
+
+- **The columns are `BINARY(16)`, and stay so.** The SQL of `Native` cannot write to one, and a search by it reads every row.
+- **Ids can have a version digit of 8 or more.** UUIDs of version 8 do, and so does half of what is no UUID, such as a ULID or 16 random bytes. The type refuses such an id where its fourth group starts with `01` to `80` ([MDEV-41149](https://jira.mariadb.org/browse/MDEV-41149)): one in 64 UUIDs of version 8, and one in four ULIDs.
+- **The program reads ids of versions 1 to 5 in order.** The type sorts them from the last group to the first, and `<` and `>` follow it. `BINARY(16)` and PostgreSQL sort them as their text, as all three do from version 6 on.
+
+A foreign key needs the same type on both sides. MariaDB makes one between a `BINARY(16)` and a `UUID`, and then refuses an id of versions 1 to 5 that the other side has, with error 1452.
+
+**`modifyColumn()` turns a `BINARY(16)` into a `UUID`.** Before that, look for the ids that the type would change into others, which MariaDB does without an error ([MDEV-42346](https://jira.mariadb.org/browse/MDEV-42346)). If this query finds a row, the column has to stay as it is:
+
+```php
+Select::create()->select(Expr::uuidColumn('id'))->from('users')
+    ->where(Expr::raw('ORD(SUBSTR(id, 7, 1)) >= 128 AND ORD(SUBSTR(id, 9, 1)) BETWEEN 1 AND 128'))
+    ->prepare(new MariaDbDialect());
+```
+
+MariaDB changes no column that a foreign key is on, so the key is dropped first and added with the last change. Each change [copies its table](ddl.md#changing-a-table-in-use--lock-and-algorithm):
+
+```php
+$key = ForeignKey::create('orders_user_fk')->columns(['user_id'])->references('users', ['id']);
+
+Table::alter('orders')->dropConstraint($key)->toSql($native);
+// ALTER TABLE `orders` DROP FOREIGN KEY `orders_user_fk`
+
+Table::alter('users')->modifyColumn(Column::create('id', DataType::Uuid)->nullable(false))->toSql($native);
+// ALTER TABLE `users` MODIFY COLUMN `id` UUID NOT NULL
+
+Table::alter('orders')->modifyColumn(Column::create('user_id', DataType::Uuid)->nullable(false))->constraint($key)->toSql($native);
+// ALTER TABLE `orders` MODIFY COLUMN `user_id` UUID NOT NULL, ADD CONSTRAINT `orders_user_fk` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+```
+
+**Change the columns first, and the program's dialect after them.** The SQL of `Binary` writes, finds and reads a `UUID` column too. The same statements with the dialect of the bytes take the columns back.
 
 [↑ Back to top](#)
 

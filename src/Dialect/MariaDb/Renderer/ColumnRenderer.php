@@ -6,18 +6,14 @@ namespace Rak200\SqlBuilder\Dialect\MariaDb\Renderer;
 
 use Rak200\SqlBuilder\Common\ExpressionInterface;
 use Rak200\SqlBuilder\Ddl\Column;
-use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as BaseColumnRenderer;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 
 /**
  * MariaDB / MySQL column renderer.
  *
- * Remaps the logical {@see DataType::Uuid} to the physical `BINARY(16)`
- * storage type, and not to MariaDB's native `UUID`, so that a column made before
- * MariaDB had one, in 10.7, keeps its type. The simulation stores UUIDs as 16-byte
- * binary values, converted with `UNHEX()` and `HEX()` at the value and projection
- * boundaries.
+ * The types come from {@see MariaDbDialect::columnType()}.
  *
  * A generated column renders without `NULL` or `NOT NULL`, which MariaDB rejects beside one, before the
  * clause or after it. It holds NULL wherever its expression gives one, so `nullable(false)` on it is
@@ -80,13 +76,5 @@ class ColumnRenderer extends BaseColumnRenderer
         }
 
         return parent::renderComment($component, $comment);
-    }
-
-    /** The column's type, `BINARY(16)` for a UUID, whose size is checked all the same and then dropped. */
-    protected function renderType(Column $component): string
-    {
-        $type = parent::renderType($component);
-
-        return $component->type === DataType::Uuid ? 'BINARY(16)' : $type;
     }
 }

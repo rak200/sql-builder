@@ -123,7 +123,10 @@ enum DataType: string
      */
     case Jsonb = 'JSONB';
 
-    /** A UUID, simulated as `BINARY(16)` where the engine has no native type. */
+    /**
+     * A UUID: PostgreSQL's own type, `TEXT` on SQLite, and `BINARY(16)` on MariaDB, unless its dialect
+     * is told to keep them in MariaDB's own type.
+     */
     case Uuid = 'UUID';
 
     /**

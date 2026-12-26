@@ -51,6 +51,7 @@ use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Feature;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\SchemaNames;
+use Rak200\SqlBuilder\Dialect\MariaDb\UuidStorage;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 use Rak200\SqlBuilder\Dml\Delete;
@@ -495,23 +496,22 @@ final class EngineTest extends TestCase
     /**
      * A text in `Expr::uuid()` is stored as the UUID it is and found again by it, or it is refused
      * (#216): by PostgreSQL itself, and by the dialect on MariaDB, whose server stores NULL or another
-     * UUID for each of those texts and raises no error.
+     * UUID for each of those texts in a `BINARY(16)` and raises no error. In a `UUID` (#215) it stores none
+     * of them.
      *
      * @param 'mariadb'|'postgres' $engine
      */
-    #[DataProvider('engines')]
-    public function testATextIsStoredAsTheUuidItIsOrRefused(string $engine, bool $emulate): void
+    #[DataProvider('uuidColumns')]
+    public function testATextIsStoredAsTheUuidItIsOrRefused(string $engine, bool $emulate, ?UuidStorage $storage): void
     {
-        $this->open($engine, $emulate);
-        $create = Table::create('ids')->column(Column::create('id', DataType::Uuid))->toSql($this->dialect);
-        $this->pdo->exec(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $create));
+        $this->openIds($engine, $emulate, $storage);
         $uuid = '550e8400-e29b-41d4-a716-446655440000';
         $digits = str_replace('-', '', $uuid);
         $insert = static fn (string $text): Insert => Insert::create()->into('ids')->columns('id')->values(Expr::uuid($text));
         $read = Select::create()->select(Expr::uuidColumn('id'))->from('ids')->prepare($this->dialect);
 
         foreach ([$uuid, strtoupper($uuid), $digits, implode('-', str_split($digits, 4))] as $text) {
-            $this->assertSame(1, $this->change($insert($text)->prepare($this->dialect)));
+            $this->assertSame(1, $this->change($insert($text)->prepare($this->dialect)), $text);
             $this->assertSame([$uuid], $this->rows($read), $text);
             $this->assertSame(1, $this->change(Delete::create()->from('ids')->where(Expr::eq('id', Expr::uuid($text)))->prepare($this->dialect)), $text);
         }
@@ -537,10 +537,197 @@ final class EngineTest extends TestCase
                 $this->assertSame(['postgres', '22P02'], [$engine, $refusal->getCode()]);
             } catch (InvalidArgumentException) {
                 $this->assertSame('mariadb', $engine);
+
+                if ($storage === UuidStorage::Native) {
+                    $this->assertFalse($this->writes("INSERT INTO ids VALUES (CAST('{$text}' AS UUID))"), 'what the server refuses: ' . var_export($text, true));
+
+                    continue;
+                }
                 $this->pdo->exec("INSERT INTO ids VALUES (UNHEX(REPLACE('{$text}', '-', '')))");
                 $this->assertSame([$instead], $this->rows($read), 'what the server stores for ' . var_export($text, true));
                 $this->pdo->exec('DELETE FROM ids');
             }
+        }
+    }
+
+    /**
+     * A UUID column as each dialect makes it, in both prepare modes: a `BINARY(16)` or a `UUID` on
+     * MariaDB, by the storage its dialect is given, and a `UUID` on PostgreSQL.
+     *
+     * @return iterable<string, array{'mariadb'|'postgres', bool, ?UuidStorage}>
+     */
+    public static function uuidColumns(): iterable
+    {
+        foreach (self::engines() as $name => [$engine, $emulate]) {
+            foreach ($engine === 'mariadb' ? UuidStorage::cases() : [null] as $storage) {
+                yield $storage === null ? $name : "{$name}, {$storage->name}" => [$engine, $emulate, $storage];
+            }
+        }
+    }
+
+    /**
+     * A column of an engine's own type takes the text of a UUID, is found by it and gives it back in a
+     * statement without `Expr::uuid()` and `Expr::uuidColumn()`: on PostgreSQL, and on MariaDB where its
+     * dialect is told to use the type (#215). Neither stores any other text. In a search PostgreSQL
+     * refuses one too, and MariaDB reads it as NULL without an error, so that not even `<>` finds a row.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testAUuidOfTheEnginesOwnTypeNeedsNoConverter(string $engine, bool $emulate): void
+    {
+        $this->openIds($engine, $emulate, UuidStorage::Native);
+        $uuid = '550e8400-e29b-41d4-a716-446655440000';
+        $insert = fn (string $text): int => $this->change(Insert::create()->into('ids')->columns('id')->values($text)->prepare($this->dialect));
+        $search = fn (Binary $operator, string $text): array => $this->rows(Select::create()->select('id')->from('ids')->where(Expr::binary('id', $operator, Expr::val($text)))->prepare($this->dialect));
+
+        $this->assertSame(1, $insert(strtoupper($uuid)));
+        $this->assertSame([$uuid], $search(Binary::Eq, $uuid));
+
+        foreach (['not-a-uuid', '550e8400-e29b-41d4', "-{$uuid}", "{$uuid}-", ''] as $text) {
+            foreach (['write' => static fn (): int => $insert($text), 'search' => static fn (): array => $search(Binary::Ne, $text)] as $what => $run) {
+                try {
+                    $this->assertSame(['mariadb', 'search', []], [$engine, $what, $run()], $text);
+                } catch (PDOException $refusal) {
+                    $this->assertSame($engine === 'mariadb' ? ['22007', 'write'] : ['22P02', $what], [$refusal->getCode(), $what], $text);
+                }
+            }
+        }
+    }
+
+    /**
+     * The order of a UUID column (#215): the one of the text on PostgreSQL and in a `BINARY(16)`, and in
+     * MariaDB's `UUID` only from version 6 on, as versions 1 to 5 go there from the last group to the
+     * first. `Expr::uuid()` compares by the order of the column: a page read after the last id of the one
+     * before it leaves no row out, and a range agrees with an equality beside it, which it does not on
+     * MariaDB between texts alone (MDEV-42872).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('uuidColumns')]
+    public function testUuidsAreComparedByTheOrderOfTheirColumn(string $engine, bool $emulate, ?UuidStorage $storage): void
+    {
+        $this->openIds($engine, $emulate, $storage);
+        $insert = Insert::create()->into('ids')->columns('id');
+        $ordered = [];
+
+        foreach (range(1, 8) as $version) {
+            [$first, $second, $third] = array_map(static fn (string $id): string => sprintf($id, $version), [
+                '00000001-0000-%d000-8100-000000000003',
+                '00000002-0000-%d000-8100-000000000001',
+                '00000003-0000-%d000-8100-000000000002',
+            ]);
+            $insert->values(Expr::uuid($third))->values(Expr::uuid($first))->values(Expr::uuid($second));
+            $ordered[$version] = $storage === UuidStorage::Native && $version < 6 ? [$second, $third, $first] : [$first, $second, $third];
+        }
+        $this->change($insert->prepare($this->dialect));
+
+        $page = Select::create()->select(Expr::uuidColumn('id'))->from('ids')->orderBy('ids.id')->limit(5);
+        $rows = $this->rows($page->prepare($this->dialect));
+        $read = [];
+
+        while ($rows !== []) {
+            $read = [...$read, ...array_map(self::text(...), $rows)];
+            $last = (string) $read[count($read) - 1];
+            $rows = $this->rows((clone $page)->seekAfter(['ids.id' => Expr::uuid($last)])->prepare($this->dialect));
+        }
+        $this->assertCount(24, $read);
+
+        $upTo = fn (string $id, string $last): array => $this->rows(
+            Select::create()->select(Expr::uuidColumn('id'))->from('ids')
+                ->where(Expr::and(Expr::binary('id', Binary::NullSafeEq, Expr::uuid($id)), Expr::binary('id', Binary::Le, Expr::uuid($last))))
+                ->prepare($this->dialect)
+        );
+
+        foreach ($ordered as $version => $ids) {
+            $this->assertSame($ids, array_values(array_intersect($read, $ids)), "version {$version}");
+            $this->assertSame([[$ids[0]], []], [$upTo($ids[0], $ids[2]), $upTo($ids[2], $ids[0])], "version {$version}");
+        }
+    }
+
+    /**
+     * The query in `docs/dialects.md` finds, before a `BINARY(16)` column becomes a `UUID`, each id that
+     * MariaDB changes in it without an error (MDEV-42346), among every version and variant (#215).
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('mariadb')]
+    public function testTheIdsMariaDbsOwnUuidWouldChangeAreFoundBefore(string $engine, bool $emulate): void
+    {
+        $this->openIds($engine, $emulate, UuidStorage::Binary);
+        $insert = Insert::create()->into('ids')->columns('id');
+        $all = Select::create()->select(Expr::uuidColumn('id'))->from('ids');
+        $ids = fn (Select $query, Dialect $dialect): array => array_map(self::text(...), $this->rows($query->prepare($dialect)));
+
+        foreach (range(0, 15) as $version) {
+            foreach (['00', '01', '7f', '80', '81', 'bf', 'c0', 'ff'] as $ninth) {
+                $insert->values(Expr::uuid(sprintf('550e8400-e29b-%x1d4-%s16-446655440000', $version, $ninth)));
+            }
+        }
+        $this->change($insert->prepare($this->dialect));
+        $written = $ids($all, $this->dialect);
+        $found = $ids((clone $all)->where(Expr::raw('ORD(SUBSTR(id, 7, 1)) >= 128 AND ORD(SUBSTR(id, 9, 1)) BETWEEN 1 AND 128')), $this->dialect);
+        $this->assertSame([128, 24], [count($written), count($found)]);
+
+        $native = new MariaDbDialect($this->dialect->version, uuids: UuidStorage::Native);
+        $this->execute(Table::alter('ids')->modifyColumn(Column::create('id', DataType::Uuid))->toSql($native));
+        $this->assertSame([], array_values(array_diff($written, $ids($all, $native), $found)));
+    }
+
+    /**
+     * Two `BINARY(16)` columns with a foreign key between them become MariaDB's own `UUID`, and go back,
+     * by the statements in `docs/dialects.md` (#215). The SQL of the default storage writes, finds and
+     * reads the new type too, so a program changes its dialect after the columns.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('mariadb')]
+    public function testColumnsOfAForeignKeyBecomeMariaDbsOwnUuidAndGoBack(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        [$binary, $native] = [$this->dialect, new MariaDbDialect($this->dialect->version, uuids: UuidStorage::Native)];
+        $key = ForeignKey::create('sqlb_uuid_fk')->columns(['parent_id'])->references('sqlb_uuid_p', ['id']);
+        $column = static fn (string $name): Column => Column::create($name, DataType::Uuid)->nullable(false);
+        $drop = fn () => $this->apply(Table::drop('sqlb_uuid_c')->ifExists(), Table::drop('sqlb_uuid_p')->ifExists());
+        $become = function (Dialect $dialect) use ($key, $column): void {
+            $this->execute(Table::alter('sqlb_uuid_c')->dropConstraint($key)->toSql($dialect));
+            $this->execute(Table::alter('sqlb_uuid_p')->modifyColumn($column('id'))->toSql($dialect));
+            $this->execute(Table::alter('sqlb_uuid_c')->modifyColumn($column('parent_id'))->constraint($key)->toSql($dialect));
+        };
+        $written = [];
+        $use = function (Dialect $dialect) use (&$written): void {
+            $write = static fn (string $table, string $column, string $uuid): Insert => Insert::create()->into($table)->columns($column)->values(Expr::uuid($uuid));
+
+            foreach ([1, 4, 7, 8] as $version) {
+                $written[] = $uuid = sprintf('550e8400-e29b-%d1d4-a716-%012d', $version, count($written));
+                $this->change($write('sqlb_uuid_p', 'id', $uuid)->prepare($dialect));
+                $this->change($write('sqlb_uuid_c', 'parent_id', $uuid)->prepare($dialect));
+            }
+            $this->assertFalse($this->writes($write('sqlb_uuid_c', 'parent_id', '550e8400-e29b-41d4-a716-446655440000')->toSql($dialect)), 'a child without its parent');
+
+            foreach ($written as $uuid) {
+                $this->assertSame([$uuid], $this->rows(
+                    Select::create()->select(Expr::uuidColumn('p.id'))->from('sqlb_uuid_p', 'p')->join('sqlb_uuid_c', 'c', Expr::eqColumn('c.parent_id', 'p.id'))
+                        ->where(Expr::eq('c.parent_id', Expr::uuid($uuid)))
+                        ->prepare($dialect)
+                ));
+            }
+        };
+        $drop();
+
+        try {
+            $this->apply(
+                Table::create('sqlb_uuid_p')->column($column('id')->primaryKey()),
+                Table::create('sqlb_uuid_c')->column($column('parent_id'))->constraint($key),
+            );
+            $use($binary);
+            $become($native);
+            $use($binary);
+            $use($native);
+            $become($binary);
+            $use($binary);
+        } finally {
+            $drop();
         }
     }
 
@@ -3794,6 +3981,23 @@ final class EngineTest extends TestCase
             'INSERT INTO users (id, email, backup) VALUES '
             . "(1, 'ana@example.test', NULL), (2, 'bia@example.test', 'ana@example.test'), (3, 'cris@example.test', NULL)"
         );
+    }
+
+    /**
+     * Connect as {@see open()} does, with MariaDB's dialect told what it keeps a UUID in, and make `ids`,
+     * a table of one UUID column with no row.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    private function openIds(string $engine, bool $emulate, ?UuidStorage $storage): void
+    {
+        $this->open($engine, $emulate);
+
+        if ($engine === 'mariadb' && $storage !== null) {
+            $this->dialect = new MariaDbDialect($this->dialect->version, uuids: $storage);
+        }
+        $create = Table::create('ids')->column(Column::create('id', DataType::Uuid))->toSql($this->dialect);
+        $this->pdo->exec(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $create));
     }
 
     /**

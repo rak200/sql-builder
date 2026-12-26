@@ -174,7 +174,7 @@ Each extends the default renderer of the same name and changes only what its eng
 |----------|-----------------|
 | `BinaryExpressionRenderer` | spells `IS NOT DISTINCT FROM` as `a <=> b`, and `IS DISTINCT FROM` as `NOT (a <=> b)` |
 | `CastExpressionRenderer` | names the types as MariaDB's `CAST` takes them: `SIGNED`, `DOUBLE`, `CHAR` and `DATETIME` |
-| `ColumnRenderer` | stores `DataType::Uuid` as `BINARY(16)`; writes no `NULL` beside a generated column, and refuses `NOT NULL` and a primary key on one; refuses a comment past 1024 characters or with a character beyond U+FFFF |
+| `ColumnRenderer` | writes no `NULL` beside a generated column, and refuses `NOT NULL` and a primary key on one; refuses a comment past 1024 characters or with a character beyond U+FFFF |
 | `ConcatExpressionRenderer` | writes `CONCAT()`, as MariaDB reads the standard operator as a logical OR |
 | `DateAddExpressionRenderer` | writes `DATE_ADD(x, INTERVAL n unit)`, which keeps a `DATE` a `DATE` |
 | `DeleteRenderer` | writes `USING` as a multi-table DELETE, `DELETE x FROM t AS x, s`, and refuses `RETURNING` there |
@@ -191,6 +191,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `JsonLengthExpressionRenderer` | tests for an array with `JSON_TYPE()` before `JSON_LENGTH()`, which also counts an object's members and gives 1 for a scalar |
 | `JsonTextExpressionRenderer` | writes `CASE JSON_TYPE(x) WHEN 'NULL' THEN NULL ELSE JSON_UNQUOTE(x) END`, as `JSON_UNQUOTE()` gives a JSON `null` as the text `null` |
 | `MergeRenderer` | refuses MERGE, which neither MariaDB nor MySQL implements |
+| `NativeUuidInputExpressionRenderer` | with [`UuidStorage::Native`](dialects.md#mariadbs-own-uuid-type), in place of `UuidInputExpressionRenderer`: casts a literal or a placeholder with `CAST(… AS UUID)`; the column is read by the default renderer |
 | `OrderRenderer` | emulates `NULLS FIRST` / `NULLS LAST` with `expr IS NULL DESC` / `ASC` |
 | `RandomExpressionRenderer` | writes `RAND()` |
 | `RegexpExpressionRenderer` | puts the pattern behind `(?-i)`, or `(?i)` to ignore case, so that `REGEXP` does not follow the collation |
@@ -209,7 +210,8 @@ Each extends the default renderer of the same name and changes only what its eng
 | `WindowRenderer` | refuses a `GROUPS` frame, naming the `DENSE_RANK()` form that frames the same rows |
 
 Where a version brings a feature, the renderer asks the dialect, which answers for the version it is
-given, so one renderer serves every version. `MariaDbDialect` also overrides `unboundedLimit()`.
+given, so one renderer serves every version. `MariaDbDialect` also overrides `unboundedLimit()` and
+`columnType()`, which gives `DataType::Uuid` a `BINARY(16)` or a `UUID`.
 
 ### PostgreSQL
 

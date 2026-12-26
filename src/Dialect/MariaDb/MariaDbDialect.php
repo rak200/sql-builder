@@ -29,6 +29,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JsonExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JsonLengthExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JsonTextExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\MergeRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\NativeUuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\OrderRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\PrivilegeRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\RandomExpressionRenderer;
@@ -103,8 +104,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   table`) and does not accept `CASCADE`. An index takes no expression as a
  *   key, no `NULLS FIRST` / `NULLS LAST`, no `WHERE` and no `INCLUDE`;
  *   `concurrently()` writes `LOCK=NONE` (see {@see IndexRenderer}).
- * - **Column types**: `Jsonb` is `JSON` and `TimestampTz` is `TIMESTAMP` (see
- *   {@see columnType()}), and `Uuid` is `BINARY(16)` (see {@see ColumnRenderer}).
+ * - **Column types**: `Jsonb` is `JSON`, `TimestampTz` is `TIMESTAMP`, and `Uuid` is
+ *   `BINARY(16)`, or MariaDB's own `UUID` with {@see UuidStorage::Native} (see
+ *   {@see columnType()}).
  * - **A value in `Expr::uuid()`** is refused when it is not a UUID, as MariaDB
  *   would keep NULL or another UUID in its place (see {@see checkUuid()}).
  * - **An `ENUM` or a `SET`** is refused a value that ends with a space, which
@@ -162,20 +164,26 @@ class MariaDbDialect extends DefaultDialect
     /** What the schema in `schema.table` is: a prefix of the table's name, or a database. */
     public private(set) SchemaNames $schemas = SchemaNames::Prefix;
 
+    /** What a UUID is kept in: a `BINARY(16)`, or MariaDB's own `UUID`. */
+    public private(set) UuidStorage $uuids = UuidStorage::Binary;
+
     /**
-     * Take the version of MariaDB the dialect renders for, and what a schema is.
+     * Take the version of MariaDB the dialect renders for, what a schema is, and what a UUID is kept in.
      *
      * @param ?string     $version the server's version, as every dialect takes it
      * @param SchemaNames $schemas What the schema in `schema.table` is. The prefix needs no database but
      *                             the connection's. A program can use both, with a dialect for each.
+     * @param UuidStorage $uuids   What a UUID is kept in, for every UUID column that a statement names.
+     *                             It has to be what the columns are, as the dialect does not read them.
      *
      * @throws InvalidArgumentException when the version does not start with a digit, or is before 12.3
      */
-    public function __construct(?string $version = null, SchemaNames $schemas = SchemaNames::Prefix)
+    public function __construct(?string $version = null, SchemaNames $schemas = SchemaNames::Prefix, UuidStorage $uuids = UuidStorage::Binary)
     {
         parent::__construct($version);
 
         $this->schemas = $schemas;
+        $this->uuids = $uuids;
     }
 
     /**
@@ -228,27 +236,33 @@ class MariaDbDialect extends DefaultDialect
     }
 
     /**
-     * Refuse a value that {@see UuidInputExpressionRenderer} would not convert to the UUID it is.
+     * Refuse a value that the server would not read as the UUID it is.
      *
      * `UNHEX()` gives NULL for a text with anything but hexadecimal digits, and the server fills the
      * bytes of a short one up to 16, which is another UUID. It raises no error for either, in strict
-     * mode too. The message leaves the value out, as it is often request data.
+     * mode too. `CAST(… AS UUID)` gives NULL for both, and raises an error only where the NULL would be
+     * stored, so a search finds nothing. The hyphens are taken where that cast takes them.
+     *
+     * The message leaves the value out, as it is often request data.
      *
      * @throws InvalidArgumentException when the value is neither NULL nor a text of 32 hexadecimal
-     *                                  digits once its hyphens are removed
+     *                                  digits, with or without hyphens between them
      */
     public function checkUuid(bool|float|int|string|null $value): void
     {
-        if ($value === null || (is_string($value) && preg_match('/\A[0-9a-f]{32}\z/i', str_replace('-', '', $value)) === 1)) {
+        if ($value === null || (is_string($value) && preg_match('/\A[0-9a-f](?:-*[0-9a-f]){31}\z/i', $value) === 1)) {
             return;
         }
 
-        throw new InvalidArgumentException('The value in Expr::uuid() is not a UUID, which is 32 hexadecimal digits with or without hyphens; MariaDB reads any other text as NULL or as another UUID, without an error.');
+        throw new InvalidArgumentException('The value in Expr::uuid() is not a UUID, which is 32 hexadecimal digits with or without hyphens between them; MariaDB can read any other text as NULL or as another UUID, without an error.');
     }
 
     /**
      * The type a column renders with: the `DataType` case's SQL name, but for two that MariaDB has
-     * no name for.
+     * no name for, and a UUID.
+     *
+     * `Uuid` is `BINARY(16)`, which a column made before MariaDB 10.7 is, or MariaDB's own `UUID` where
+     * the dialect was given {@see UuidStorage::Native}. Neither takes a size.
      *
      * `Jsonb` is `JSON`, which MariaDB stores as text it checks with `JSON_VALID()`. `TimestampTz` is
      * `TIMESTAMP`, the type MariaDB keeps a point in time in, in UTC, and reads in the session's time
@@ -265,6 +279,7 @@ class MariaDbDialect extends DefaultDialect
         return match ($column->type) {
             DataType::Jsonb => 'JSON' . $this->columnSize($column),
             DataType::TimestampTz => 'TIMESTAMP' . $this->columnSize($column),
+            DataType::Uuid => $this->uuids === UuidStorage::Native ? 'UUID' : 'BINARY(16)',
             default => $type,
         };
     }
@@ -350,7 +365,9 @@ class MariaDbDialect extends DefaultDialect
 
     protected function uuidInputExpressionRenderer(): DefaultUuidInputExpressionRenderer
     {
-        return $this->uuidInputExpressionRenderer ??= new UuidInputExpressionRenderer($this);
+        return $this->uuidInputExpressionRenderer ??= $this->uuids === UuidStorage::Native
+            ? new NativeUuidInputExpressionRenderer($this)
+            : new UuidInputExpressionRenderer($this);
     }
 
     protected function excludedExpressionRenderer(): DefaultExcludedExpressionRenderer
@@ -360,7 +377,9 @@ class MariaDbDialect extends DefaultDialect
 
     protected function uuidOutputExpressionRenderer(): DefaultUuidOutputExpressionRenderer
     {
-        return $this->uuidOutputExpressionRenderer ??= new UuidOutputExpressionRenderer($this);
+        return $this->uuidOutputExpressionRenderer ??= $this->uuids === UuidStorage::Native
+            ? new DefaultUuidOutputExpressionRenderer($this)
+            : new UuidOutputExpressionRenderer($this);
     }
 
     protected function selectRenderer(): DefaultSelectRenderer

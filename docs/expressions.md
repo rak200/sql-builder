@@ -574,6 +574,8 @@ Expr::uuidColumn('id', 'user_id');
 
 On MariaDB, `uuid()` refuses a [text that is not a UUID](dialects.md#text-that-is-not-a-uuid), which the server would store as NULL or as another UUID. PostgreSQL refuses it itself.
 
+Where MariaDB's dialect keeps UUIDs in [MariaDB's own `UUID` type](dialects.md#mariadbs-own-uuid-type), `uuid()` writes `CAST('550e8400-…' AS UUID)` and `uuidColumn()` the column as it is.
+
 `uuid()` returns an `Expression\UuidInput`, and `uuidColumn()` an `Expression\UuidOutput`. See [Dialects](dialects.md) for the exact per-vendor transformation, and [Renderers](renderers.md#the-engine-renderers) for the renderers that apply it.
 
 [↑ Back to top](#)

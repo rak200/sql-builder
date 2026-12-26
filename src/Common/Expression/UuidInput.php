@@ -16,8 +16,9 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
  * - PostgreSQL appends `::uuid` when the inner is a literal or a parameter
  *   placeholder.
  * - MariaDB / MySQL converts it with `UNHEX(REPLACE(<inner>, '-', ''))`,
- *   because UUIDs are simulated as `BINARY(16)` on those engines, and refuses a
- *   literal or a parameter's value that is not a UUID.
+ *   because UUIDs are simulated as `BINARY(16)` on those engines, or casts it as
+ *   PostgreSQL does where the dialect keeps them in MariaDB's own `UUID`. Either
+ *   way it refuses a literal or a parameter's value that is not a UUID.
  *
  * Use {@see Expr::uuid()} to construct.
  *
