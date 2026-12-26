@@ -94,7 +94,7 @@ Column::create('name', DataType::VarChar)->precision(20, 2);     // InvalidArgum
 
 MariaDB and PostgreSQL round a value to the scale, half away from zero, so `1.005` is stored as `1.01`, and both reject a value too large for the precision. SQLite stores the value it is given, as [below](#on-sqlite).
 
-`Uuid` is rendered as native `UUID` on Postgres / default, as `BINARY(16)` on MariaDB and as `TEXT` on SQLite — see [Dialects — UUID](dialects.md#uuid-simulation). `Jsonb` and `TimestampTz` are PostgreSQL's names, and the other engines take the type of their own that is closest:
+`Uuid` is rendered as native `UUID` on Postgres / default, as `BINARY(16)` on MariaDB, or as [its own `UUID`](dialects.md#mariadbs-own-uuid-type) where the dialect is told to, and as `TEXT` on SQLite — see [Dialects — UUID](dialects.md#uuid-simulation). `Jsonb` and `TimestampTz` are PostgreSQL's names, and the other engines take the type of their own that is closest:
 
 | `DataType` | PostgreSQL | MariaDB | SQLite |
 |------------|------------|---------|--------|

@@ -87,8 +87,8 @@ class ColumnRenderer implements ComponentRenderer
      * Render the column type clause (`TYPE[(length)]`).
      *
      * Override-point for vendor dialects that need to remap a logical type
-     * to a different physical storage type (e.g. MariaDB maps the logical
-     * `UUID` to `BINARY(16)`).
+     * to a different physical storage type. {@see Dialect::columnType()}, which
+     * gives the type here, is the one the vendor dialects override.
      *
      * @param Column $component the column whose type is being rendered
      *

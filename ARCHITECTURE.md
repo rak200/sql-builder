@@ -58,7 +58,10 @@ overrides. The default dialect's `__clone()` drops its cached renderers for the 
   value and projection boundaries with `UNHEX()` and `HEX()`, since `UUID_TO_BIN()` and
   `BIN_TO_UUID()` are MySQL's and MariaDB has neither. `UNHEX()` gives NULL or other bytes for a text
   that is not a UUID, and no error, so the dialect refuses such a text itself; PostgreSQL's leaves that
-  to its server.
+  to its server. `UuidStorage::Native` keeps them in the `UUID` type MariaDB has had since 10.7. The bytes
+  stay the default: the SQL for that type cannot write to a `BINARY(16)` column that exists, and the
+  bytes hold every id and sort as PostgreSQL's UUIDs do, where the type refuses some of version 8 and
+  sorts versions 1 to 5 its own way.
 
 **A dialect renders for one version of its engine, and a version is a value, not a class.** Each
 dialect answers, for every `Feature`, whether it renders it in every version, in none, or from one;

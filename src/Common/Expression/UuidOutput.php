@@ -17,7 +17,8 @@ use Rak200\SqlBuilder\Common\ExpressionInterface;
  * - MariaDB / MySQL decodes it with `HEX()`, restoring the hyphens, because
  *   UUIDs are simulated as `BINARY(16)` on those engines. The alias of the
  *   wrapped `Column`, or its own name when it has none, is hoisted onto the
- *   outer SQL so the projected column name stays consistent.
+ *   outer SQL so the projected column name stays consistent. MariaDB's own
+ *   `UUID` reads as text, and is left as it is.
  *
  * Use {@see Expr::uuidColumn()} to construct.
  *
