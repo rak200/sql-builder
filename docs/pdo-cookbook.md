@@ -104,6 +104,8 @@ where it can. Where it cannot, the statement fails, or runs and matches nothing:
 - **SQLite converts a string back to a number only to compare it with a column of a numeric type.**
   Against anything else, such as `COUNT(*)`, it compares a number with a string, and orders every
   number before every string: `HAVING COUNT(*) > ?` matches no row, whatever the value.
+- **A float is rounded to 14 digits**, or as many as PHP's `precision` setting says, so the statement
+  stores another value, or looks for one: `0.1 + 0.2` arrives as `0.3`.
 
 ```php
 $pdo->exec("INSERT INTO users (name, active) VALUES ('bob', 1), ('carol', 0)");
@@ -125,8 +127,23 @@ $statement->fetchAll(PDO::FETCH_ASSOC); // [['active' => 1, 'COUNT' => 2]]
 ```
 
 Bound with its type, `false` arrives as a boolean, which PostgreSQL takes for a `BOOLEAN` and MariaDB
-and SQLite store as `0`, under emulated and native prepares alike. PDO has no type for a float, so a
-float still arrives as a string.
+and SQLite store as `0`, under emulated and native prepares alike. PDO has no type for a float, so
+`bindTo()` sends it as a string too, but writes the string itself, with every digit the float needs to
+read back as itself:
+
+```php
+$pdo->exec('CREATE TABLE readings (value REAL)');
+$reading = Insert::create()->into('readings')->columns('value')->values(0.1 + 0.2)->prepare($dialect);
+
+$pdo->prepare($reading->sql)->execute($reading->parameters);
+$reading->bindTo($pdo->prepare($reading->sql))->execute();
+
+$pdo->query('SELECT value FROM readings')->fetchAll(PDO::FETCH_COLUMN); // [0.3, 0.30000000000000004]
+```
+
+**Round a float you computed before an integer column takes it.** `19.99 * 100` is
+`1998.9999999999998`, which PostgreSQL refuses for an `INTEGER`, as it refuses `3.7`. MariaDB rounds
+it, and SQLite stores it as it is.
 
 A backed enum binds as its value, and a date and time as the text the dialect writes for it, with
 its UTC offset on PostgreSQL: [what a placeholder carries](prepared-statements.md#what-a-placeholder-carries).
