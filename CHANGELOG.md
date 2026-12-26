@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.0](https://github.com/rak200/sql-builder/compare/0.19.1...0.20.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* require MariaDB 12.3 and PostgreSQL 18 ([#202](https://github.com/rak200/sql-builder/issues/202))
+
+### Features
+
+* build PostgreSQL's enumerated types with EnumType, and name one in a column ([#214](https://github.com/rak200/sql-builder/issues/214)) ([4cb73a3](https://github.com/rak200/sql-builder/commit/4cb73a392c65ba279a7e06a4664e007f7a2a1d34))
+* require MariaDB 12.3 and PostgreSQL 18 ([#202](https://github.com/rak200/sql-builder/issues/202)) ([d7d82ed](https://github.com/rak200/sql-builder/commit/d7d82edbd79b7615751a6a72ffd3320b820319b9))
+
 ## [0.19.1](https://github.com/rak200/sql-builder/compare/0.19.0...0.19.1) (2026-12-26)
 
 
