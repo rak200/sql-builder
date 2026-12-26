@@ -626,6 +626,29 @@ final class PdoSmokeTest extends TestCase
     }
 
     /**
+     * A float that `bindTo()` binds is stored whole, as one written inline is, and found again by an
+     * equality (#211). A whole float past the 14 digits PDO writes is the integer it stands for.
+     */
+    public function testABoundFloatKeepsItsDigits(): void
+    {
+        $this->pdo->exec('CREATE TABLE `readings` (`reading` REAL, `total` INTEGER)');
+        $insert = Insert::create()->into('readings')->columns('reading', 'total')->values(0.1 + 0.2, 2.0 ** 53)->prepare($this->dialect);
+        $statement = $this->pdo->prepare($insert->sql);
+        $this->assertInstanceOf(PDOStatement::class, $statement);
+        $insert->bindTo($statement)->execute();
+        $this->pdo->exec($insert->toDebugSql());
+
+        $this->assertSame([0.1 + 0.2, 0.1 + 0.2], $this->column('SELECT `reading` FROM `readings`'));
+        $this->assertSame([9007199254740992, 9007199254740992], $this->column('SELECT `total` FROM `readings`'));
+
+        $find = Select::create()->select(Expr::count())->from('readings')->where(Expr::eq('reading', 0.1 + 0.2))->prepare($this->dialect);
+        $statement = $this->pdo->prepare($find->sql);
+        $this->assertInstanceOf(PDOStatement::class, $statement);
+        $find->bindTo($statement)->execute();
+        $this->assertSame(2, $statement->fetchColumn());
+    }
+
+    /**
      * The debug rendering runs as the prepared statement does: the row it inserts is the row the
      * bound values find, a backslash, a quote and a question mark in a string included (#84).
      */

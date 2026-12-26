@@ -139,6 +139,49 @@ final class PreparedStatementTest extends TestCase
         $this->assertSame(['integer', 'integer', 'null', 'text', 0], $statement->fetch(PDO::FETCH_NUM));
     }
 
+    /** PDO writes a float itself with 14 digits, by the `precision` setting, and the engine gets another value (#211). */
+    #[DataProvider('floatProvider')]
+    public function testBindToWritesAFloatWithEveryDigit(float $value, string $text): void
+    {
+        $this->assertSame($text, self::bound($value));
+    }
+
+    /** @return array<string, array{float, string}> */
+    public static function floatProvider(): array
+    {
+        return [
+            'a sum' => [0.1 + 0.2, '0.30000000000000004'],
+            'more digits than PDO writes' => [12345678901234.56, '12345678901234.56'],
+            'a whole one, with no point' => [-2.0, '-2'],
+            'a whole one past 14 digits, with no exponent' => [2.0 ** 53, '9007199254740992'],
+            'a whole one of 17 digits, the last with none' => [1.0E+16, '10000000000000000'],
+            'a whole one of 18 digits' => [1.0E+17, '1.0E+17'],
+            'one with an exponent' => [1.0E-10, '1.0E-10'],
+            'INF' => [INF, 'INF'],
+            'NAN, which PHP 8.5 warns of where PDO writes it' => [NAN, 'NaN'],
+        ];
+    }
+
+    public function testTheDigitsOfABoundFloatFollowNoSetting(): void
+    {
+        $precision = (string) ini_get('precision');
+        ini_set('precision', '3');
+
+        try {
+            $this->assertSame('1.2345', self::bound(1.2345));
+        } finally {
+            ini_set('precision', $precision);
+        }
+    }
+
+    public function testAFloatStaysOneInTheParameters(): void
+    {
+        $stmt = new PreparedStatement('SELECT ?', [0.1 + 0.2]);
+
+        $this->assertSame([0.1 + 0.2], $stmt->parameters);
+        $this->assertSame('{"sql":"SELECT ?","parameters":[0.30000000000000004]}', json_encode($stmt, JSON_THROW_ON_ERROR));
+    }
+
     public function testBindToCountsPositionsFromOneWhateverTheKeys(): void
     {
         $stmt = new PreparedStatement('SELECT ?, ?', [5 => 'a', 2 => 'b']);
@@ -266,6 +309,17 @@ final class PreparedStatementTest extends TestCase
     private static function at(): DateTimeImmutable
     {
         return new DateTimeImmutable('2026-12-16 10:00:00', new DateTimeZone('-03:00'));
+    }
+
+    /** What an engine receives for one value that `bindTo()` binds. */
+    private static function bound(float $value): mixed
+    {
+        $stmt = new PreparedStatement('SELECT ?', [$value]);
+        $statement = self::sqlite()->prepare($stmt->sql);
+        self::assertInstanceOf(PDOStatement::class, $statement);
+        $stmt->bindTo($statement)->execute();
+
+        return $statement->fetchColumn();
     }
 
     private static function sqlite(): PDO

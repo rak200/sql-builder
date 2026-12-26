@@ -47,7 +47,7 @@ Every DML builder and every expression has a `prepare(Dialect $dialect)` method 
 
 `prepare()` builds it through the binder's `prepared()`, with `__construct(string $sql, array $parameters = [], array $positions = [], ?Dialect $dialect = null, array $offsets = [], array $escapes = [])`: the three properties above, the dialect it prepared for, and where each placeholder's `?` and each literal `??` sit in the SQL, in bytes.
 
-Run it with `bindTo()` and `execute()` with no arguments. `execute($parameters)` sends every value as a string, and some values do not survive that: `false` arrives as `''`, which PostgreSQL rejects for a `BOOLEAN`, and MariaDB in its default strict mode for an `INT`. [Wiring into PDO](#wiring-into-pdo) shows both.
+Run it with `bindTo()` and `execute()` with no arguments. `execute($parameters)` sends every value as a string, and some values do not survive that: `false` arrives as `''`, which PostgreSQL rejects for a `BOOLEAN`, and MariaDB in its default strict mode for an `INT`, and a float is rounded to 14 digits. [Wiring into PDO](#wiring-into-pdo) has each.
 
 `$parameters` is read-only from outside: a key can stand in several placeholders, and `bind()` changes all of them at once, where assigning one entry would leave the others behind.
 
@@ -78,7 +78,7 @@ Any other value is refused with `InvalidArgumentException` while the statement i
 new PreparedStatement('SELECT ?', [new ArrayObject()]); // InvalidArgumentException: Cannot bind a value of type ArrayObject.
 ```
 
-`types()` gives each value's PDO type: `PDO::PARAM_INT` for an int, `PDO::PARAM_BOOL` for a bool, `PDO::PARAM_NULL` for null, and `PDO::PARAM_STR` for a string and for a float, which PDO has no type of its own for.
+`types()` gives each value's PDO type: `PDO::PARAM_INT` for an int, `PDO::PARAM_BOOL` for a bool, `PDO::PARAM_NULL` for null, and `PDO::PARAM_STR` for a string and for a float, which PDO has no type of its own for. A float stays one in `$parameters`, and PDO rounds it as it writes the string, so bind it with `bindTo()`, which [writes every digit](#wiring-into-pdo).
 
 ```php
 new PreparedStatement('SELECT ?, ?, ?, ?', [7, false, null, 'x'])->types();
@@ -202,8 +202,9 @@ $prepared->bind('id', 43)->bindTo($stmt)->execute();
 
 - **`false` arrives as `''`.** PostgreSQL rejects it for a `BOOLEAN`, MariaDB in its default strict mode rejects it for an `INT`, and SQLite stores the empty string.
 - **On SQLite, a number arrives as text.** SQLite converts it back only to compare it with a column of a numeric type. Against anything else, such as `COUNT(*)`, `LENGTH(name)`, `COALESCE(a, 0)` or `a + 0`, it compares a number with a string, which it orders before every string: `HAVING COUNT(*) > ?` matches no row whatever the value, without an error.
+- **A float is rounded** to 14 digits, or as many as PHP's `precision` setting says. The statement then stores another value, or looks for one: `0.1 + 0.2` arrives as `0.3`.
 
-A float has no PDO type of its own, so it arrives as a string either way.
+A float has no PDO type of its own, so `bindTo()` sends it as a string too, but one it writes itself, with every digit the float needs to read back as itself, as [an inline float](expressions.md#literals-and-raw-sql) has. A whole one of up to 17 digits has no decimal point, so an integer column takes it.
 
 [↑ Back to top](#)
 

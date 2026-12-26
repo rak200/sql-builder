@@ -462,6 +462,35 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * A float that `bindTo()` binds is stored whole, as one written inline is, and found again by an
+     * equality (#211). `execute($parameters)` leaves it to PDO, which writes 14 digits, so it looks for
+     * another value and finds nothing. A whole float goes in an integer column, past those digits too.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testABoundFloatKeepsItsDigits(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $this->pdo->exec('CREATE TEMPORARY TABLE readings (amount DECIMAL(16, 2), reading DOUBLE PRECISION, total BIGINT)');
+        $insert = Insert::create()->into('readings')->columns('amount', 'reading', 'total')->values(12345678901234.56, 0.1 + 0.2, 2.0 ** 53)->prepare($this->dialect);
+        $insert->bindTo($this->prepare($insert))->execute();
+        $this->execute($insert->toDebugSql());
+
+        foreach (['amount' => 12345678901234.56, 'reading' => 0.1 + 0.2, 'total' => 2.0 ** 53] as $column => $value) {
+            $stored = $this->rows(Select::create()->select($column)->from('readings')->prepare($this->dialect));
+            $this->assertSame([$value, $value], array_map(static fn (mixed $one): ?float => is_numeric($one) ? (float) $one : null, $stored));
+
+            $find = Select::create()->select(Expr::count())->from('readings')->where(Expr::eq($column, $value))->prepare($this->dialect);
+            $found = $find->bindTo($this->prepare($find));
+            $found->execute();
+            $this->assertSame(2, $found->fetchColumn());
+        }
+
+        $this->assertSame([0], $this->rows(Select::create()->select(Expr::count())->from('readings')->where(Expr::eq('reading', 0.1 + 0.2))->prepare($this->dialect)));
+    }
+
+    /**
      * One upsert, written once, run twice: the first run inserts the row, the second meets its key
      * and updates it from the row it tried to insert, `EXCLUDED` on PostgreSQL and `VALUES()` on
      * MariaDB (#70).
