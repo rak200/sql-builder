@@ -8,8 +8,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Expr;
-use Rak200\SqlBuilder\Dialect\Dialect;
-use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\SelectRenderer as MariaDbSelectRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
@@ -37,38 +35,20 @@ use Rak200\SqlBuilder\Dml\Set;
 #[CoversClass(SqliteDialect::class)]
 final class RowLockingDialectTest extends TestCase
 {
-    /** MariaDB parses no `FOR SHARE` in any version measured, 10.4 to 13.1, and `LOCK IN SHARE MODE` in all. */
+    /** MariaDB parses no `FOR SHARE`, and has `LOCK IN SHARE MODE` in its place. */
     public function testMariaDbWritesAShareLockInShareMode(): void
     {
-        $dialect = new MariaDb105Dialect();
+        $dialect = new MariaDbDialect();
 
         $this->assertSame('SELECT * FROM `jobs` LOCK IN SHARE MODE', Select::create()->from('jobs')->forShare()->toSql($dialect));
         $this->assertSame('SELECT * FROM `jobs` LOCK IN SHARE MODE NOWAIT', Select::create()->from('jobs')->forShare()->noWait()->toSql($dialect));
         $this->assertSame('SELECT * FROM `jobs` FOR UPDATE NOWAIT', Select::create()->from('jobs')->forUpdate()->noWait()->toSql($dialect));
     }
 
-    public function testMariaDbSkipsLockedRowsFrom106(): void
+    public function testMariaDbSkipsLockedRows(): void
     {
-        $query = Select::create()->from('jobs')->forShare()->skipLocked();
-
-        $this->assertSame('SELECT * FROM `jobs` LOCK IN SHARE MODE SKIP LOCKED', $query->toSql(new MariaDbDialect('10.6')));
-    }
-
-    #[DataProvider('mariaDbBefore106')]
-    public function testMariaDbRefusesSkipLockedBefore106(Dialect $dialect, string $message): void
-    {
-        $this->expectException(UnsupportedFeatureException::class);
-        $this->expectExceptionMessage($message);
-
-        Select::create()->from('jobs')->forUpdate()->skipLocked()->toSql($dialect);
-    }
-
-    /** @return iterable<string, array{Dialect, string}> */
-    public static function mariaDbBefore106(): iterable
-    {
-        yield '10.5' => [new MariaDb105Dialect(), 'MariaDB supports SKIP LOCKED from 10.6, and this dialect renders for 10.5.'];
-
-        yield 'no version' => [new MariaDbDialect(), "MariaDB supports SKIP LOCKED from 10.6, and this dialect has no version; give it the server's, or build it with Dialect::fromPdo()."];
+        $this->assertSame('SELECT * FROM `jobs` LOCK IN SHARE MODE SKIP LOCKED', Select::create()->from('jobs')->forShare()->skipLocked()->toSql(new MariaDbDialect()));
+        $this->assertSame('SELECT * FROM `jobs` FOR UPDATE SKIP LOCKED', Select::create()->from('jobs')->forUpdate()->skipLocked()->toSql(new MariaDbDialect()));
     }
 
     public function testMariaDbRefusesALockThatNamesItsTables(): void
@@ -82,7 +62,7 @@ final class RowLockingDialectTest extends TestCase
     /** MariaDB locks the rows a grouped query reads, and a locked operand in parentheses. */
     public function testMariaDbLocksBesideGroupingAndInASetOperation(): void
     {
-        $dialect = new MariaDbDialect('11.8');
+        $dialect = new MariaDbDialect();
 
         $this->assertSame('SELECT `status` FROM `jobs` GROUP BY `status` HAVING (COUNT(*) > 1) FOR UPDATE', Select::create()->select('status')->from('jobs')->groupBy('status')->having(Expr::gt(Expr::count(), 1))->forUpdate()->toSql($dialect));
         $this->assertSame('(SELECT `id` FROM `a` FOR UPDATE) UNION (SELECT `id` FROM `b`)', Set::create(Select::create()->select('id')->from('a')->forUpdate())->union(Select::create()->select('id')->from('b'))->toSql($dialect));
@@ -95,7 +75,7 @@ final class RowLockingDialectTest extends TestCase
         $this->assertSame('SELECT "j"."id" FROM "jobs" AS "j" LEFT JOIN "users" AS "u" ON ("u"."id" = "j"."user_id") FOR UPDATE OF "j" SKIP LOCKED', $query->toSql(new PostgresDialect()));
     }
 
-    /** PostgreSQL 17 rejects each: FOR UPDATE is not allowed with GROUP BY clause, or with DISTINCT clause. */
+    /** PostgreSQL rejects each: FOR UPDATE is not allowed with GROUP BY clause, or with DISTINCT clause. */
     #[DataProvider('postgresGroupings')]
     public function testPostgresRefusesALockBesideGrouping(Select $query, string $clause): void
     {

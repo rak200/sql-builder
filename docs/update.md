@@ -133,12 +133,12 @@ them sets it is not defined.** With two rows of `audit` for one user, MariaDB an
 first and SQLite the second. Make the WHERE meet one row, or take the value from a subquery that
 picks it.
 
-**MariaDB refuses `ORDER BY` and `RETURNING` beside `from()`.** It has no multi-table UPDATE with
-`RETURNING` in any version. It runs a sorted one, but where the sort goes through a temporary table it
+**The MariaDB dialect refuses `ORDER BY` and `RETURNING` beside `from()`.** MariaDB has no multi-table
+UPDATE with `RETURNING`. It runs a sorted one, but where the sort goes through a temporary table it
 sets each row from the last row the join read instead of the row it updates, with no error and no
 warning ([MDEV-41585](https://jira.mariadb.org/browse/MDEV-41585), open): sorting on a column of
-`audit` was enough on every release measured, 10.4 to 13.1. `LIMIT` stays, and counts rows of the
-join, so a user that two rows of `audit` meet uses up two:
+`audit` was enough on 12.3 and 13.1. `LIMIT` stays, and counts rows of the join, so a user that two
+rows of `audit` meet uses up two:
 
 ```php
 (clone $renamed)->limit(100)->toSql(new MariaDbDialect());
@@ -161,7 +161,7 @@ Update::create()
 // UPDATE `users` SET `processed` = 1 WHERE ... ORDER BY `priority` DESC LIMIT 100
 ```
 
-Supported on MariaDB, but for `ORDER BY` beside `from()` ([Multi-table UPDATE](#multi-table-update)). PostgreSQL's UPDATE has neither clause, and its dialects refuse both. SQLite has them only in a build compiled with `SQLITE_ENABLE_UPDATE_DELETE_LIMIT`, so its dialect refuses both as well.
+Supported on MariaDB, but for `ORDER BY` beside `from()` ([Multi-table UPDATE](#multi-table-update)). PostgreSQL's UPDATE has neither clause, and its dialect refuses both. SQLite has them only in a build compiled with `SQLITE_ENABLE_UPDATE_DELETE_LIMIT`, so its dialect refuses both as well.
 
 [↑ Back to top](#)
 
@@ -176,10 +176,10 @@ Update::create()
 // ... RETURNING `id`, `email`
 ```
 
-Supported on PostgreSQL, on SQLite from 3.35, and on MariaDB from 13.0, through a dialect given
-that version or a later one, as `Dialect::fromPdo()` gives; a MariaDB dialect for an earlier
-version, or for none, refuses it. Beside `from()`, no MariaDB version takes it, and its dialect
-refuses it ([Multi-table UPDATE](#multi-table-update)).
+Supported on PostgreSQL, on SQLite, and on MariaDB from 13.0, through a dialect given that version or a
+later one, as `Dialect::fromPdo()` gives; a MariaDB dialect for 12.3, or with no version, refuses it.
+Beside `from()`, no MariaDB version takes it, and its dialect refuses it
+([Multi-table UPDATE](#multi-table-update)).
 
 [↑ Back to top](#)
 

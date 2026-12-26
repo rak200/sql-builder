@@ -45,16 +45,6 @@ Delete::create()
 // DELETE FROM `users` AS `u` WHERE (`u`.`id` = 1)
 ```
 
-MariaDB takes an alias on DELETE from 11.6, and a MariaDB dialect renders it from that version, and
-refuses it before, or with no version. Before 11.6, a column is qualified with the table's own name,
-but for a DELETE that reads other tables, whose form takes an alias in every version
-([Multi-table DELETE](#multi-table-delete)):
-
-```php
-Delete::create()->from('users', 'u')->toSql(new MariaDbDialect('11.6')); // DELETE FROM `users` AS `u`
-Delete::create()->from('users', 'u')->toSql(new MariaDbDialect('11.4')); // UnsupportedFeatureException: MariaDB supports an alias on DELETE from 11.6, and this dialect renders for 11.4.
-```
-
 [↑ Back to top](#)
 
 ## WHERE composition
@@ -114,20 +104,17 @@ $banned = Delete::create()
 ```
 
 PostgreSQL writes `DELETE … USING`. MariaDB writes its multi-table DELETE, which names the table it
-deletes from before `FROM`, by its alias or by its name, and takes the alias in every version. SQLite
-has no `USING`, and its dialect moves the other tables into `WHERE EXISTS`, a subquery that holds the
-statement's WHERE and deletes the same rows.
+deletes from before `FROM`, by its alias or by its name. SQLite has no `USING`, and its dialect moves
+the other tables into `WHERE EXISTS`, a subquery that holds the statement's WHERE and deletes the same
+rows.
 
-**MariaDB takes `ORDER BY` and `LIMIT` on a multi-table DELETE from 11.8**, and its dialect renders
-them from that version and refuses them before, or with no version. No version takes `RETURNING`
-there, and the dialect refuses it:
+**MariaDB takes `ORDER BY` and `LIMIT` on a multi-table DELETE.** It takes no `RETURNING` there, and its
+dialect refuses it:
 
 ```php
-(clone $banned)->orderBy('u.id')->limit(100)->toSql(new MariaDbDialect('11.8'));
+(clone $banned)->orderBy('u.id')->limit(100)->toSql(new MariaDbDialect());
 // DELETE `u` FROM `users` AS `u`, `audit` AS `a` WHERE ((`u`.`id` = `a`.`user_id`) AND (`a`.`action` = 'banned')) ORDER BY `u`.`id` ASC LIMIT 100
-(clone $banned)->limit(100)->toSql(new MariaDbDialect('11.4'));
-// UnsupportedFeatureException: MariaDB supports ORDER BY and LIMIT on a multi-table DELETE from 11.8, and this dialect renders for 11.4.
-(clone $banned)->returning('u.id')->toSql(new MariaDbDialect('13.1'));
+(clone $banned)->returning('u.id')->toSql(new MariaDbDialect());
 // UnsupportedFeatureException: MariaDB does not support RETURNING on a multi-table DELETE.
 ```
 
@@ -147,7 +134,7 @@ Delete::create()
 // DELETE FROM `users` WHERE ... ORDER BY `created_at` ASC LIMIT 100
 ```
 
-Supported on MariaDB, and beside `using()` from 11.8 ([Multi-table DELETE](#multi-table-delete)). PostgreSQL's DELETE has neither clause, and its dialects refuse both. SQLite has them only in a build compiled with `SQLITE_ENABLE_UPDATE_DELETE_LIMIT`, so its dialect refuses both as well.
+Supported on MariaDB, beside `using()` too ([Multi-table DELETE](#multi-table-delete)). PostgreSQL's DELETE has neither clause, and its dialect refuses both. SQLite has them only in a build compiled with `SQLITE_ENABLE_UPDATE_DELETE_LIMIT`, so its dialect refuses both as well.
 
 [↑ Back to top](#)
 
@@ -161,10 +148,8 @@ Delete::create()
 // ... RETURNING `id`, `email`
 ```
 
-Supported on PostgreSQL, on SQLite from 3.35, and on MariaDB from 10.0.5, through a dialect given
-that version or a later one, as `Dialect::fromPdo()` gives; a MariaDB dialect with no version
-refuses it. Beside `using()`, no MariaDB version takes it, and its dialect refuses it
-([Multi-table DELETE](#multi-table-delete)).
+Supported on PostgreSQL, SQLite and MariaDB. Beside `using()`, MariaDB does not take it, and its dialect
+refuses it ([Multi-table DELETE](#multi-table-delete)).
 
 [↑ Back to top](#)
 

@@ -410,7 +410,7 @@ Expr::func('JSON_ARRAYAGG', 'tag')->filter(Expr::eq('kind', 'note'));
 ```
 
 **The SQL is portable; what each engine makes of the value it is given is its own.** Measured on
-MariaDB 10.4 and 13.1, PostgreSQL 17 and SQLite 3.40, 3.46 and 3.54:
+MariaDB 12.3 and 13.1, PostgreSQL 18 and 19 and SQLite 3.40, 3.46 and 3.54:
 
 | Case | MariaDB | PostgreSQL | SQLite |
 |------|---------|------------|--------|
@@ -538,7 +538,7 @@ Expr::groupingSets(['region', 'product'], ['region'], []);
 // GROUPING SETS ((`region`, `product`), (`region`), ())
 ```
 
-All three return an `Expression\Grouping`, whose `GroupingMode` (`Rollup`, `Cube` or `Sets`) names the extension. The MariaDB dialects render only a `ROLLUP` that is the whole `GROUP BY`, as `WITH ROLLUP`, and refuse the rest, and the SQLite dialect refuses all three ([Dialects](dialects.md#vendor-specific-feature-gates)). The `[]` in `groupingSets()` emits the grand-total grouping `()`. Use them inside `Select::groupBy()`:
+All three return an `Expression\Grouping`, whose `GroupingMode` (`Rollup`, `Cube` or `Sets`) names the extension. The MariaDB dialect renders only a `ROLLUP` that is the whole `GROUP BY`, as `WITH ROLLUP`, and refuses the rest, and the SQLite dialect refuses all three ([Dialects](dialects.md#vendor-specific-feature-gates)). The `[]` in `groupingSets()` emits the grand-total grouping `()`. Use them inside `Select::groupBy()`:
 
 ```php
 Select::create()

@@ -70,8 +70,7 @@ Set::create($purchased)->except($returned, all: true);
 // (SELECT `product_id` FROM `purchases`) EXCEPT ALL (SELECT `product_id` FROM `returns`)
 ```
 
-MariaDB has it from 10.5 ([On MariaDB](#on-mariadb)), and SQLite has no form of it
-([On SQLite](#on-sqlite)).
+SQLite has no form of it ([On SQLite](#on-sqlite)).
 
 [↑ Back to top](#)
 
@@ -189,7 +188,7 @@ The places are `from()` and every join, where it needs an alias as a `Select` do
 
 ## On MariaDB
 
-MariaDB parses no `WITH` inside an operand in parentheses, wherever the operand stands in the set. The MariaDB dialects read an operand with a `WITH` of its own from a derived table instead, which MariaDB requires to be named:
+MariaDB parses no `WITH` inside an operand in parentheses, wherever the operand stands in the set. The MariaDB dialect reads an operand with a `WITH` of its own from a derived table instead, which MariaDB requires to be named:
 
 ```php
 $counted = Select::create()->with('c', Select::create()->select(Expr::val(1)->as('n')))->select('n')->from('c');
@@ -199,16 +198,6 @@ Set::create($counted)->union(Select::create()->select(Expr::val(2)->as('n')))->t
 ```
 
 A derived table needs distinct column names, so such an operand cannot select two columns of one name.
-
-**`EXCEPT ALL` and `INTERSECT ALL` arrived in MariaDB 10.5**, and 10.4 rejects both as a syntax
-error. The MariaDB dialect renders them from 10.5, and refuses them below it or with no version:
-
-```php
-Set::create($purchased)->except($returned, all: true)->toSql(new MariaDbDialect('10.4'));
-// UnsupportedFeatureException: MariaDB supports EXCEPT ALL from 10.5, and this dialect renders for 10.4.
-Set::create($purchased)->except($returned, all: true)->toSql(new MariaDbDialect('10.5'));
-// (SELECT `product_id` FROM `purchases`) EXCEPT ALL (SELECT `product_id` FROM `returns`)
-```
 
 [↑ Back to top](#)
 

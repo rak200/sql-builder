@@ -20,8 +20,8 @@ final class UnsupportedFeatureExceptionTest extends TestCase
     public function testTheRefusalNamesTheVersionThatBringsTheFeatureAndTheDialectsOwn(): void
     {
         $this->assertSame(
-            'MariaDB supports RETURNING on UPDATE from 13.0, and this dialect renders for 11.8.',
-            UnsupportedFeatureException::forVersion(new MariaDbDialect('11.8'), Feature::UpdateReturning, 'MariaDB', 'RETURNING on UPDATE')->getMessage()
+            'MariaDB supports RETURNING on UPDATE from 13.0, and this dialect renders for 12.3.',
+            UnsupportedFeatureException::forVersion(new MariaDbDialect('12.3'), Feature::UpdateReturning, 'MariaDB', 'RETURNING on UPDATE')->getMessage()
         );
     }
 

@@ -129,12 +129,12 @@ way the dialect expects:
 
 - **PostgreSQL with `standard_conforming_strings` off** reads a backslash inside a quoted string as
   an escape. The PostgreSQL dialect doubles only the quote, so a value with a backslash in it can end
-  its own quoting: rendered inline, `\') OR (1=1) --` matched every row of a table on PostgreSQL 17.
-  The setting has been on by default since PostgreSQL 9.1.
+  its own quoting: rendered inline, `\') OR (1=1) --` matched every row of a table on PostgreSQL 18.
+  The setting is on by default there, and PostgreSQL 19 refuses to turn it off.
 - **MariaDB on a connection in a multibyte character set other than UTF-8**, such as GBK, can read
   the first of the two backslashes the dialect writes for one as the second byte of a character, and
   the other backslash then escapes a quote. Rendered inline, `中\') OR (1=1) --` matched every row on
-  MariaDB 11.8 with `charset=gbk`, and none with `charset=utf8mb4`.
+  MariaDB 12.3 and 13.1 with `charset=gbk`, and none with `charset=utf8mb4`.
 - **MariaDB with `NO_BACKSLASH_ESCAPES`** cannot be led out of a value that way, as the dialect
   doubles the quote as well as the backslash, but it reads every backslash in the value twice.
 

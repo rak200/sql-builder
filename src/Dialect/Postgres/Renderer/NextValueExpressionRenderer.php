@@ -9,7 +9,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer as Bas
 /**
  * PostgreSQL next-value renderer.
  *
- * Writes `nextval('"name"')`: PostgreSQL has no `NEXT VALUE FOR`, which 17 rejects as a syntax
+ * Writes `nextval('"name"')`: PostgreSQL has no `NEXT VALUE FOR`, which it rejects as a syntax
  * error, and `nextval()` takes the sequence as a string, which it parses as a possibly quoted and
  * schema-qualified name. So the name is quoted as an identifier, then as a value.
  *

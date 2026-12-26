@@ -11,9 +11,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 /**
  * MariaDB sequence renderer.
  *
- * Writes `noCache()` and `noCycle()` as `NOCACHE` and `NOCYCLE`: MariaDB 11.8 and 13.1 take
- * `NO MINVALUE` and `NO MAXVALUE` in two words, and reject `NO CACHE` and `NO CYCLE`. Refuses
- * `CASCADE` and `RESTRICT` on DROP SEQUENCE, which they reject as syntax errors too.
+ * Writes `noCache()` and `noCycle()` as `NOCACHE` and `NOCYCLE`: MariaDB takes `NO MINVALUE` and
+ * `NO MAXVALUE` in two words, and rejects `NO CACHE` and `NO CYCLE`. Refuses `CASCADE` and `RESTRICT`
+ * on DROP SEQUENCE, which it rejects as syntax errors too.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */

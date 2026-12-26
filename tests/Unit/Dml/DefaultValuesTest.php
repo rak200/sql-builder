@@ -11,7 +11,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
-use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\InsertRenderer as MariaDbInsertRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
@@ -65,7 +64,7 @@ final class DefaultValuesTest extends TestCase
     {
         yield 'PostgreSQL' => [new PostgresDialect(), 'INSERT INTO "events" DEFAULT VALUES ON CONFLICT ("id") DO NOTHING RETURNING "id"'];
 
-        yield 'MariaDB 10.5' => [new MariaDb105Dialect(), 'INSERT INTO `events` () VALUES () ON DUPLICATE KEY UPDATE `events`.`id` = `events`.`id` RETURNING `id`'];
+        yield 'MariaDB' => [new MariaDbDialect(), 'INSERT INTO `events` () VALUES () ON DUPLICATE KEY UPDATE `events`.`id` = `events`.`id` RETURNING `id`'];
     }
 
     public function testSqliteReturnsFromARowOfDefaults(): void

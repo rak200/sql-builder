@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Rak200\SqlBuilder\Tests\Unit\Dialect;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\Dsn\DsnParser;
-use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
-use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 
@@ -38,23 +38,23 @@ final class DsnParserTest extends TestCase
         $this->assertInstanceOf(PostgresDialect::class, Dialect::fromDsn('pgsql://host/db'));
     }
 
-    public function testVersionHintSelectsVersionedDialect(): void
+    #[DataProvider('olderVersions')]
+    public function testAVersionBeforeTheOldestIsRefused(string $dsn, string $message): void
     {
-        $this->assertInstanceOf(MariaDb105Dialect::class, Dialect::fromDsn('mariadb://h/db?version=10.5'));
-        $this->assertInstanceOf(MariaDb105Dialect::class, Dialect::fromDsn('mariadb://h/db?version=10.6'));
-        $this->assertInstanceOf(Postgres15Dialect::class, Dialect::fromDsn('postgres://h/db?version=15'));
-        $this->assertInstanceOf(Postgres15Dialect::class, Dialect::fromDsn('postgres://h/db?version=16.2'));
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        Dialect::fromDsn($dsn);
     }
 
-    public function testOlderVersionFallsBackToBaseDialect(): void
+    /** @return iterable<string, array{string, string}> */
+    public static function olderVersions(): iterable
     {
-        $mariaDb = Dialect::fromDsn('mariadb://h/db?version=10.3');
-        $this->assertInstanceOf(MariaDbDialect::class, $mariaDb);
-        $this->assertNotInstanceOf(MariaDb105Dialect::class, $mariaDb);
+        yield 'MariaDB' => ['mariadb://h/db?version=11.8', MariaDbDialect::class . ' renders for version 12.3 and later, and 11.8 is before it.'];
 
-        $postgres = Dialect::fromDsn('postgres://h/db?version=14');
-        $this->assertInstanceOf(PostgresDialect::class, $postgres);
-        $this->assertNotInstanceOf(Postgres15Dialect::class, $postgres);
+        yield "MySQL, whose version is no MariaDB's" => ['mysql://h/db?version=8.4', MariaDbDialect::class . ' renders for version 12.3 and later, and 8.4 is before it.'];
+
+        yield 'PostgreSQL' => ['postgres://h/db?version=17.9', PostgresDialect::class . ' renders for version 18 and later, and 17.9 is before it.'];
     }
 
     public function testSqliteSchemeReturnsSqliteDialect(): void
@@ -88,22 +88,22 @@ final class DsnParserTest extends TestCase
 
     public function testTheVersionIsReadFromTheQueryStringOnly(): void
     {
-        $this->assertSame(MariaDbDialect::class, Dialect::fromDsn('mariadb://h/db&version=10.5')::class);
+        $this->assertNull(Dialect::fromDsn('mariadb://h/db&version=13.0')->version);
     }
 
     public function testTheDialectCarriesTheVersion(): void
     {
-        $this->assertSame('11.8', Dialect::fromDsn('mariadb://h/db?version=11.8')->version);
-        $this->assertSame('10.3', Dialect::fromDsn('mariadb://h/db?version=10.3')->version);
-        $this->assertSame('16.2', Dialect::fromDsn('postgres://h/db?version=16.2')->version);
-        $this->assertSame('14', Dialect::fromDsn('postgres://h/db?version=14')->version);
+        $this->assertSame('12.3', Dialect::fromDsn('mariadb://h/db?version=12.3')->version);
+        $this->assertSame('13.1.2', Dialect::fromDsn('mysql://h/db?version=13.1.2')->version);
+        $this->assertSame('18', Dialect::fromDsn('postgres://h/db?version=18')->version);
+        $this->assertSame('19.1', Dialect::fromDsn('pgsql://h/db?version=19.1')->version);
         $this->assertSame('3.40', Dialect::fromDsn('sqlite::memory:?version=3.40')->version);
         $this->assertNull(Dialect::fromDsn('mariadb://h/db')->version);
     }
 
     public function testAVersionThatDoesNotStartWithADigitCountsAsNone(): void
     {
-        $dialect = Dialect::fromDsn('mariadb://h/db?version=v11.8');
+        $dialect = Dialect::fromDsn('mariadb://h/db?version=v12.3');
 
         $this->assertSame(MariaDbDialect::class, $dialect::class);
         $this->assertNull($dialect->version);

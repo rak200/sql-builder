@@ -127,7 +127,7 @@ final class Window
     /**
      * `GROUPS <spec>` shorthand, a frame that counts in groups of rows that sort alike.
      *
-     * MariaDB has no such frame, so its dialects refuse it (`Feature::GroupsFrame`).
+     * MariaDB has no such frame, so its dialect refuses it (`Feature::GroupsFrame`).
      *
      * @param literal-string $spec the frame's extent, which the analyser holds to text written in the code
      */

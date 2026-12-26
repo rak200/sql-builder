@@ -9,7 +9,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Ddl\SequenceRenderer as BaseSequenceRende
 /**
  * PostgreSQL sequence renderer.
  *
- * Writes `noCache()` as `CACHE 1`: PostgreSQL has no `NO CACHE`, which 17 rejects as a syntax error,
+ * Writes `noCache()` as `CACHE 1`: PostgreSQL has no `NO CACHE`, which it rejects as a syntax error,
  * and a cache of one value, its default, preallocates none.
  *
  * @author rak200 <rak.ricardo@windowslive.com>

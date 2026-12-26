@@ -13,7 +13,7 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * MariaDB JOIN renderer.
  *
  * Refuses a `LATERAL` join and a `FULL` join, which MariaDB has no form of. A lateral derived table
- * is a syntax error on 11.8 and 13.1. A full outer join fails worse: MariaDB parses `FULL` as an
+ * is a syntax error there. A full outer join fails worse: MariaDB parses `FULL` as an
  * alias for the table before it and runs what is left as an inner join, so
  * `a FULL JOIN b USING (id)` returns the inner join's rows without an error (MDEV-31623, closed as
  * not a bug). Rendering either would move the failure to the server, or hide it.

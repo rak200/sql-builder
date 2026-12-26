@@ -15,9 +15,7 @@ use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Sequence;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
-use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
-use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\NextValueExpressionRenderer as PostgresNextValueExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\NextValueExpressionRenderer;
@@ -60,9 +58,7 @@ final class NextValueExpressionTest extends TestCase
         return [
             'default' => [static fn (): Dialect => new DefaultDialect(), 'NEXT VALUE FOR `s`', 'NEXT VALUE FOR `app`.`s`'],
             'MariaDB, its schema flattened as CREATE SEQUENCE flattens it' => [static fn (): Dialect => new MariaDbDialect(), 'NEXT VALUE FOR `s`', 'NEXT VALUE FOR `app_s`'],
-            'MariaDB 10.5' => [static fn (): Dialect => new MariaDb105Dialect(), 'NEXT VALUE FOR `s`', 'NEXT VALUE FOR `app_s`'],
             'PostgreSQL' => [static fn (): Dialect => new PostgresDialect(), "nextval('\"s\"')", "nextval('\"app\".\"s\"')"],
-            'PostgreSQL 15' => [static fn (): Dialect => new Postgres15Dialect(), "nextval('\"s\"')", "nextval('\"app\".\"s\"')"],
         ];
     }
 

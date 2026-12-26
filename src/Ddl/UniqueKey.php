@@ -53,7 +53,7 @@ class UniqueKey extends Constraint
     }
 
     /**
-     * Emit `NULLS DISTINCT` (Postgres 15+ default — multiple NULLs are distinct).
+     * Emit `NULLS DISTINCT` (PostgreSQL's default — multiple NULLs are distinct).
      */
     public function nullsDistinct(): static
     {
@@ -63,7 +63,7 @@ class UniqueKey extends Constraint
     }
 
     /**
-     * Emit `NULLS NOT DISTINCT` — Postgres 15+ allows at most one NULL.
+     * Emit `NULLS NOT DISTINCT` — PostgreSQL allows at most one NULL.
      */
     public function nullsNotDistinct(): static
     {

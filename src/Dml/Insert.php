@@ -396,7 +396,7 @@ final class Insert implements PreparableStatement
     }
 
     /**
-     * Append `RETURNING` expressions (PostgreSQL, MariaDB ≥ 10.5, SQLite ≥ 3.35).
+     * Append `RETURNING` expressions (PostgreSQL, MariaDB, SQLite ≥ 3.35).
      *
      * Strings become column expressions; pre-built expressions pass through.
      */

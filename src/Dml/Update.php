@@ -220,7 +220,7 @@ final class Update implements PreparableStatement
         return $this;
     }
 
-    /** Append `RETURNING` expressions (Postgres, MariaDB ≥ 10.5, SQLite ≥ 3.35). */
+    /** Append `RETURNING` expressions (PostgreSQL, MariaDB ≥ 13.0, SQLite ≥ 3.35). */
     public function returning(ExpressionInterface|string ...$expressions): static
     {
         foreach ($expressions as $expression) {

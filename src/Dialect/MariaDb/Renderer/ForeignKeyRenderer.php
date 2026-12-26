@@ -12,9 +12,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
 /**
  * MariaDB / MySQL foreign key renderer.
  *
- * Refuses `SET DEFAULT` as an action. MariaDB 11.8 and 13.1 take it with no error and no warning and
- * record `RESTRICT` in its place, so the table is created and the first delete or update the action
- * was for is what fails.
+ * Refuses `SET DEFAULT` as an action. MariaDB takes it with no error and no warning and records
+ * `RESTRICT` in its place, so the table is created and the first delete or update the action was for
+ * is what fails.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */

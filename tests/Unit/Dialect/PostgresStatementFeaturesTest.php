@@ -11,7 +11,6 @@ use PHPUnit\Framework\TestCase;
 use Rak200\SqlBuilder\Common\Enum\Sort\Direction;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Ddl\View;
-use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\DeleteRenderer;
 use Rak200\SqlBuilder\Dialect\Postgres\Renderer\InsertRenderer;
@@ -69,10 +68,6 @@ final class PostgresStatementFeaturesTest extends TestCase
             ],
             'UPDATE with LIMIT' => [
                 static fn (): string => Update::create()->table('t')->set('a', 1)->limit(1)->toSql(new PostgresDialect()),
-                self::LIMITED_UPDATE,
-            ],
-            'UPDATE with LIMIT, on 15 and later' => [
-                static fn (): string => Update::create()->table('t')->set('a', 1)->limit(1)->toSql(new Postgres15Dialect()),
                 self::LIMITED_UPDATE,
             ],
             'DELETE with ORDER BY' => [

@@ -625,10 +625,9 @@ final class SchemaTest extends TestCase
 
     /**
      * The diff runs as each dialect's statements, which split it where the engine takes it only in
-     * parts: MariaDB before 12.1 takes a foreign key added again apart from its drop, and no MariaDB
-     * a column changed beside its rename; PostgreSQL takes a rename alone, and a comment apart. A
-     * table renamed gets its new name last on MariaDB, in both directions, so a foreign key on the
-     * table itself is added again by the name the table has until then (#163).
+     * parts: MariaDB takes no column changed beside its rename, and PostgreSQL takes a rename alone, and
+     * a comment apart. A table renamed gets its new name last on MariaDB, in both directions, so a
+     * foreign key on the table itself is added again by the name the table has until then (#163).
      */
     public function testADiffRunsAsEachDialectSplitsIt(): void
     {
@@ -642,14 +641,13 @@ final class SchemaTest extends TestCase
         $add = 'ADD CONSTRAINT `fk` FOREIGN KEY (`a`) REFERENCES `p` (`id`) ON DELETE CASCADE';
         $changed = Schema::diff(Table::create('t')->column($int('note')), Table::create('t')->column(Column::create('remark', DataType::BigInt)), ['note' => 'remark']);
 
-        $this->assertSame(["ALTER TABLE `t` DROP FOREIGN KEY `fk`, RENAME COLUMN `note` TO `remark`, {$add}, COMMENT 'New'"], $diff->toStatements(new MariaDbDialect('12.1')));
-        $this->assertSame(['ALTER TABLE `t` DROP FOREIGN KEY `fk`, RENAME COLUMN `note` TO `remark`', "ALTER TABLE `t` {$add}, COMMENT 'New'"], $diff->toStatements(new MariaDbDialect('11.8')));
+        $this->assertSame(["ALTER TABLE `t` DROP FOREIGN KEY `fk`, RENAME COLUMN `note` TO `remark`, {$add}, COMMENT 'New'"], $diff->toStatements(new MariaDbDialect()));
         $this->assertSame([
             'ALTER TABLE "t" DROP CONSTRAINT "fk"',
             'ALTER TABLE "t" RENAME COLUMN "note" TO "remark"',
             'ALTER TABLE "t" ADD CONSTRAINT "fk" FOREIGN KEY ("a") REFERENCES "p" ("id") ON DELETE CASCADE',
             'COMMENT ON TABLE "t" IS \'New\'',
-        ], $diff->toStatements(new PostgresDialect('17')));
+        ], $diff->toStatements(new PostgresDialect()));
         $this->assertSame(['ALTER TABLE `t` RENAME COLUMN `note` TO `remark`', 'ALTER TABLE `t` MODIFY COLUMN `remark` BIGINT NULL'], $changed->toStatements(new MariaDbDialect('13.1')));
 
         $own = static fn (string $table): ForeignKey => ForeignKey::create('fk_up')->columns(['up'])->references($table, ['id']);

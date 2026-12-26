@@ -14,7 +14,6 @@ use Rak200\SqlBuilder\Common\Enum\Sort\Nulls;
 use Rak200\SqlBuilder\Common\Expr as Expression;
 use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Dialect\Dialect;
-use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\GroupingExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\JoinRenderer;
@@ -29,9 +28,9 @@ use Rak200\SqlBuilder\Dml\Set;
 /**
  * The SELECT features MariaDB has no form of, or spells its own way.
  *
- * The MariaDB dialects refuse LATERAL and FULL joins, CUBE, GROUPING SETS and a GROUPS frame, render a
- * ROLLUP that is the whole GROUP BY as `WITH ROLLUP`, and emulate NULL placement. What each renders here was
- * executed against MariaDB 11.8 and 13.1 when the behaviour was written (#36). They also read a set
+ * The MariaDB dialect refuses LATERAL and FULL joins, CUBE, GROUPING SETS and a GROUPS frame, renders a
+ * ROLLUP that is the whole GROUP BY as `WITH ROLLUP`, and emulates NULL placement. What each renders here
+ * was executed against MariaDB 11.8 and 13.1 when the behaviour was written (#36). It also reads a set
  * operand with a WITH of its own from a derived table, as executed against 10.5, 11.8 and 13.1 (#127).
  *
  * @internal
@@ -61,20 +60,17 @@ final class MariaDbSelectFeaturesTest extends TestCase
         $query->toSql(new MariaDbDialect());
     }
 
-    /**
-     * @param Closure(): Select  $query
-     * @param Closure(): Dialect $dialect
-     */
+    /** @param Closure(): Select $query */
     #[DataProvider('fullJoinProvider')]
-    public function testAFullJoinIsRefused(Closure $query, Closure $dialect): void
+    public function testAFullJoinIsRefused(Closure $query): void
     {
         $this->expectException(UnsupportedFeatureException::class);
         $this->expectExceptionMessage('MariaDB does not support FULL joins; it would read FULL as a table alias and run an inner join.');
 
-        $query()->toSql($dialect());
+        $query()->toSql(new MariaDbDialect());
     }
 
-    /** @return array<string, array{Closure(): Select, Closure(): Dialect}> */
+    /** @return array<string, array{Closure(): Select}> */
     public static function fullJoinProvider(): array
     {
         $on = static fn (): Select => Select::create()->select('a.id')->from('a')
@@ -82,13 +78,11 @@ final class MariaDbSelectFeaturesTest extends TestCase
         ;
         $using = static fn (): Select => Select::create()->select('id')->from('a')->fullJoinUsing('b', ['id']);
         $natural = static fn (): Select => Select::create()->select('id')->from('a')->naturalFullJoin('b');
-        $base = static fn (): Dialect => new MariaDbDialect();
 
         return [
-            'ON' => [$on, $base],
-            'USING' => [$using, $base],
-            'NATURAL' => [$natural, $base],
-            'USING, on 10.5 and later' => [$using, static fn (): Dialect => new MariaDb105Dialect()],
+            'ON' => [$on],
+            'USING' => [$using],
+            'NATURAL' => [$natural],
         ];
     }
 
@@ -96,13 +90,10 @@ final class MariaDbSelectFeaturesTest extends TestCase
      * MariaDB parses no WITH inside a parenthesized set operand, first or last, so the operand is
      * read from a derived table, which MariaDB requires to be named. An operand without a WITH keeps
      * its parentheses, with its ORDER BY and LIMIT inside them.
-     *
-     * @param Closure(): Dialect $dialect
      */
-    #[DataProvider('mariaDbProvider')]
-    public function testASetOperandWithAWithOfItsOwnIsReadFromADerivedTable(Closure $dialect): void
+    public function testASetOperandWithAWithOfItsOwnIsReadFromADerivedTable(): void
     {
-        $dialect = $dialect();
+        $dialect = new MariaDbDialect();
         $counted = Select::create()->with('c', Select::create()->select(Expression::val(1)->as('n')))->select('n')->from('c');
         $last = Select::create()->select(Expression::val(2)->as('n'))->orderBy('n')->limit(1);
         $derived = '(SELECT * FROM (WITH `c` AS (SELECT 1 AS `n`) SELECT `n` FROM `c`) AS `operand`)';
@@ -110,19 +101,6 @@ final class MariaDbSelectFeaturesTest extends TestCase
 
         $this->assertSame($derived . ' UNION ' . $limited, Set::create($counted)->union($last)->toSql($dialect));
         $this->assertSame($limited . ' UNION ' . $derived, Set::create($last)->union($counted)->toSql($dialect));
-    }
-
-    /**
-     * Both MariaDB dialects.
-     *
-     * @return array<string, array{Closure(): Dialect}>
-     */
-    public static function mariaDbProvider(): array
-    {
-        return [
-            'MariaDbDialect' => [static fn (): Dialect => new MariaDbDialect()],
-            'MariaDb105Dialect' => [static fn (): Dialect => new MariaDb105Dialect()],
-        ];
     }
 
     public function testAPlainJoinStillRenders(): void

@@ -161,9 +161,6 @@ Schema::diff($mail, $email);
 //   ADD UNIQUE INDEX `ix_users_mail` (`email`) — what mail held is gone
 ```
 
-MariaDB has `RENAME COLUMN` from 10.5. Its dialect refuses to render such a diff for an earlier
-version, and [without a version](dialects.md#versions).
-
 **A key on a renamed column follows the rename.** An index, a primary key, a unique key or a
 foreign key is the same key in both definitions if it names the column by its old name in the first
 and by its new name in the second. Such a key stays. The same holds for a foreign key that
@@ -222,15 +219,9 @@ $diff->reverse()->toStatements(new PostgresDialect());
 the diff there. `toSql()` renders one statement, so it refuses each case:
 
 - **A change to a column, or its drop, beside the column's rename.** MariaDB refuses it whichever
-  name the change uses and whichever operation comes first, on every release measured from 10.5 to
-  13.1.
-- **Before 12.1, a foreign key added under the name of one the same statement drops.** MariaDB
-  keeps the dropped key's name until the statement ends
-  ([MDEV-30416](https://jira.mariadb.org/browse/MDEV-30416), open). 12.1 names foreign keys per
-  table rather than per database ([MDEV-28933](https://jira.mariadb.org/browse/MDEV-28933)), and
-  takes the drop and the add in one statement.
+  name the change uses and whichever operation comes first, on 12.3 as on 13.1.
 - **A `CHECK` added under the name of a foreign key the same statement drops.** MariaDB refuses it on
-  every release measured from 10.4 to 13.1.
+  both too.
 - **The table's rename, beside any other operation.** MariaDB runs it, and can lose the table's
   foreign keys to it without a word, the ones that are the same in both definitions included
   ([MDEV-25885](https://jira.mariadb.org/browse/MDEV-25885), open). So the rename runs last, after
@@ -238,29 +229,38 @@ the diff there. `toSql()` renders one statement, so it refuses each case:
   ([DDL](ddl.md#alter-table)).
 
 ```php
-$diff->toStatements(new MariaDbDialect('11.8'));
-// ['ALTER TABLE `orders` DROP INDEX `ix_orders_legacy`, DROP FOREIGN KEY `fk_orders_user`, DROP COLUMN `legacy`, MODIFY COLUMN `id` BIGINT NOT NULL, ADD COLUMN `status` VARCHAR(10) NOT NULL DEFAULT \'new\'',
-//   'ALTER TABLE `orders` ADD CONSTRAINT `fk_orders_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE, ADD INDEX `ix_orders_status` (`status`), COMMENT \'One row per order\'']
+$renamed = Schema::diff($mail, $email, renamedColumns: ['mail' => 'email']);
 
-$diff->toSql(new MariaDbDialect('11.8'));
-// UnsupportedFeatureException: MariaDB supports foreign key fk_orders_user dropped and added again in one ALTER TABLE from 12.1,
-//   and this dialect renders for 11.8. Table::toStatements() gives it an ALTER TABLE of its own.
-
-Schema::diff($mail, $email, renamedColumns: ['mail' => 'email'])->toStatements(new MariaDbDialect('13.1'));
+$renamed->toStatements(new MariaDbDialect());
 // ['ALTER TABLE `users` RENAME COLUMN `mail` TO `email`', 'ALTER TABLE `users` MODIFY COLUMN `email` VARCHAR(320) NULL']
+
+$renamed->toSql(new MariaDbDialect());
+// UnsupportedFeatureException: ...
 
 $notes = static fn (): Table => Table::create('notes')->column(Column::create('owner_id', DataType::Int));
 $owned = $notes()->constraint(ForeignKey::create('notes_owner')->columns(['owner_id'])->references('users', ['id']));
 $checked = $notes()->constraint(Check::create('notes_owner')->condition(Expr::gt('owner_id', 0)));
 
-Schema::diff($owned, $checked)->toStatements(new MariaDbDialect('13.1'));
+Schema::diff($owned, $checked)->toStatements(new MariaDbDialect());
 // ['ALTER TABLE `notes` DROP FOREIGN KEY `notes_owner`', 'ALTER TABLE `notes` ADD CONSTRAINT `notes_owner` CHECK ((`owner_id` > 0))']
 
 $legacy = Table::create('old_orders')->column(Column::create('id', DataType::Int)->nullable(false));
 $orders = Table::create('orders')->column(Column::create('id', DataType::BigInt)->nullable(false));
 
-Schema::diff($legacy, $orders)->toStatements(new MariaDbDialect('13.1'));
+Schema::diff($legacy, $orders)->toStatements(new MariaDbDialect());
 // ['ALTER TABLE `old_orders` MODIFY COLUMN `id` BIGINT NOT NULL', 'ALTER TABLE `old_orders` RENAME TO `orders`']
+```
+
+**A foreign key that changes stays in the diff's one statement.** The diff drops it by its
+definition, which renders `DROP FOREIGN KEY`, and MariaDB takes the new one of the same name beside
+that:
+
+```php
+$diff->toSql(new MariaDbDialect());
+// ALTER TABLE `orders` DROP INDEX `ix_orders_legacy`, DROP FOREIGN KEY `fk_orders_user`, DROP COLUMN `legacy`,
+//   MODIFY COLUMN `id` BIGINT NOT NULL, ADD COLUMN `status` VARCHAR(10) NOT NULL DEFAULT 'new',
+//   ADD CONSTRAINT `fk_orders_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+//   ADD INDEX `ix_orders_status` (`status`), COMMENT 'One row per order'
 ```
 
 **PostgreSQL** splits a diff as it splits any `ALTER TABLE` ([DDL](ddl.md#alter-table)): a rename
@@ -280,7 +280,7 @@ $plan = static fn (): Column => Column::create('plan', DataType::VarChar)->lengt
 Schema::diff(
     Table::create('users')->columns($plan(), Column::create('visits', DataType::Int)->comment('Since 2020')),
     Table::create('users')->columns($plan()->nullable(false)->default('free'), Column::create('visits', DataType::Int)->comment('In all'))
-)->toStatements(new PostgresDialect('17'));
+)->toStatements(new PostgresDialect());
 // ['ALTER TABLE "users" ALTER COLUMN "plan" SET NOT NULL, ALTER COLUMN "plan" SET DEFAULT \'free\'',
 //   'COMMENT ON COLUMN "users"."visits" IS \'In all\'']
 ```

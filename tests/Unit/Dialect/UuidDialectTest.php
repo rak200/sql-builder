@@ -13,7 +13,6 @@ use Rak200\SqlBuilder\Common\Expression\UuidOutput;
 use Rak200\SqlBuilder\Common\Expression\Value;
 use Rak200\SqlBuilder\Common\Reference\Column as ColumnReference;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
-use Rak200\SqlBuilder\Dialect\MariaDb\MariaDb105Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidInputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\UuidOutputExpressionRenderer;
@@ -239,14 +238,14 @@ final class UuidDialectTest extends TestCase
         $this->assertSame('SELECT `name` FROM `users` ORDER BY ' . self::decoded('`id`') . ' ASC', $sql);
     }
 
-    public function testReturningADecodedUuidKeepsItsNameOnMariaDb105(): void
+    public function testReturningADecodedUuidKeepsItsNameOnMariaDb(): void
     {
         $sql = Insert::create()
             ->into('users')
             ->columns('id')
             ->values(Expression::uuid(self::UUID))
             ->returning(Expression::uuidColumn('id'))
-            ->toSql(new MariaDb105Dialect())
+            ->toSql(new MariaDbDialect())
         ;
 
         $this->assertSame(

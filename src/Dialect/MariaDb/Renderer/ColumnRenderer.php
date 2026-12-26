@@ -14,20 +14,19 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  * MariaDB / MySQL column renderer.
  *
  * Remaps the logical {@see DataType::Uuid} to the physical `BINARY(16)`
- * storage type, which every MariaDB and MySQL has; MariaDB's native `UUID`
- * type arrived only in 10.7. The simulation stores UUIDs as 16-byte binary
- * values, converted with `UNHEX()` and `HEX()` at the value and projection
+ * storage type, and not to MariaDB's native `UUID`, so that a column made before
+ * MariaDB had one, in 10.7, keeps its type. The simulation stores UUIDs as 16-byte
+ * binary values, converted with `UNHEX()` and `HEX()` at the value and projection
  * boundaries.
  *
- * A generated column renders without `NULL` or `NOT NULL`, which MariaDB rejects beside one on every
- * version from 10.4 to 13.1, before the clause or after it. It holds NULL wherever its expression
- * gives one, so `nullable(false)` on it is refused, as is a primary key on it, which MariaDB makes
- * no generated column.
+ * A generated column renders without `NULL` or `NOT NULL`, which MariaDB rejects beside one, before the
+ * clause or after it. It holds NULL wherever its expression gives one, so `nullable(false)` on it is
+ * refused, as is a primary key on it, which MariaDB makes no generated column.
  *
  * A comment is refused where MariaDB would not keep it as it is written. It keeps 1024 characters on
  * a column, rejecting a longer comment in strict mode and cutting it short outside it, and it keeps
  * a comment in utf8mb3, which has no character beyond U+FFFF: over a utf8mb4 connection it writes
- * `?` for one, such as an emoji, without a warning, on every version from 10.4 to 13.1.
+ * `?` for one, such as an emoji, without a warning.
  *
  * @author rak200 <rak.ricardo@windowslive.com>
  */

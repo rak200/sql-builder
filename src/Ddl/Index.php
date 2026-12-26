@@ -124,8 +124,8 @@ class Index implements Reversible
      *
      * A key is a column's name; an expression, such as `Expr::func('LOWER', 'email')`, which renders in
      * parentheses; or an {@see Order} over either, which gives the key its direction and where its
-     * NULLs sort. MariaDB takes neither an expression nor a NULLs placement, and a descending key from
-     * 10.8; SQLite takes no NULLs placement.
+     * NULLs sort. MariaDB takes neither an expression nor a NULLs placement, and SQLite takes no NULLs
+     * placement.
      *
      * @param array<int, ExpressionInterface|Order|string> $columns
      */

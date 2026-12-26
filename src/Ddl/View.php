@@ -112,7 +112,7 @@ class View implements Reversible
         return $this;
     }
 
-    /** Emit `CREATE TEMPORARY VIEW`, which the MariaDB dialects refuse. */
+    /** Emit `CREATE TEMPORARY VIEW`, which the MariaDB dialect refuses. */
     public function temporary(): static
     {
         $this->temporary = true;

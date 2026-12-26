@@ -14,7 +14,6 @@ use Rak200\SqlBuilder\Ddl\Table;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
 use Rak200\SqlBuilder\Dialect\Dialect;
 use Rak200\SqlBuilder\Dialect\MariaDb\MariaDbDialect;
-use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Sqlite\SqliteDialect;
 use Rak200\SqlBuilder\Dml\Insert;
@@ -239,7 +238,7 @@ final class DialectPropagationTest extends TestCase
             ->on(Expression::binary('t.id', BinaryOperator::Eq, Expression::ref('s.id')))
             ->whenMatchedUpdate(['name' => Expression::ref('s.name')])
             ->whenNotMatchedInsert(['id', 'name'], [Expression::ref('s.id'), Expression::ref('s.name')])
-            ->toSql(new Postgres15Dialect())
+            ->toSql(new PostgresDialect())
         ;
 
         $this->assertStringContainsString('MERGE INTO "users" AS "t"', $sql);

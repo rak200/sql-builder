@@ -28,18 +28,28 @@ enum Feature
     /** `DO UPDATE` after an `Insert::onConflict()` that names no column. */
     case OnConflictUpdateWithoutTarget;
 
-    /** `RETURNING` on an INSERT, from `Insert::returning()`. */
+    /**
+     * `RETURNING` on an INSERT, from `Insert::returning()`.
+     *
+     * @deprecated every dialect renders it
+     */
     case InsertReturning;
 
     /** `RETURNING` on an UPDATE, from `Update::returning()`. */
     case UpdateReturning;
 
-    /** `RETURNING` on a DELETE, from `Delete::returning()`. */
+    /**
+     * `RETURNING` on a DELETE, from `Delete::returning()`.
+     *
+     * @deprecated every dialect renders it on a DELETE of one table; beside `using()`, a dialect
+     *             refuses {@see self::DeleteUsingReturning}
+     */
     case DeleteReturning;
 
     /**
-     * An alias on the table a DELETE deletes from, the second argument of `Delete::from()`, where the
-     * DELETE reads no other table: MariaDB's multi-table DELETE takes one in every version.
+     * An alias on the table a DELETE deletes from, the second argument of `Delete::from()`.
+     *
+     * @deprecated every dialect renders it
      */
     case DeleteAlias;
 
@@ -142,7 +152,11 @@ enum Feature
     /** An expression as an index's key, from `Index::columns()`. */
     case IndexExpression;
 
-    /** A descending index key, an `Order` with `Direction::DESC` in `Index::columns()`. */
+    /**
+     * A descending index key, an `Order` with `Direction::DESC` in `Index::columns()`.
+     *
+     * @deprecated every dialect renders it
+     */
     case DescendingIndex;
 
     /** `NULLS FIRST` or `NULLS LAST` on an index key, an `Order` that places them in `Index::columns()`. */
@@ -163,13 +177,22 @@ enum Feature
     /** A column's definition changed in place, from `Table::modifyColumn()`. */
     case ModifyColumn;
 
-    /** A generated column computed when it is read, from `Column::generatedAs()` without `stored`. */
+    /**
+     * A generated column computed when it is read, from `Column::generatedAs()` without `stored`.
+     *
+     * @deprecated every dialect renders it
+     */
     case VirtualGeneratedColumn;
 
     /** A generated column's expression changed in place, from `Table::modifyColumn()`. */
     case ModifyGeneratedColumn;
 
-    /** A column renamed, from `Table::renameColumn()`, or in a `Schema::diff()` given `$renamedColumns`. */
+    /**
+     * A column renamed, from `Table::renameColumn()`, or in a `Schema::diff()` given `$renamedColumns`.
+     *
+     * @deprecated every dialect renders it; beside another operation, a dialect refuses
+     *             {@see self::RenameWithOtherChanges}
+     */
     case RenameColumn;
 
     /** A rename beside another operation of the same `Table::alter()`. */

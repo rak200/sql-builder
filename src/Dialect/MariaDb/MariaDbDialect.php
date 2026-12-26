@@ -119,13 +119,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   prefix (see {@see PrivilegeRenderer}).
  * - **TRUNCATE TABLE** rejects PostgreSQL-only `RESTART IDENTITY` /
  *   `CONTINUE IDENTITY` and `CASCADE` / `RESTRICT`.
- * - **What arrived in a version**: `RETURNING` on DELETE renders from 10.0.5,
- *   on INSERT from 10.5 and on UPDATE from 13.0, an alias on DELETE from
- *   11.6, `SKIP LOCKED` from 10.6, `EXCEPT ALL`, `INTERSECT ALL` and
- *   `RENAME COLUMN` from 10.5, a descending index key from 10.8, `ORDER BY` and `LIMIT` on a
- *   multi-table DELETE from 11.8, and a foreign key dropped and added again by
- *   its name in one ALTER TABLE from 12.1 (see {@see supportedSince()}). Without a version, none of them does;
- *   {@see MariaDb105Dialect} renders for 10.5.
+ * - **What arrived in a version**: `RETURNING` on an UPDATE renders from 13.0
+ *   (see {@see supportedSince()}). All else renders from 12.3, the oldest version
+ *   the dialect takes.
  * - **Multi-table writes**: `Update::from()` and `Delete::using()` render as
  *   MariaDB's multi-table UPDATE and DELETE, which list the tables after
  *   `UPDATE` and before `FROM`; neither takes `RETURNING`, and the UPDATE
@@ -138,8 +134,7 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   {@see SelectRenderer}, {@see ViewRenderer} and {@see TableRenderer}).
  * - **What it runs as something else**: a `FULL` join, which it runs as an
  *   inner join, `SET DEFAULT` on a foreign key, which it runs as `RESTRICT`,
- *   a descending index key before 10.8, which it builds ascending, and an
- *   index `USING HASH`, which InnoDB builds as a B-tree, are rejected (see
+ *   and an index `USING HASH`, which InnoDB builds as a B-tree, are rejected (see
  *   {@see JoinRenderer}, {@see ForeignKeyRenderer} and {@see IndexRenderer}).
  *   So is a table's rename beside another operation in one ALTER TABLE, or
  *   under `ALGORITHM=COPY`, which can lose the table's foreign keys, and a
@@ -157,6 +152,9 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  */
 class MariaDbDialect extends DefaultDialect
 {
+    /** MariaDB 12.3, a long-term release. */
+    public const string MINIMUM_VERSION = '12.3';
+
     /** What the schema in `schema.table` is: a prefix of the table's name, or a database. */
     public private(set) SchemaNames $schemas = SchemaNames::Prefix;
 
@@ -167,7 +165,7 @@ class MariaDbDialect extends DefaultDialect
      * @param SchemaNames $schemas What the schema in `schema.table` is. The prefix needs no database but
      *                             the connection's. A program can use both, with a dialect for each.
      *
-     * @throws InvalidArgumentException when the version does not start with a digit
+     * @throws InvalidArgumentException when the version does not start with a digit, or is before 12.3
      */
     public function __construct(?string $version = null, SchemaNames $schemas = SchemaNames::Prefix)
     {
@@ -179,25 +177,15 @@ class MariaDbDialect extends DefaultDialect
     /**
      * The version of MariaDB from which this dialect renders a feature.
      *
-     * Each version is the first of the releases measured, 10.4 to 13.1, that runs the feature, but
-     * for `RETURNING` on DELETE: MariaDB documents it from 10.0.5, and 10.4, the oldest measured, runs
-     * it. A descending index key is from 10.8, the first that keeps one descending: 10.4 to 10.7 take
-     * `DESC` on a key and build it ascending.
+     * Each version is the first of the releases measured that runs the feature. What the oldest one the
+     * dialect takes runs has none.
      *
      * @return bool|string true for every version, false for none, or the first version that has it
      */
     public function supportedSince(Feature $feature): bool|string
     {
         return match ($feature) {
-            Feature::DeleteReturning => '10.0.5',
-            Feature::InsertReturning => '10.5',
-            Feature::DeleteAlias => '11.6',
-            Feature::DeleteUsingOrderByLimit => '11.8',
             Feature::UpdateReturning => '13.0',
-            Feature::LockSkipLocked => '10.6',
-            Feature::ExceptAll, Feature::IntersectAll, Feature::RenameColumn, Feature::RenameWithOtherChanges => '10.5',
-            Feature::DescendingIndex => '10.8',
-            Feature::RedefineForeignKey => '12.1',
             Feature::LockOf, Feature::DistinctOn, Feature::OnConflictConstraint, Feature::OnConflictWhere, Feature::UpdateFromOrderBy,
             Feature::UpdateFromReturning, Feature::DeleteUsingReturning,
             Feature::Merge, Feature::MergeReturning, Feature::LateralJoin, Feature::FullJoin, Feature::Cube,
@@ -264,7 +252,7 @@ class MariaDbDialect extends DefaultDialect
 
     /**
      * The values of an `Enum` or a `Set`, refusing one that ends with a space, which MariaDB drops
-     * without a warning on every version from 10.4 to 13.1.
+     * without a warning.
      *
      * @throws UnsupportedFeatureException for a value MariaDB would not keep as it is written
      * @throws InvalidArgumentException    for no value, a value given twice, or a length

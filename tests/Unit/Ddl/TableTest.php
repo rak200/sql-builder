@@ -467,8 +467,8 @@ final class TableTest extends TestCase
     {
         return [
             'the default' => [new DefaultDialect()],
-            'MariaDB' => [new MariaDbDialect('11.8')],
-            'PostgreSQL' => [new PostgresDialect('17')],
+            'MariaDB' => [new MariaDbDialect()],
+            'PostgreSQL' => [new PostgresDialect()],
             'SQLite' => [new SqliteDialect()],
         ];
     }

@@ -12,7 +12,6 @@ use Rak200\SqlBuilder\Common\Enum\Operator\Binary;
 use Rak200\SqlBuilder\Common\Expr;
 use Rak200\SqlBuilder\Common\Expression\Value;
 use Rak200\SqlBuilder\Dialect\DefaultDialect;
-use Rak200\SqlBuilder\Dialect\Postgres\Postgres15Dialect;
 use Rak200\SqlBuilder\Dialect\Postgres\PostgresDialect;
 use Rak200\SqlBuilder\Dialect\Renderer\Dml\MergeRenderer;
 use Rak200\SqlBuilder\Dml\Merge;
@@ -152,7 +151,7 @@ final class MergeTest extends TestCase
 
     public function testToSqlRendersWithTheGivenDialect(): void
     {
-        $sql = Merge::create()->into('t')->using('s')->on(Expr::raw('TRUE'))->whenMatchedDelete()->toSql(new Postgres15Dialect());
+        $sql = Merge::create()->into('t')->using('s')->on(Expr::raw('TRUE'))->whenMatchedDelete()->toSql(new PostgresDialect());
 
         $this->assertSame('MERGE INTO "t" USING "s" ON TRUE WHEN MATCHED THEN DELETE', $sql);
     }
@@ -230,7 +229,7 @@ final class MergeTest extends TestCase
         $sql = Merge::create()->into('t')->using('s')->on(Expr::raw('TRUE'))
             ->whenNotMatchedInsert(['a'], [Expr::ref('s.a')])
             ->returning('a')
-            ->toSql(new PostgresDialect('17'))
+            ->toSql(new PostgresDialect())
         ;
 
         $this->assertSame('MERGE INTO "t" USING "s" ON TRUE WHEN NOT MATCHED THEN INSERT ("a") VALUES ("s"."a") RETURNING "a"', $sql);
