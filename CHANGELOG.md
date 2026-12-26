@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.0](https://github.com/rak200/sql-builder/compare/0.20.0...0.21.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* on MariaDB, `Expr::uuid()` throws for a value that is not a whole UUID, in a search too, where one by such an id found nothing; check an id that comes from a request first
+
+### Bug Fixes
+
+* refuse a text that is not a UUID on MariaDB, which stored it as NULL or as another UUID ([#217](https://github.com/rak200/sql-builder/issues/217)) ([767df1a](https://github.com/rak200/sql-builder/commit/767df1a733f839f392f7af73ca23b73162906d27))
+
 ## [0.20.0](https://github.com/rak200/sql-builder/compare/0.19.1...0.20.0) (2026-12-26)
 
 
