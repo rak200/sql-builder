@@ -17,7 +17,7 @@ use Rak200\SqlBuilder\Dialect\Dialect;
  * Pairs the rendered SQL, whose every placeholder is a positional `?`, with the values for those
  * placeholders in order, ready for {@see PDO::prepare()} on any engine and in either prepare mode.
  * {@see bindTo()} binds each value with its type, which `PDOStatement::execute($parameters)` cannot:
- * it sends every value as a string, and `false` arrives as `''`.
+ * it sends every value as a string, where `false` arrives as `''` and a float is rounded.
  *
  * Every value is one PDO can bind: null, a bool, an int, a float or a string. The dialect the
  * statement was prepared for converts any other value it was given, through
@@ -191,6 +191,11 @@ final class PreparedStatement implements JsonSerializable
      * Bind every value to a statement PDO prepared from {@see $sql}, each with its type from
      * {@see types()}, so that it runs with `execute()` and no arguments.
      *
+     * A float goes as text with every digit it needs to read back as itself, and a whole one of up to
+     * 17 digits without a decimal point, so that an integer column takes it. PDO would round it to the
+     * digits of the `precision` setting, 14 by default, and the engine would store another value, or
+     * look for one.
+     *
      * @param PDOStatement $statement the statement `PDO::prepare($this->sql)` returned
      *
      * @return PDOStatement the statement given, its values bound
@@ -200,7 +205,7 @@ final class PreparedStatement implements JsonSerializable
         $types = $this->types();
 
         foreach (array_values($this->parameters) as $index => $value) {
-            $statement->bindValue($index + 1, $value, $types[$index]);
+            $statement->bindValue($index + 1, is_float($value) ? sprintf('%.*H', -1, $value) : $value, $types[$index]);
         }
 
         return $statement;

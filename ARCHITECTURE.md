@@ -343,6 +343,14 @@ then divide by as an integer; it also stops at the `precision` setting's 14 digi
 `0.1 + 0.2` as `0.3`. The literal is the shortest that reads back as the same double, which reads
 neither setting nor the locale. INF and NAN have no literal that every engine reads, and are refused.
 
+**A bound float keeps every digit too, without the decimal point a literal needs.** PDO has no type for
+a float and rounds it to the digits of the `precision` setting, so the engine would store another value
+than the one inlined, without an error. `PreparedStatement::bindTo()`, the one place that hands PDO a
+value, therefore writes the text itself, and `$parameters` keeps the float for whoever reads it. A whole
+one gets no `.0`, because PostgreSQL refuses `2.0` for an `INTEGER`. The price is a float that is only
+nearly whole, such as `19.99 * 100`: PDO's rounding would make it an integer, and with every digit
+PostgreSQL refuses it for an `INTEGER`, as it refuses any other fraction.
+
 ## A value predicate's second operand is a value
 
 **`Expr::binary()` reads a plain string on either side as a column, and the value predicates,
