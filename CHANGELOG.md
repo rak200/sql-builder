@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.1](https://github.com/rak200/sql-builder/compare/0.19.0...0.19.1) (2026-12-26)
+
+
+### Features
+
+* add ENUM and SET columns, with the values each takes ([#195](https://github.com/rak200/sql-builder/issues/195)) ([7bdc867](https://github.com/rak200/sql-builder/commit/7bdc867e93908dd4aeb556683f2169bfb0f6dca0))
+* add the grant option and privileges on sequences to Grant and Revoke ([#200](https://github.com/rak200/sql-builder/issues/200)) ([a8d45a2](https://github.com/rak200/sql-builder/commit/a8d45a270ee303463d70c178467931bb22fe7e9a))
+* give a table its character set and collation, with charset() ([#199](https://github.com/rak200/sql-builder/issues/199)) ([6fdeb27](https://github.com/rak200/sql-builder/commit/6fdeb27f5144a4c9758f7871d7f1682c540be944))
+* state a column's UNSIGNED, character set, collation and ON UPDATE ([#192](https://github.com/rak200/sql-builder/issues/192)) ([73a2c56](https://github.com/rak200/sql-builder/commit/73a2c5692b4031a57301c6cf4e304a152b4a11e6))
+
+
+### Bug Fixes
+
+* add a CHECK by a dropped foreign key's name in an ALTER TABLE of its own ([#209](https://github.com/rak200/sql-builder/issues/209)) ([f4e6a5d](https://github.com/rak200/sql-builder/commit/f4e6a5d6b09444fae4d3b9ad03225c489cf45d6d))
+* bind a float with every digit, as it is written inline ([#212](https://github.com/rak200/sql-builder/issues/212)) ([070b911](https://github.com/rak200/sql-builder/commit/070b911a7ef00da19c4bc51069ba4a5293a2e95d))
+* count the numbers a version leaves out as zero, so 13 is 13.0 ([#208](https://github.com/rak200/sql-builder/issues/208)) ([4fce997](https://github.com/rak200/sql-builder/commit/4fce997df27448ecba97dce913d635b4c5db4cf7))
+* refuse a GROUPS window frame on MariaDB, which has no such frame ([#210](https://github.com/rak200/sql-builder/issues/210)) ([88fa013](https://github.com/rak200/sql-builder/commit/88fa0137c90f105d5c8710a27b739f59e95f2c7b))
+
 ## [0.19.0](https://github.com/rak200/sql-builder/compare/0.18.0...0.19.0) (2026-12-25)
 
 
