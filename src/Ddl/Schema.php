@@ -454,7 +454,8 @@ class Schema implements Reversible
      * the two differ; null where they do not.
      *
      * A comment one of them has and the other lacks is an empty one on the other, which removes it
-     * where the engine keeps a comment apart from the definition, as PostgreSQL does.
+     * where the engine keeps a comment apart from the definition, as PostgreSQL does. The values are
+     * compared apart, as the default dialect writes an `Enum` that names its type by that name alone.
      *
      * @param bool $recharset whether the column takes its table's character set, which changes, so that the two
      *                        differ even where they are written alike
@@ -470,7 +471,7 @@ class Schema implements Reversible
         }
 
         [$from, $to] = [self::settled($was, $column->name, $wasKeyed), self::settled($column, $column->name, $keyed)];
-        if (!$recharset && self::columnSql($from) === self::columnSql($to)) {
+        if (!$recharset && $from->values === $to->values && self::columnSql($from) === self::columnSql($to)) {
             return null;
         }
 

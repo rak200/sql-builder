@@ -26,6 +26,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\RegexpExpressionRenderer as Defaul
 use Rak200\SqlBuilder\Dialect\Renderer\Common\StringAggExpressionRenderer as DefaultStringAggExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UnaryExpressionRenderer as DefaultUnaryExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\EnumTypeRenderer as DefaultEnumTypeRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ForeignKeyRenderer as DefaultForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer as DefaultIndexRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\PrivilegeRenderer as DefaultPrivilegeRenderer;
@@ -45,6 +46,7 @@ use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\CastExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\DateAddExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\DeleteRenderer;
+use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\EnumTypeRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ExtractExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Sqlite\Renderer\GroupingExpressionRenderer;
@@ -130,7 +132,7 @@ class SqliteDialect extends DefaultDialect
             Feature::UpdateFromOrderBy, Feature::DeleteUsingOrderByLimit, Feature::Merge, Feature::MergeReturning, Feature::LateralJoin,
             Feature::Rollup, Feature::Cube, Feature::GroupingSets, Feature::CaseInsensitiveRegexp, Feature::IndexInTable,
             Feature::ModifyColumn, Feature::RenameWithOtherChanges, Feature::RedefineForeignKey, Feature::NullsDistinct, Feature::Schemas,
-            Feature::Sequences, Feature::DropSequenceCascade, Feature::RowLocking, Feature::LockSkipLocked, Feature::LockOf,
+            Feature::Sequences, Feature::DropSequenceCascade, Feature::EnumTypes, Feature::RowLocking, Feature::LockSkipLocked, Feature::LockOf,
             Feature::LockWithGrouping, Feature::LockInSetOperation, Feature::ExceptAll, Feature::IntersectAll,
             Feature::DistinctOn, Feature::IndexNullsPlacement, Feature::IndexInclude, Feature::NonBTreeIndex,
             Feature::ConcurrentIndex, Feature::ModifyGeneratedColumn, Feature::Comments, Feature::CommentInTable, Feature::NotValidConstraint,
@@ -254,6 +256,11 @@ class SqliteDialect extends DefaultDialect
     protected function sequenceRenderer(): DefaultSequenceRenderer
     {
         return $this->sequenceRenderer ??= new SequenceRenderer($this);
+    }
+
+    protected function enumTypeRenderer(): DefaultEnumTypeRenderer
+    {
+        return $this->enumTypeRenderer ??= new EnumTypeRenderer($this);
     }
 
     protected function privilegeRenderer(): DefaultPrivilegeRenderer

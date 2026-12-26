@@ -77,6 +77,7 @@ the components under `Rak200\SqlBuilder\`.
 | `renderColumn()` | `Ddl\Column` | `Ddl\ColumnRenderer` | `columnRenderer()` |
 | `renderView()` | `Ddl\View` | `Ddl\ViewRenderer` | `viewRenderer()` |
 | `renderSequence()` | `Ddl\Sequence` | `Ddl\SequenceRenderer` | `sequenceRenderer()` |
+| `renderEnumType()` | `Ddl\EnumType` | `Ddl\EnumTypeRenderer` | `enumTypeRenderer()` |
 | `renderIndex()` | `Ddl\Index` | `Ddl\IndexRenderer` | `indexRenderer()` |
 | `renderIndexDefinition()` | `Ddl\Index`, inside its `Ddl\Table` | `Ddl\IndexRenderer::renderDefinition()` | `indexRenderer()` |
 | `renderSchema()` | `Ddl\Schema` | `Ddl\SchemaRenderer` | `schemaRenderer()` |
@@ -141,7 +142,9 @@ protected `columnSize()`, even where its name for the type takes none, as SQLite
 MariaDB's `BINARY(16)` do: it refuses a scale on any type but `Decimal`, and a `Decimal`'s precision
 of 0. For an `Enum` and a `Set` it gives the values instead, through the protected `columnValues()`,
 which MariaDB overrides to refuse one that ends with a space; PostgreSQL's and SQLite's `columnType()`
-refuse both types.
+refuse both types. For an `Enum` that names an [enumerated type](ddl.md#enumerated-type), the default
+`columnType()` and PostgreSQL's write that name in place of the size, and MariaDB's goes on writing
+the values.
 
 A dialect or a renderer that takes a name apart does it with `Name`, which leaves an
 [escaped dot](names.md) in its part. `Name::parts()` gives the parts as they are written, and
@@ -172,6 +175,7 @@ Each extends the default renderer of the same name and changes only what its eng
 | `ConcatExpressionRenderer` | writes `CONCAT()`, as MariaDB reads the standard operator as a logical OR |
 | `DateAddExpressionRenderer` | writes `DATE_ADD(x, INTERVAL n unit)`, which keeps a `DATE` a `DATE` |
 | `DeleteRenderer` | writes `USING` as a multi-table DELETE, `DELETE x FROM t AS x, s`, and refuses `RETURNING` there |
+| `EnumTypeRenderer` | refuses every statement of an enumerated type, since each `ENUM` column holds its own values |
 | `ForeignKeyRenderer` | refuses `SET DEFAULT`, which MariaDB takes without an error and runs as `RESTRICT` |
 | `FunctionExpressionRenderer` | moves an aggregate's filter into its argument, as a `CASE` that gives NULL for a row it leaves out, and refuses it on any function but `COUNT`, `SUM`, `AVG`, `MIN` and `MAX` |
 | `GroupingExpressionRenderer` | refuses `CUBE`, `GROUPING SETS`, and a `ROLLUP` that `WITH ROLLUP` cannot express |
@@ -225,7 +229,7 @@ given, so one renderer serves every version. `MariaDbDialect` also overrides `un
 | `PrivilegeRenderer` | refuses the privileges to define a table, and a host in a user's name |
 | `SetRenderer` | refuses an operand that locks its rows |
 | `StringAggExpressionRenderer` | casts the value to `TEXT`, the one type PostgreSQL's `STRING_AGG()` takes |
-| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index added or dropped, a statement of its own in `renderStatements()`; refuses the validation of a constraint beside any operation but another, and gives the validations beside each other a statement of their own there; refuses a schema in a table's new name, and `lock()` and `algorithm()`; refuses a comment, and gives each a `COMMENT ON` there; translates `MODIFY COLUMN` into `ALTER COLUMN`, and a generated column's into `SET EXPRESSION`, keeping an identity that the change says was one, leaving out a type or an expression that it says stays the same, and refusing a column that it says was written, stored or virtual and becomes another; gives a change of type and one of a generated column's expression an ALTER TABLE each in `renderStatements()` |
+| `TableRenderer` | refuses a rename beside another operation, and gives it, and each index added or dropped, a statement of its own in `renderStatements()`; refuses the validation of a constraint beside any operation but another, and gives the validations beside each other a statement of their own there; refuses a schema in a table's new name, and `lock()` and `algorithm()`; refuses a comment, and gives each a `COMMENT ON` there; translates `MODIFY COLUMN` into `ALTER COLUMN`, with a `USING` for a column that becomes of an enumerated type, and a generated column's into `SET EXPRESSION`, keeping an identity that the change says was one, leaving out a type or an expression that it says stays the same, and refusing a column that it says was written, stored or virtual and becomes another; gives a change of type and one of a generated column's expression an ALTER TABLE each in `renderStatements()` |
 | `UpdateRenderer` | refuses `ORDER BY` and `LIMIT`, which PostgreSQL's UPDATE has no form of |
 | `UuidInputExpressionRenderer` | casts a literal or a placeholder with `::uuid` |
 | `ViewRenderer` | refuses `CREATE VIEW IF NOT EXISTS`, where `orReplace()` is the PostgreSQL form |
@@ -245,6 +249,7 @@ renderers, which write PostgreSQL's forms on `jsonb`.
 | `ColumnRenderer` | renders `autoIncrement()` as `AUTOINCREMENT`, and refuses it on a column that is not the whole primary key or that has a default; puts a default that is not a literal in parentheses; refuses a primary key on a generated column, `ON UPDATE CURRENT_TIMESTAMP`, and a comment |
 | `DateAddExpressionRenderer` | moves the date with `DATETIME()`, and steps a move by months or years back to the last day of the month it would pass |
 | `DeleteRenderer` | writes `USING` as `WHERE EXISTS (SELECT 1 FROM …)` around the WHERE, through its `renderUsing()` and `renderWhere()`; refuses `ORDER BY` and `LIMIT` |
+| `EnumTypeRenderer` | refuses every statement of an enumerated type, as SQLite has none |
 | `ExtractExpressionRenderer` | reads the part with `STRFTIME()`, cast to an integer |
 | `ForeignKeyRenderer` | refuses a parent table named with a schema |
 | `GroupingExpressionRenderer` | refuses `ROLLUP`, `CUBE` and `GROUPING SETS` |

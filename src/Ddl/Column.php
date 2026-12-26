@@ -44,6 +44,7 @@ class Column implements ExpressionInterface
      * @param null|string              $collation                the collation of a text, or null for the default
      * @param bool                     $onUpdateCurrentTimestamp whether an UPDATE that changes the row sets the column to the time it runs
      * @param list<string>             $values                   the values an `Enum` or a `Set` takes, in their order
+     * @param null|string              $enumType                 the enumerated type an `Enum` is of, by its name, or null for none
      */
     public function __construct(
         /** The column name. */
@@ -87,7 +88,9 @@ class Column implements ExpressionInterface
          *
          * @var list<string>
          */
-        public private(set) array $values = []
+        public private(set) array $values = [],
+        /** The enumerated type an `Enum` is of where the engine keeps one apart, by its name, or null for none. */
+        public private(set) ?string $enumType = null
     ) {}
 
     /** Create a column definition with the given name and data type. */
@@ -207,6 +210,21 @@ class Column implements ExpressionInterface
     public function values(array $values): static
     {
         $this->values = $values;
+
+        return $this;
+    }
+
+    /**
+     * Name the enumerated type an `Enum` is of, which {@see EnumType} creates, or null for none.
+     *
+     * PostgreSQL keeps the values in the type, and its dialect writes the column by the type's name alone.
+     * MariaDB keeps them in the column, and its dialect writes {@see values()} and leaves the name out. So
+     * a column given both is one definition for the two. The name is read as a table's is, a dot between a
+     * schema and a name.
+     */
+    public function enumType(?string $enumType): static
+    {
+        $this->enumType = $enumType;
 
         return $this;
     }

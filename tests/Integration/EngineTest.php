@@ -34,6 +34,7 @@ use Rak200\SqlBuilder\Ddl\Enum\AlterLock;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
 use Rak200\SqlBuilder\Ddl\Enum\IndexMethod;
 use Rak200\SqlBuilder\Ddl\Enum\Privilege;
+use Rak200\SqlBuilder\Ddl\EnumType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Grant;
 use Rak200\SqlBuilder\Ddl\Index;
@@ -1598,20 +1599,6 @@ final class EngineTest extends TestCase
     }
 
     /**
-     * Each engine with PDO preparing on the server, then emulating the prepare.
-     *
-     * @return iterable<string, array{'mariadb'|'postgres', bool}>
-     */
-    public static function engines(): iterable
-    {
-        foreach (['mariadb' => 'MariaDB', 'postgres' => 'PostgreSQL'] as $engine => $name) {
-            yield "{$name}, native prepares" => [$engine, false];
-
-            yield "{$name}, emulated prepares" => [$engine, true];
-        }
-    }
-
-    /**
      * The same in a schema of PostgreSQL's (#174): the table is created there, renamed and renamed back
      * by the reverse, referenced by another, and its index dropped from the schema. A name taken from the
      * catalog and escaped is the table's again. PostgreSQL runs DDL inside a transaction, and the case
@@ -2876,6 +2863,139 @@ final class EngineTest extends TestCase
     }
 
     /**
+     * One definition of an `Enum` gives one answer on both engines (#198): MariaDB keeps the values in
+     * the column, and PostgreSQL in the type the column names, made first. Each takes a value that is
+     * bound and the default, refuses one out of the list, sorts by the order of the list, and searches
+     * the text of a value through a cast.
+     *
+     * @param 'mariadb'|'postgres' $engine
+     */
+    #[DataProvider('engines')]
+    public function testAnEnumIsOneDefinitionOnBothEngines(string $engine, bool $emulate): void
+    {
+        $this->open($engine, $emulate);
+        $values = ['new', 'paid', 'cancelled'];
+        $name = $engine === 'postgres' ? 'pg_temp.sqlb_status' : 'sqlb_status';
+        $create = Table::create('sqlb_en')->column(Column::create('id', DataType::Int))->column(Column::create('status', DataType::Enum)->values($values)->enumType($name)->nullable(false)->default('new'));
+
+        if ($this->dialect->supports(Feature::EnumTypes)) {
+            $this->execute(EnumType::create($name)->values($values)->toSql($this->dialect));
+        }
+
+        $this->execute(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $create->toSql($this->dialect)));
+        $this->change(Insert::create()->into('sqlb_en')->columns('id', 'status')->values(1, 'cancelled')->values(2, 'paid')->prepare($this->dialect));
+        $this->change(Insert::create()->into('sqlb_en')->columns('id')->values(3)->prepare($this->dialect));
+        $this->assertFalse($this->writes("INSERT INTO sqlb_en VALUES (4, 'lost')"));
+
+        $sorted = Select::create()->select('status')->from('sqlb_en')->orderBy('status');
+        $this->assertSame($values, $this->rows($sorted->prepare($this->dialect)));
+        $this->assertSame(['new', 'cancelled'], $this->rows((clone $sorted)->where(Expr::in('status', ['cancelled', 'new']))->prepare($this->dialect)));
+        $this->assertSame(['paid'], $this->rows((clone $sorted)->where(Expr::startsWith(Expr::cast('status', CastType::Text), 'p'))->prepare($this->dialect)));
+    }
+
+    /**
+     * Each engine with PDO preparing on the server, then emulating the prepare.
+     *
+     * @return iterable<string, array{'mariadb'|'postgres', bool}>
+     */
+    public static function engines(): iterable
+    {
+        foreach (['mariadb' => 'MariaDB', 'postgres' => 'PostgreSQL'] as $engine => $name) {
+            yield "{$name}, native prepares" => [$engine, false];
+
+            yield "{$name}, emulated prepares" => [$engine, true];
+        }
+    }
+
+    /**
+     * A `VARCHAR` with a `Check` of its values becomes a column of a type, and goes back (#198), with its
+     * rows and its default, which PostgreSQL casts to no type by itself. What it sorts by changes: the
+     * order of the list, not of the text. The type is made in the session's own schema, and goes with it.
+     */
+    #[DataProvider('postgres')]
+    public function testATextBecomesOfAnEnumeratedTypeAndGoesBack(string $engine, bool $emulate): void
+    {
+        $this->open('postgres', $emulate);
+        $values = ['new', 'paid', 'cancelled'];
+        $table = static fn (Column $status): Table => Table::create('sqlb_en')->column($status->nullable(false)->default('new'));
+        $text = $table(Column::create('status', DataType::VarChar)->length(10))->constraint(Check::create('sqlb_en_ck')->condition(Expr::in('status', $values)));
+        $enum = $table(Column::create('status', DataType::Enum)->values($values)->enumType('pg_temp.sqlb_status'));
+        $create = EnumType::create('pg_temp.sqlb_status')->values($values);
+        $diff = Schema::diff($text, $enum);
+
+        $this->execute(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $text->toSql($this->dialect)));
+        $this->execute("INSERT INTO sqlb_en VALUES ('paid'), ('cancelled'), (DEFAULT)");
+        $sorted = fn (): array => array_column($this->table('SELECT status FROM sqlb_en ORDER BY status'), 0);
+        $this->assertSame(['cancelled', 'new', 'paid'], $sorted());
+        $this->assertSame(['character varying(10)', "'new'::character varying"], $this->typeAndDefault('sqlb_en', 'status'));
+
+        $this->apply($create, $diff);
+        $this->assertSame($values, $sorted());
+        $this->assertSame(['sqlb_status', "'new'::sqlb_status"], $this->typeAndDefault('sqlb_en', 'status'));
+
+        $this->apply($diff->reverse(), $create->reverse());
+        $this->assertSame(['cancelled', 'new', 'paid'], $sorted());
+        $this->assertSame(['character varying(10)', "'new'::character varying"], $this->typeAndDefault('sqlb_en', 'status'));
+        $this->assertFalse($this->writes("INSERT INTO sqlb_en VALUES ('lost')"));
+        $this->assertSame([], $this->table("SELECT typname FROM pg_type WHERE typname = 'sqlb_status'"));
+    }
+
+    /**
+     * What each change of a type does to a column of it (#198). A value goes where it is put, and one
+     * renamed is so in the rows. A type renamed is followed by the column. A change of the column that
+     * says nothing of what it was, and one that keeps its type, write no row again. No statement takes a
+     * value out, so a second type does it, and the column moves to that. A type in use is not dropped,
+     * and `cascade()` takes the column with it.
+     */
+    #[DataProvider('postgres')]
+    public function testAnEnumeratedTypeChangesUnderItsColumns(string $engine, bool $emulate): void
+    {
+        $this->open('postgres', $emulate);
+        $status = static fn (string $type, string ...$values): Column => Column::create('status', DataType::Enum)->values(array_values($values))->enumType("pg_temp.{$type}")->default('new');
+        $table = static fn (string $type, string ...$values): Table => Table::create('sqlb_en')->column(Column::create('id', DataType::Int))->column($status($type, ...$values));
+        $sorted = fn (): array => array_column($this->table('SELECT status FROM sqlb_en ORDER BY status'), 0);
+        $file = fn (): ?string => $this->table("SELECT relfilenode FROM pg_class WHERE oid = 'sqlb_en'::regclass")[0][0];
+
+        $this->apply(EnumType::create('pg_temp.sqlb_status')->values(['new', 'void']));
+        $this->execute(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $table('sqlb_status', 'new', 'void')->toSql($this->dialect)));
+        $this->execute("INSERT INTO sqlb_en (id, status) VALUES (1, 'void'), (2, 'new')");
+
+        $this->apply(
+            EnumType::alter('pg_temp.sqlb_status')->addValue('paid', before: 'void'),
+            EnumType::alter('pg_temp.sqlb_status')->addValue("can't", after: 'paid'),
+            EnumType::alter('pg_temp.sqlb_status')->addValue('paid', ifNotExists: true),
+            EnumType::alter('pg_temp.sqlb_status')->addValue('last'),
+        );
+        $this->execute("INSERT INTO sqlb_en (id, status) VALUES (3, 'last'), (4, 'can''t'), (5, 'paid')");
+        $this->assertSame(['new', 'paid', "can't", 'void', 'last'], $sorted());
+
+        $written = $file();
+        $longer = Schema::diff($table('sqlb_status', 'new', 'void'), $table('sqlb_status', 'new', 'paid', "can't", 'void', 'last'));
+        $this->apply($longer, Table::alter('sqlb_en')->modifyColumn($status('sqlb_status')->default('paid')));
+        $this->assertSame($written, $file());
+        $this->assertSame(['sqlb_status', "'paid'::sqlb_status"], $this->typeAndDefault('sqlb_en', 'status'));
+
+        $renamed = EnumType::alter('pg_temp.sqlb_status')->renameValue('void', 'cancelled');
+        $this->apply($renamed);
+        $this->assertSame(['new', 'paid', "can't", 'cancelled', 'last'], $sorted());
+        $this->apply($renamed->reverse(), EnumType::alter('pg_temp.sqlb_status')->renameTo('sqlb_old'));
+        $this->assertSame(['sqlb_old', "'paid'::sqlb_old"], $this->typeAndDefault('sqlb_en', 'status'));
+
+        $this->execute("DELETE FROM sqlb_en WHERE status IN ('last', 'can''t')");
+        $this->apply(
+            EnumType::create('pg_temp.sqlb_status')->values(['void', 'paid', 'new']),
+            Table::alter('sqlb_en')->modifyColumn($status('sqlb_status'), from: $status('sqlb_old')),
+            EnumType::drop('pg_temp.sqlb_old'),
+        );
+        $this->assertSame(['void', 'paid', 'new'], $sorted());
+        $this->assertSame(['sqlb_status', "'new'::sqlb_status"], $this->typeAndDefault('sqlb_en', 'status'));
+
+        $this->assertFalse($this->writes(EnumType::drop('pg_temp.sqlb_status')->restrict()->toSql($this->dialect)));
+        $this->apply(EnumType::drop('pg_temp.sqlb_status')->cascade(), EnumType::drop('pg_temp.sqlb_status')->ifExists());
+        $this->assertSame([['1'], ['2'], ['5']], $this->table('SELECT * FROM sqlb_en ORDER BY id'));
+    }
+
+    /**
      * A column's collation on PostgreSQL, which changes with its type, stays where neither changes, and
      * goes back to the type's own where the new definition names none. A name that holds a dot is found
      * by its escape, and one with its schema by both.
@@ -3698,6 +3818,26 @@ final class EngineTest extends TestCase
         $this->assertIsString($definition);
 
         return (string) preg_replace('/ ON pg_temp(_\d+)?\./', ' ON ', $definition);
+    }
+
+    /** Run every statement each one renders, in their order. */
+    private function apply(Statement ...$statements): void
+    {
+        foreach ($statements as $statement) {
+            foreach ($statement->toStatements($this->dialect) as $sql) {
+                $this->execute($sql);
+            }
+        }
+    }
+
+    /**
+     * The type of a column on PostgreSQL, as the server writes it, and its default.
+     *
+     * @return list<?string>
+     */
+    private function typeAndDefault(string $table, string $column): array
+    {
+        return $this->table("SELECT format_type(a.atttypid, a.atttypmod), pg_get_expr(d.adbin, d.adrelid) FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum WHERE a.attrelid = '{$table}'::regclass AND a.attname = '{$column}'")[0];
     }
 
     /** Whether the server runs a statement, rather than rejecting it. */

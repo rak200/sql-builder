@@ -51,6 +51,7 @@ use Rak200\SqlBuilder\Common\Window;
 use Rak200\SqlBuilder\Ddl\Check;
 use Rak200\SqlBuilder\Ddl\Column;
 use Rak200\SqlBuilder\Ddl\Enum\DataType;
+use Rak200\SqlBuilder\Ddl\EnumType;
 use Rak200\SqlBuilder\Ddl\ForeignKey;
 use Rak200\SqlBuilder\Ddl\Grant;
 use Rak200\SqlBuilder\Ddl\Index;
@@ -355,14 +356,19 @@ abstract class Dialect
      * The type a column renders with, its size and its attributes included.
      *
      * Default: the `DataType` case's SQL name, followed by {@see columnSize()} and {@see
-     * columnAttributes()}. A dialect whose engine names types differently overrides it, as PostgreSQL
+     * columnAttributes()}, or the name of its enumerated type in place of the first two for a column
+     * that gives one. A dialect whose engine names types differently overrides it, as PostgreSQL
      * does; both the column definition and PostgreSQL's `ALTER COLUMN … TYPE` read it.
      *
-     * @throws InvalidArgumentException where {@see columnSize()} refuses the size, or {@see columnAttributes()} an attribute
+     * @throws InvalidArgumentException where {@see columnSize()} refuses the size, or {@see columnAttributes()} an attribute, and for an enumerated type on a column that is no `Enum` or has a length
      */
     public function columnType(Column $column): string
     {
-        return $column->type->value . $this->columnSize($column) . $this->columnAttributes($column);
+        $type = $column->enumType === null
+            ? $column->type->value . $this->columnSize($column)
+            : $this->enumTypeName($column, $column->enumType);
+
+        return $type . $this->columnAttributes($column);
     }
 
     /**
@@ -463,6 +469,9 @@ abstract class Dialect
 
     /** Render a CREATE, ALTER or DROP SEQUENCE statement. */
     abstract public function renderSequence(Sequence $component): string;
+
+    /** Render a CREATE, ALTER or DROP TYPE statement. */
+    abstract public function renderEnumType(EnumType $component): string;
 
     /** Render a CREATE or DROP INDEX statement. */
     abstract public function renderIndex(Index $component): string;
@@ -680,6 +689,7 @@ abstract class Dialect
             $expression instanceof Column => $this->renderColumn($expression),
             $expression instanceof View => $this->renderView($expression),
             $expression instanceof Sequence => $this->renderSequence($expression),
+            $expression instanceof EnumType => $this->renderEnumType($expression),
             $expression instanceof Index => $this->renderIndex($expression),
             $expression instanceof Schema => $this->renderSchema($expression),
             $expression instanceof Grant => $this->renderGrant($expression),
@@ -839,6 +849,24 @@ abstract class Dialect
 
         return ($column->charset === null ? '' : ' CHARACTER SET ' . $this->quoteSingleIdentifier($column->charset))
             . ($column->collation === null ? '' : ' COLLATE ' . $this->quoteIdentifier($column->collation));
+    }
+
+    /**
+     * The name of the enumerated type an `Enum` column is of, as the statements of the type write it.
+     *
+     * @throws InvalidArgumentException for a column of another `DataType`, or one with a length
+     */
+    private function enumTypeName(Column $column, string $name): string
+    {
+        if ($column->type !== DataType::Enum) {
+            throw new InvalidArgumentException("An enumerated type goes on an ENUM column alone, and {$column->name} is {$column->type->value}.");
+        }
+
+        if ($column->length !== null || $column->scale !== null) {
+            throw new InvalidArgumentException("An enumerated type takes no length; drop the length of {$column->name}.");
+        }
+
+        return $this->quoteIdentifier($this->resolveTableName($name));
     }
 
     /** The version a connection's server reports, or an empty string where it reports none. */

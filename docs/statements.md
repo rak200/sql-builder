@@ -36,7 +36,7 @@ use Rak200\SqlBuilder\Prepared\PreparedStatement;
 | Builder | Its type, a `Statement` too | What that adds |
 |---------|-----------------------------|----------------|
 | `Select`, `Set`, `Insert`, `Update`, `Delete`, `Merge` | `PreparableStatement` | `prepare()`, its values apart from its SQL |
-| `Table`, `Index`, `View`, `Sequence`, `Schema`, `Grant`, `Revoke` | [`Reversible`](migrations.md) | `reverse()`, the statement that undoes it |
+| `Table`, `Index`, `View`, `Sequence`, `EnumType`, `Schema`, `Grant`, `Revoke` | [`Reversible`](migrations.md) | `reverse()`, the statement that undoes it |
 
 **A fragment is none of them.** An `Expr`, a `Join`, a `Cte`, a `Column` definition or a constraint has
 a `toSql()` as well, but no server runs one by itself, so a function that takes a `Statement` refuses

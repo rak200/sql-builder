@@ -16,6 +16,7 @@ use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ColumnRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ConcatExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DateAddExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\DeleteRenderer;
+use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\EnumTypeRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ExcludedExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\ForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\MariaDb\Renderer\FunctionExpressionRenderer;
@@ -64,6 +65,7 @@ use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidInputExpressionRenderer as Def
 use Rak200\SqlBuilder\Dialect\Renderer\Common\UuidOutputExpressionRenderer as DefaultUuidOutputExpressionRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Common\WindowRenderer as DefaultWindowRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ColumnRenderer as DefaultColumnRenderer;
+use Rak200\SqlBuilder\Dialect\Renderer\Ddl\EnumTypeRenderer as DefaultEnumTypeRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\ForeignKeyRenderer as DefaultForeignKeyRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\IndexRenderer as DefaultIndexRenderer;
 use Rak200\SqlBuilder\Dialect\Renderer\Ddl\PrivilegeRenderer as DefaultPrivilegeRenderer;
@@ -190,7 +192,7 @@ class MariaDbDialect extends DefaultDialect
             Feature::UpdateFromReturning, Feature::DeleteUsingReturning,
             Feature::Merge, Feature::MergeReturning, Feature::LateralJoin, Feature::FullJoin, Feature::Cube,
             Feature::GroupingSets, Feature::GroupsFrame, Feature::ForeignKeySetDefault, Feature::NullsDistinct, Feature::TemporaryView,
-            Feature::Schemas, Feature::DropSequenceCascade, Feature::IndexExpression, Feature::IndexNullsPlacement,
+            Feature::Schemas, Feature::DropSequenceCascade, Feature::EnumTypes, Feature::IndexExpression, Feature::IndexNullsPlacement,
             Feature::PartialIndex, Feature::IndexInclude, Feature::NonBTreeIndex, Feature::NotValidConstraint,
             Feature::FutureTablesPrivileges, Feature::SchemaPrivileges, Feature::SequencePrivileges, Feature::TruncatePrivilege,
             Feature::AllPrivilegesOnColumns, Feature::GrantOptionPerPrivilege, Feature::RevokeAllWithGrantOption, Feature::RevokeCascade => false,
@@ -231,11 +233,13 @@ class MariaDbDialect extends DefaultDialect
      * `TIMESTAMP`, the type MariaDB keeps a point in time in, in UTC, and reads in the session's time
      * zone.
      *
+     * An `Enum` renders with its values, whether or not it names a type for PostgreSQL.
+     *
      * @throws InvalidArgumentException where {@see columnSize()} refuses the size, or {@see columnAttributes()} an attribute
      */
     public function columnType(Column $column): string
     {
-        $type = parent::columnType($column);
+        $type = parent::columnType($column->type === DataType::Enum ? (clone $column)->enumType(null) : $column);
 
         return match ($column->type) {
             DataType::Jsonb => 'JSON' . $this->columnSize($column),
@@ -376,6 +380,11 @@ class MariaDbDialect extends DefaultDialect
     protected function sequenceRenderer(): DefaultSequenceRenderer
     {
         return $this->sequenceRenderer ??= new SequenceRenderer($this);
+    }
+
+    protected function enumTypeRenderer(): DefaultEnumTypeRenderer
+    {
+        return $this->enumTypeRenderer ??= new EnumTypeRenderer($this);
     }
 
     protected function privilegeRenderer(): DefaultPrivilegeRenderer
