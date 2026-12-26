@@ -196,7 +196,7 @@ $prepared->bind('id', 42)->bindTo($stmt)->execute();
 $prepared->bind('id', 43)->bindTo($stmt)->execute();
 ```
 
-`bind()` refuses a key that no placeholder carries, with `InvalidArgumentException`, so a typo fails where it is made rather than as a NULL at execution.
+`bind()` refuses a key that no placeholder carries, with `InvalidArgumentException`, so a typo fails where it is made rather than as a NULL at execution. On MariaDB it refuses a [text that is not a UUID](dialects.md#text-that-is-not-a-uuid) for a key in `Expr::uuid()` the same way. The statement keeps the value it had.
 
 `bindTo()` binds each value with `PDOStatement::bindValue()` and its type from `types()`, under native and emulated prepares alike. `execute($prepared->parameters)` sends every value as a string instead, and the engine converts it back where it can:
 

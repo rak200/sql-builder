@@ -105,6 +105,8 @@ use Rak200\SqlBuilder\Dialect\UnsupportedFeatureException;
  *   `concurrently()` writes `LOCK=NONE` (see {@see IndexRenderer}).
  * - **Column types**: `Jsonb` is `JSON` and `TimestampTz` is `TIMESTAMP` (see
  *   {@see columnType()}), and `Uuid` is `BINARY(16)` (see {@see ColumnRenderer}).
+ * - **A value in `Expr::uuid()`** is refused when it is not a UUID, as MariaDB
+ *   would keep NULL or another UUID in its place (see {@see checkUuid()}).
  * - **An `ENUM` or a `SET`** is refused a value that ends with a space, which
  *   MariaDB would drop (see {@see columnValues()}).
  * - **Generated columns** render without `NULL`, which MariaDB takes beside
@@ -223,6 +225,25 @@ class MariaDbDialect extends DefaultDialect
         $column = array_pop($parts);
 
         return implode('_', $parts) . '.' . $column;
+    }
+
+    /**
+     * Refuse a value that {@see UuidInputExpressionRenderer} would not convert to the UUID it is.
+     *
+     * `UNHEX()` gives NULL for a text with anything but hexadecimal digits, and the server fills the
+     * bytes of a short one up to 16, which is another UUID. It raises no error for either, in strict
+     * mode too. The message leaves the value out, as it is often request data.
+     *
+     * @throws InvalidArgumentException when the value is neither NULL nor a text of 32 hexadecimal
+     *                                  digits once its hyphens are removed
+     */
+    public function checkUuid(bool|float|int|string|null $value): void
+    {
+        if ($value === null || (is_string($value) && preg_match('/\A[0-9a-f]{32}\z/i', str_replace('-', '', $value)) === 1)) {
+            return;
+        }
+
+        throw new InvalidArgumentException('The value in Expr::uuid() is not a UUID, which is 32 hexadecimal digits with or without hyphens; MariaDB reads any other text as NULL or as another UUID, without an error.');
     }
 
     /**

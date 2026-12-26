@@ -190,6 +190,9 @@ abstract class Expr implements ExpressionInterface
 
     /**
      * Mark a value as destined for a UUID column.
+     *
+     * MariaDB's dialect refuses one that is not a UUID as it renders or binds it, since the server there
+     * would keep NULL or another UUID without an error; PostgreSQL refuses it itself.
      */
     public static function uuid(ExpressionInterface|string $value): UuidInput
     {

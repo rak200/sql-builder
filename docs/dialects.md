@@ -416,7 +416,8 @@ On SQLite a boolean renders as `1` or `0`, the values SQLite stores for it, so `
 | Aspect | Default / Postgres | MariaDB / MySQL | SQLite |
 |--------|-------------------|-----------------|--------|
 | Column type | `UUID` | `BINARY(16)` | `TEXT` |
-| `Expr::uuid('aaaa-…')` | `'aaaa-…'` (Postgres adds `::uuid` cast on literals/parameters) | `UNHEX(REPLACE('aaaa-…', '-', ''))` | `'aaaa-…'` |
+| `Expr::uuid('550e8400-…')` | `'550e8400-…'` (Postgres adds `::uuid` cast on literals/parameters) | `UNHEX(REPLACE('550e8400-…', '-', ''))` | `'550e8400-…'` |
+| `Expr::uuid('not-a-uuid')` | written as given, and PostgreSQL refuses it | [refused](#text-that-is-not-a-uuid) | written as given |
 | `Expr::uuid(Expr::ref('id'))` | `` `id` `` (no cast on column refs) | ``UNHEX(REPLACE(`id`, '-', ''))`` | `` `id` `` |
 | `Expr::uuidColumn('id')` | `` `id` `` | `` LOWER(INSERT(… HEX(`id`) …)) AS `id` `` (the alias, or the column's own name, after the call) | `` `id` `` |
 
@@ -425,9 +426,9 @@ SQLite keeps a UUID as the text it was given. Its column is `TEXT` rather than `
 Postgres adds the `::uuid` cast only when it's needed (literal / parameter contexts where Postgres can't infer the type). For example:
 
 ```php
-Insert::create()->into('users')->columns('id')->values(Expr::uuid('aaaa-bbbb'));
-// PostgreSQL: INSERT INTO "users" ("id") VALUES ('aaaa-bbbb'::uuid)
-// MariaDB:    INSERT INTO `users` (`id`) VALUES (UNHEX(REPLACE('aaaa-bbbb', '-', '')))
+Insert::create()->into('users')->columns('id')->values(Expr::uuid('550e8400-e29b-41d4-a716-446655440000'));
+// PostgreSQL: INSERT INTO "users" ("id") VALUES ('550e8400-e29b-41d4-a716-446655440000'::uuid)
+// MariaDB:    INSERT INTO `users` (`id`) VALUES (UNHEX(REPLACE('550e8400-e29b-41d4-a716-446655440000', '-', '')))
 ```
 
 On MariaDB the conversion uses functions every MariaDB and MySQL has. MariaDB has no `UUID_TO_BIN()` or `BIN_TO_UUID()`, which are MySQL's ([MDEV-15854](https://jira.mariadb.org/browse/MDEV-15854)). The bytes are the ones `UUID_TO_BIN()` writes without its swap flag, so a column that either one filled reads back the same. Reading back, `HEX()` gives the 32 digits and `INSERT()` restores the hyphens, in lower case:
@@ -436,7 +437,26 @@ On MariaDB the conversion uses functions every MariaDB and MySQL has. MariaDB ha
 LOWER(INSERT(INSERT(INSERT(INSERT(HEX(`id`), 9, 0, '-'), 14, 0, '-'), 19, 0, '-'), 24, 0, '-')) AS `id`
 ```
 
-A projected UUID column keeps a name on MariaDB, as it does unwrapped on the other dialects: the wrapper's alias, else the column's alias, else the last part of the column's name. The input is not validated: a string that is not hexadecimal once its hyphens are removed becomes NULL, where `UUID_TO_BIN()` would raise an error.
+A projected UUID column keeps a name on MariaDB, as it does unwrapped on the other dialects: the wrapper's alias, else the column's alias, else the last part of the column's name.
+
+### Text that is not a UUID
+
+**The MariaDB dialect refuses a value in `Expr::uuid()` that is not a UUID**, with `InvalidArgumentException`. `UNHEX()` raises no error for one. The server would store NULL for `not-a-uuid`, and `550e8400-e29b-41d4-0000-000000000000` for `550e8400-e29b-41d4`, even in a primary key.
+
+```php
+$text = '550e8400-e29b-41d4';
+
+Select::create()->from('users')->where(Expr::eq('id', Expr::uuid($text)))->prepare(new MariaDbDialect());
+// InvalidArgumentException: The value in Expr::uuid() is not a UUID, which is 32 hexadecimal digits with or without hyphens; MariaDB reads any other text as NULL or as another UUID, without an error.
+```
+
+- **A UUID is 32 hexadecimal digits**, in upper or lower case, with hyphens in any place or with none. NULL stays NULL.
+- **A literal is checked as it is written**, and a parameter's value when the statement is prepared and each time `bind()` gives it another.
+- **A column or any other expression is not checked**, as only the server knows its value.
+
+PostgreSQL refuses such a text itself, when the statement runs, and takes a UUID in braces as well. SQLite and the default dialect write the text as it was given.
+
+A search is no exception: one by an id from a request throws on both engines when the text is not a UUID, on PostgreSQL as PDO's exception. Check the text first where the answer should be that there is no such row.
 
 [↑ Back to top](#)
 

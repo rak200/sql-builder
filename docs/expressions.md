@@ -555,10 +555,10 @@ UUIDs need transformation on engines that store them differently (PostgreSQL has
 
 ```php
 // Value-side: marks a value as destined for a UUID column.
-Expr::uuid('aaaa-bbbb-cccc-dddd');
-// PostgreSQL:      'aaaa-bbbb-cccc-dddd'::uuid
-// MariaDB:         UNHEX(REPLACE('aaaa-bbbb-cccc-dddd', '-', ''))
-// default, SQLite: 'aaaa-bbbb-cccc-dddd'
+Expr::uuid('550e8400-e29b-41d4-a716-446655440000');
+// PostgreSQL:      '550e8400-e29b-41d4-a716-446655440000'::uuid
+// MariaDB:         UNHEX(REPLACE('550e8400-e29b-41d4-a716-446655440000', '-', ''))
+// default, SQLite: '550e8400-e29b-41d4-a716-446655440000'
 Expr::uuid(Expr::param('id'));   // sql: ? — a placeholder is wrapped too: ?::uuid on PostgreSQL
 
 // Column-side: marks a column projection as UUID-typed. MariaDB decodes it with HEX() and restores
@@ -571,6 +571,8 @@ Expr::uuidColumn('id');
 Expr::uuidColumn('id', 'user_id');
 // MariaDB: LOWER(... HEX(`id`) ...) AS `user_id`
 ```
+
+On MariaDB, `uuid()` refuses a [text that is not a UUID](dialects.md#text-that-is-not-a-uuid), which the server would store as NULL or as another UUID. PostgreSQL refuses it itself.
 
 `uuid()` returns an `Expression\UuidInput`, and `uuidColumn()` an `Expression\UuidOutput`. See [Dialects](dialects.md) for the exact per-vendor transformation, and [Renderers](renderers.md#the-engine-renderers) for the renderers that apply it.
 

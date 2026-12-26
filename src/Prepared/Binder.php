@@ -39,6 +39,9 @@ class Binder
     /** @var array<int|string, non-empty-list<int>> The positions each key occupies in the values list. */
     protected array $positions = [];
 
+    /** @var array<int|string, int|string> The keys whose value has to be a UUID, each indexed by itself. */
+    protected array $uuids = [];
+
     /**
      * The random part of every mark, which {@see marking()} draws, so that no text a statement holds
      * can pass for one; null while the binder writes `?` itself.
@@ -78,6 +81,17 @@ class Binder
     }
 
     /**
+     * Have the prepared statement check the value of a key as a UUID, now and whenever it is given
+     * another, with {@see Dialect::checkUuid()}. The renderer of `Expr::uuid()` asks for it.
+     *
+     * @param int|string $key the key the value is bound under
+     */
+    public function expectUuid(int|string $key): void
+    {
+        $this->uuids[$key] = $key;
+    }
+
+    /**
      * The text a literal question mark takes in SQL bound for PDO: `??`, which PDO passes to the
      * engine as one `?`, where it reads a lone one as a placeholder. While {@see marking()}, a mark
      * that {@see prepared()} writes as `??`.
@@ -114,10 +128,12 @@ class Binder
      * @param string       $sql     the SQL rendered through this binder
      * @param null|Dialect $dialect the dialect it was rendered for, which converts each value
      *
-     * @throws LogicException when the SQL holds a placeholder's mark out of the order its value was
-     *                        bound in, holds one twice, or leaves one out: a renderer that moved,
-     *                        copied or dropped a piece holding one, whose values would then bind to
-     *                        the wrong placeholders
+     * @throws InvalidArgumentException when a value is one the dialect cannot convert, or a value in
+     *                                  `Expr::uuid()` is not a UUID and the dialect refuses it
+     * @throws LogicException           when the SQL holds a placeholder's mark out of the order its
+     *                                  value was bound in, holds one twice, or leaves one out: a
+     *                                  renderer that moved, copied or dropped a piece holding one,
+     *                                  whose values would then bind to the wrong placeholders
      */
     public function prepared(string $sql, ?Dialect $dialect = null): PreparedStatement
     {
@@ -163,7 +179,7 @@ class Binder
             ));
         }
 
-        return new PreparedStatement($text . substr($sql, $at), $values, $this->positions(), $dialect, $offsets, $escapes);
+        return new PreparedStatement($text . substr($sql, $at), $values, $this->positions(), $dialect, $offsets, $escapes, $this->uuids);
     }
 
     /**

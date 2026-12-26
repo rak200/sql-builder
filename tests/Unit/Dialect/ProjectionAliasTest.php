@@ -144,7 +144,7 @@ final class ProjectionAliasTest extends TestCase
             'subquery' => [$default, static fn () => Expression::subquery($select(), 'sq'), '(SELECT `id` FROM `t`) AS `sq`', '(SELECT `id` FROM `t`)'],
             'uuid input' => [$default, static fn () => Expression::uuid(Expression::val('u-1'))->as('u'), "'u-1' AS `u`", "'u-1'"],
             'uuid input, PostgreSQL' => [$postgres, static fn () => Expression::uuid(Expression::val('u-1'))->as('u'), "'u-1'::uuid AS \"u\"", "'u-1'::uuid"],
-            'uuid input, MariaDB' => [$mariaDb, static fn () => Expression::uuid(Expression::val('u-1'))->as('u'), "UNHEX(REPLACE('u-1', '-', '')) AS `u`", "UNHEX(REPLACE('u-1', '-', ''))"],
+            'uuid input, MariaDB' => [$mariaDb, static fn () => Expression::uuid(Expression::val('550e8400-e29b-41d4-a716-446655440000'))->as('u'), "UNHEX(REPLACE('550e8400-e29b-41d4-a716-446655440000', '-', '')) AS `u`", "UNHEX(REPLACE('550e8400-e29b-41d4-a716-446655440000', '-', ''))"],
             'uuid column' => [$default, static fn () => Expression::uuidColumn('id', 'user_id'), '`id` AS `user_id`', '`id`'],
             'uuid column, MariaDB' => [$mariaDb, static fn () => Expression::uuidColumn('id', 'user_id'), self::decoded('`id`') . ' AS `user_id`', self::decoded('`id`')],
             'aliased uuid column' => [$default, static fn () => Expression::uuidColumn('id')->as('uid'), '`id` AS `uid`', '`id`'],
@@ -170,15 +170,15 @@ final class ProjectionAliasTest extends TestCase
     #[DataProvider('unaliasedProvider')]
     public function testAnUnaliasedProjectionRendersNoAlias(Closure $dialect, string $expected): void
     {
-        $this->assertSame($expected, Select::create()->select(Expression::uuid(Expression::val('u-1')))->toSql($dialect()));
+        $this->assertSame($expected, Select::create()->select(Expression::uuid(Expression::val('550e8400-e29b-41d4-a716-446655440000')))->toSql($dialect()));
     }
 
     /** @return array<string, array{Closure(): Dialect, string}> */
     public static function unaliasedProvider(): array
     {
         return [
-            'uuid input, PostgreSQL' => [static fn (): Dialect => new PostgresDialect(), "SELECT 'u-1'::uuid"],
-            'uuid input, MariaDB' => [static fn (): Dialect => new MariaDbDialect(), "SELECT UNHEX(REPLACE('u-1', '-', ''))"],
+            'uuid input, PostgreSQL' => [static fn (): Dialect => new PostgresDialect(), "SELECT '550e8400-e29b-41d4-a716-446655440000'::uuid"],
+            'uuid input, MariaDB' => [static fn (): Dialect => new MariaDbDialect(), "SELECT UNHEX(REPLACE('550e8400-e29b-41d4-a716-446655440000', '-', ''))"],
         ];
     }
 
